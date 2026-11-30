@@ -136,10 +136,20 @@ Deno.serve(async (req) => {
 
   // current user turn: text + attachments
   const content: unknown[] = [];
+  const extracted = new Map<string, Record<string, unknown>>();  // contract data pulled from an attachment (by name)
   for (const a of attachments.slice(0, 5)) {
     if (a.text && !(key && /^image\//.test(a.type))) {  // already read on the phone (photo of a document / Word file)
       const clean = cleanOcr(a.text).trim();
-      content.push({ type: "text", text: clean.length > 40 ? `תוכן הקובץ ${a.name}:\n${clean.slice(0, 4500)}` : `לא נמצא טקסט קריא בקובץ ${a.name}.` });
+      if (clean.length <= 40) { content.push({ type: "text", text: `לא נמצא טקסט קריא בקובץ ${a.name}.` }); continue; }
+      // a contract: extract its data first in a small request, give the chat the result + a short excerpt (keeps it within the free limit)
+      if (/חוזה|הסכם|contract/i.test(text + " " + a.name + " " + clean.slice(0, 3000))) {
+        const club = /מועדון|קבוצה|club/i.test(text) && !/ייצוג|סוכן|agent/i.test(text);
+        const ex = await extractContract(clean, club, groqKey, key);
+        if (Object.keys(ex.fields || {}).length) extracted.set(a.name, ex.fields);
+        content.push({ type: "text", text: `קובץ ${a.name} – נתונים שחולצו מהחוזה: ${JSON.stringify(ex.fields || {})}\nקטע מהחוזה:\n${clean.slice(0, 1500)}` });
+        continue;
+      }
+      content.push({ type: "text", text: `תוכן הקובץ ${a.name}:\n${clean.slice(0, 4500)}` });
       continue;
     }
     const isDoc = a.type === "application/pdf", isImg = /^image\/(jpeg|png|gif|webp)$/.test(a.type);
@@ -282,11 +292,10 @@ Deno.serve(async (req) => {
         }
         if (att?.text) {
           i.file_text = att.text.slice(0, 50000);
-          // the chat sees only part of a long contract: fill missing key fields with the dedicated extraction
-          if (!i.start_date || !i.end_date || !i.player_birth_date) {
-            const ex = await extractContract(cleanOcr(att.text), i.contract_type === "club", groqKey, key);
-            for (const [k, v] of Object.entries(ex.fields || {})) if (i[k] == null || i[k] === "") i[k] = v;
-          }
+          // fill anything the chat left out from the dedicated extraction (done once per file)
+          let ex = extracted.get(att.name);
+          if (!ex && (!i.start_date || !i.end_date || !i.player_birth_date)) ex = (await extractContract(cleanOcr(att.text), i.contract_type === "club", groqKey, key)).fields;
+          for (const [k, v] of Object.entries(ex || {})) if (i[k] == null || i[k] === "") i[k] = v;
         }
         actions.push({ type: "contract", fields: i });
         return { ok: true, note: "הטופס מוצג לסוכן לאישור" };
