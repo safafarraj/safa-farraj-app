@@ -1,13 +1,24 @@
 // Sends time-based alerts (scheduled_for <= now) as Web Push. Called every minute by pg_cron inside
 // Supabase, so it does not depend on the GitHub schedule. Authorised by a shared secret (server_secrets.cron_secret).
 import webpush from "npm:web-push@3.6.7";
-import { createPrivateKey } from "node:crypto";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const H = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" };
 const rest = (path: string, init: RequestInit = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { ...H, ...(init.headers || {}) } });
 const get = async (path: string) => { const r = await rest(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); return await r.json(); };
+
+// the EC private key "d" (32 bytes, base64url) from a PEM (SEC1 or PKCS#8): it follows 02 01 01 04 20
+function pemToD(pem: string): string {
+  const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----|\s/g, "")), (c) => c.charCodeAt(0));
+  for (let i = 0; i < der.length - 37; i++) {
+    if (der[i] === 2 && der[i + 1] === 1 && der[i + 2] === 1 && der[i + 3] === 4 && der[i + 4] === 32) {
+      const d = der.slice(i + 5, i + 37);
+      return btoa(String.fromCharCode(...d)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+  }
+  throw new Error("VAPID key not readable");
+}
 
 const LINEUP: Record<string, string> = { starter: "בהרכב ✅", sub_in: "על הספסל", bench: "על הספסל", not_in_squad: "לא בסגל ❌" };
 
@@ -23,8 +34,7 @@ Deno.serve(async (req) => {
   // VAPID keys are the same ones the app subscribed with (created by the server)
   const [pem] = await get("server_secrets?key=eq.vapid_private_pem&select=value");
   const [pub] = await get("app_state?key=eq.vapid_public_key&select=value");
-  const jwk = createPrivateKey(pem.value).export({ format: "jwk" }) as { d: string };
-  webpush.setVapidDetails("https://safa-farraj-app.vercel.app", String(pub.value), jwk.d);
+  webpush.setVapidDetails("https://safa-farraj-app.vercel.app", String(pub.value), pemToD(pem.value));
   const subs = await get("push_subscriptions?select=*");
 
   let pushes = 0;
