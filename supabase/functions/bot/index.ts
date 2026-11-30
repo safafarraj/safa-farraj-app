@@ -98,7 +98,7 @@ async function groqCall(groqKey: string, payload: Record<string, unknown>, model
 async function extractContract(doc: string, club: boolean, groqKey?: string, key?: string) {
   if (doc.replace(/\s+/g, "").length < 40) return { fields: {}, error: "no_text" };
   const want = club
-    ? "start_date, end_date, minutes_commitment_pct (מספר), salary, release_clause, extension_option, discounts, travel_allowance, player_birth_date"
+    ? "start_date, end_date, minutes_commitment_pct (מספר), salary, release_clause, extension_option, discounts, travel_allowance, agent_fee, player_birth_date"
     : "start_date, end_date, agent_fee, player_birth_date";
   const sys = `אתה מחלץ נתונים מחוזה כדורגל בעברית (הטקסט מסריקה ועלול להכיל שגיאות). החזר JSON בלבד עם השדות: ${want}.
 תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה). שדה שלא מופיע – השמט. אל תמציא.`;
@@ -143,8 +143,7 @@ Deno.serve(async (req) => {
       if (clean.length <= 40) { content.push({ type: "text", text: `לא נמצא טקסט קריא בקובץ ${a.name}.` }); continue; }
       // a contract: extract its data first in a small request, give the chat the result + a short excerpt (keeps it within the free limit)
       if (/חוזה|הסכם|contract/i.test(text + " " + a.name + " " + clean.slice(0, 3000))) {
-        const club = /מועדון|קבוצה|club/i.test(text) && !/ייצוג|סוכן|agent/i.test(text);
-        const ex = await extractContract(clean, club, groqKey, key);
+        const ex = await extractContract(clean, !/ייצוג|סוכן|agent/i.test(text), groqKey, key);
         if (Object.keys(ex.fields || {}).length) extracted.set(a.name, ex.fields);
         content.push({ type: "text", text: `קובץ ${a.name} – נתונים שחולצו מהחוזה: ${JSON.stringify(ex.fields || {})}\nקטע מהחוזה:\n${clean.slice(0, 1500)}` });
         continue;
