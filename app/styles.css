@@ -90,3 +90,5 @@ nav.bottom button.on{color:var(--lime)}
 .cgrid button{background:none;border:0;padding:0;color:inherit;text-align:right;font:inherit;font-weight:800}
 .cgrid.cghead{color:var(--muted);font-size:11px;padding-top:6px;padding-bottom:4px}
 .cgrid .cphone{width:34px;height:30px;border-radius:9px;background:var(--lime);text-align:center;font-size:15px}
+/* contract file button: light, see-through green-to-yellow */
+.filebtn{display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink);background:linear-gradient(90deg,rgba(200,240,60,.16),rgba(255,212,59,.16));border:1px solid rgba(200,240,60,.32)}

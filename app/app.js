@@ -601,6 +601,8 @@ async function tabContracts(p) {
   const dash = (v) => (v == null || v === '' ? '-' : esc(v));
   const days = c && c.end_date ? Math.round((new Date(c.end_date) - new Date(todayIso())) / 864e5) : null;
   const sched = type === 'agent' ? '4 חודשים · חודשיים · חודש · שבוע · יום לפני' : 'חצי שנה · 3 חודשים · חודש · שבוע · יום לפני';
+  // the file link is prepared now: an iPhone blocks a window opened after waiting for the server
+  const fileUrl = c && c.file_path ? (await sb.storage.from('contracts').createSignedUrl(c.file_path, 3600)).data?.signedUrl : null;
   return `<div class="stack">
     <div class="seg"><button class="${type === 'agent' ? 'on' : ''}" data-act="ctype" data-t="agent">חוזה עם הסוכן</button><button class="${type === 'club' ? 'on' : ''}" data-act="ctype" data-t="club">חוזה עם המועדון</button></div>
     ${c ? `
@@ -608,7 +610,7 @@ async function tabContracts(p) {
       <div class="card pitch" style="padding:18px;display:flex;align-items:center;gap:14px">
         <div style="text-align:center"><div class="num" style="font-size:64px;color:var(--lime)">${days ?? '–'}</div><div class="muted" style="font-size:12px">ימים לסיום</div></div>
         <div class="muted" style="font-size:13px">התראות: ${sched}</div></div>
-      ${c.file_path ? `<button class="btn2" data-act="openFile" data-bucket="contracts" data-path="${esc(c.file_path)}">פתיחת קובץ החוזה</button>` : ''}
+      ${c.file_path ? (fileUrl ? `<a class="btn2 filebtn" href="${esc(fileUrl)}" target="_blank" rel="noopener">📄 פתיחת קובץ החוזה</a>` : '<div class="muted" style="font-size:13px">לא הצלחתי לטעון את קובץ החוזה. נסה לרענן.</div>') : ''}
       <div class="card">
         <div class="row"><span class="muted">מועד תחילה</span><b>${dash(c.start_date && c.start_date.split('-').reverse().join('/'))}</b></div>
         <div class="row"><span class="muted">מועד סיום</span><b>${dash(c.end_date && c.end_date.split('-').reverse().join('/'))}</b></div>
