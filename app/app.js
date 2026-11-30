@@ -637,6 +637,7 @@ actions.editContract = async (el) => {
   const m = modal(`<div class="num" style="font-size:30px">${club ? 'חוזה עם המועדון' : 'חוזה עם הסוכן'}</div>
     ${el.prefill ? `<div class="card" style="padding:10px 12px;font-size:13px">הנתונים חולצו מהחוזה על ידי העוזר. בדוק, תקן אם צריך, ואשר. שדה ריק יוצג כ"-".${c.file_path ? ' הקובץ כבר מצורף.' : ''}</div>` : ''}
     <label class="lbl">קובץ החוזה (PDF / Word / תמונה / סריקה)<input class="field" type="file" name="file" accept=".pdf,.docx,image/*" style="padding-top:10px"></label>
+    ${c.file_path ? '<button class="btn2" style="height:38px;font-size:13px" data-readagain type="button">📄 קריאה מחדש של הקובץ השמור</button>' : ''}
     <div class="muted" style="font-size:12px" data-readst>אחרי בחירת הקובץ השדות יתמלאו אוטומטית מתוך החוזה – בדוק ואשר.</div>
     ${f('start_date', 'מועד תחילה', 'date')}${f('end_date', 'מועד סיום', 'date')}
     <label class="lbl">תאריך לידה של השחקן<input class="field" type="date" name="player_birth_date" value="${esc(c.player_birth_date || (playerById(el.dataset.p) || {}).birth_date || '')}"><span class="muted" style="font-size:11px">נשמר גם בדף האישי של השחקן</span></label>
@@ -644,13 +645,21 @@ actions.editContract = async (el) => {
     <button class="btn" data-save>שמירה ואישור</button><button class="btn2" data-close>ביטול</button>`);
   // read the chosen file and let the assistant fill the fields (validity, birth date, clauses)
   let readText = null, readFor = null;
-  m.querySelector('[name=file]').onchange = async (ev) => {
-    const file = ev.target.files[0]; if (!file) return;
+  m.querySelector('[name=file]').onchange = (ev) => { const file = ev.target.files[0]; if (file) readAndFill(file, false); };
+  const again = m.querySelector('[data-readagain]');
+  if (again) again.onclick = async () => {
+    const st = m.querySelector('[data-readst]'); st.textContent = 'מוריד את הקובץ השמור…';
+    const { data: blob } = await sb.storage.from('contracts').download(c.file_path);
+    if (!blob) { st.textContent = 'לא הצלחתי לפתוח את הקובץ השמור.'; return; }
+    const name = c.file_path.split('/').pop();
+    readAndFill(new File([blob], name, { type: blob.type || (/\.pdf$/i.test(name) ? 'application/pdf' : '') }), true);
+  };
+  const readAndFill = async (file, saved) => {
     const st = m.querySelector('[data-readst]');
     const save = m.querySelector('[data-save]'); save.disabled = true;
     try {
       st.textContent = 'קורא את החוזה…';
-      readText = await readDocText(file, (msg) => { st.textContent = msg; }); readFor = file;
+      readText = await readDocText(file, (msg) => { st.textContent = msg; }); readFor = saved ? 'saved' : file;
       if (!readText || readText.replace(/\s+/g, '').length < 40) { st.textContent = 'לא הצלחתי לקרוא טקסט מהקובץ. אפשר למלא ידנית.'; return; }
       st.textContent = 'מחלץ את נתוני החוזה…';
       const p = playerById(el.dataset.p) || {};
@@ -660,7 +669,7 @@ actions.editContract = async (el) => {
       let n = 0;
       for (const [k, v] of Object.entries(fields)) {
         const inp = m.querySelector(`input[name="${k}"]:not([type=file])`);
-        if (inp && v != null && v !== '') { inp.value = v; inp.style.borderColor = 'var(--lime)'; n++; }
+        if (inp && v != null && v !== '' && (!saved || inp.value !== String(v))) { inp.value = v; inp.style.borderColor = 'var(--lime)'; n++; }
       }
       st.textContent = n ? `מולאו ${n} שדות מתוך החוזה (מסומנים בירוק). בדוק ואשר.` : 'לא נמצאו בחוזה נתונים למילוי אוטומטי. אפשר למלא ידנית.';
     } catch (e) { console.error(e); st.textContent = 'הקריאה האוטומטית נכשלה. אפשר למלא ידנית.'; }
@@ -681,9 +690,10 @@ actions.editContract = async (el) => {
       vals.file_path = path;
     }
     if (!vals.file_path && c.file_path) vals.file_path = c.file_path;
+    if (readText && (readFor === 'saved' && !file)) vals.file_text = readText;
     if (file && readFor === file && readText) vals.file_text = readText;
     else if (file && (isWord(file) || isPdf(file) || file.type.startsWith('image/'))) { ev.target.textContent = 'קורא את הקובץ…'; vals.file_text = await readDocText(file, (msg) => { ev.target.textContent = msg; }); }
-    else if (!file && c.file_text) vals.file_text = c.file_text;
+    else if (!file && !vals.file_text && c.file_text) vals.file_text = c.file_text;
     const r = c.id ? await sb.from('contracts').update(vals).eq('id', c.id) : await sb.from('contracts').insert(vals);
     if (r.error) { ev.target.disabled = false; return toast('שגיאה בשמירה'); }
     m.remove(); toast('החוזה נשמר'); if (bd) await loadCore(); render();
@@ -984,12 +994,36 @@ async function readDocText(file, onStatus) {
     if (file.type.startsWith('image/')) {
       onStatus && onStatus('קורא את הטקסט מהתמונה… (עד דקה)');
       await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-      const r = await window.Tesseract.recognize(file, 'heb+eng');
-      return (r.data?.text || '').trim();
+      const bmp = await createImageBitmap(file);
+      const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+      cv.getContext('2d').drawImage(bmp, 0, 0);
+      const worker = await window.Tesseract.createWorker('heb+eng');
+      try { return await ocrBest(worker, cv, (a) => onStatus && onStatus(`קורא את הטקסט מהתמונה… (מסובב ${a}°)`)); }
+      finally { await worker.terminate(); cv.width = cv.height = 0; }
     }
     if (isPdf(file)) return await readPdfText(file, onStatus);
   } catch (e) { console.error('readDocText', e); }
   return null;
+}
+// OCR a page; a page scanned sideways / upside down reads as nonsense with low confidence,
+// so then try it turned 90°, 270° and 180° and keep the clearest reading
+async function ocrBest(worker, canvas, onRotate) {
+  let best = await worker.recognize(canvas);
+  if ((best.data?.confidence || 0) >= 70) return (best.data.text || '').trim();
+  for (const angle of [90, 270, 180]) {
+    onRotate && onRotate(angle);
+    const rc = document.createElement('canvas');
+    const side = angle !== 180;
+    rc.width = side ? canvas.height : canvas.width; rc.height = side ? canvas.width : canvas.height;
+    const ctx = rc.getContext('2d');
+    ctx.translate(rc.width / 2, rc.height / 2); ctx.rotate(angle * Math.PI / 180);
+    ctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+    const r = await worker.recognize(rc);
+    rc.width = rc.height = 0;
+    if ((r.data?.confidence || 0) > (best.data?.confidence || 0)) best = r;
+    if ((best.data?.confidence || 0) >= 70) break;
+  }
+  return (best.data?.text || '').trim();
 }
 const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 // PDF: the typed text if there is one; a scanned PDF (pages are pictures) is read page by page with OCR
@@ -1018,8 +1052,8 @@ async function readPdfText(file, onStatus) {
       const cv = document.createElement('canvas');
       cv.width = vp.width; cv.height = vp.height;
       await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-      const r = await worker.recognize(cv);
-      out += `--- עמוד ${i} ---\n${(r.data?.text || '').trim()}\n`;
+      const text = await ocrBest(worker, cv, (a) => onStatus && onStatus(`קורא קובץ סרוק… עמוד ${i} מתוך ${pages} (מסובב ${a}°)`));
+      out += `--- עמוד ${i} ---\n${text}\n`;
       cv.width = cv.height = 0;  // free the memory on the phone
     }
   } finally { await worker.terminate(); }
