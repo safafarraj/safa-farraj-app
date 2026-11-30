@@ -636,14 +636,43 @@ actions.editContract = async (el) => {
   const f = (name, label, type = 'text') => `<label class="lbl">${label}<input class="field" type="${type}" name="${name}" value="${esc(c[name] ?? '')}"></label>`;
   const m = modal(`<div class="num" style="font-size:30px">${club ? 'חוזה עם המועדון' : 'חוזה עם הסוכן'}</div>
     ${el.prefill ? `<div class="card" style="padding:10px 12px;font-size:13px">הנתונים חולצו מהחוזה על ידי העוזר. בדוק, תקן אם צריך, ואשר. שדה ריק יוצג כ"-".${c.file_path ? ' הקובץ כבר מצורף.' : ''}</div>` : ''}
-    <label class="lbl">קובץ החוזה (PDF / תמונה)<input class="field" type="file" name="file" accept=".pdf,.docx,image/*" style="padding-top:10px"></label>
+    <label class="lbl">קובץ החוזה (PDF / Word / תמונה / סריקה)<input class="field" type="file" name="file" accept=".pdf,.docx,image/*" style="padding-top:10px"></label>
+    <div class="muted" style="font-size:12px" data-readst>אחרי בחירת הקובץ השדות יתמלאו אוטומטית מתוך החוזה – בדוק ואשר.</div>
     ${f('start_date', 'מועד תחילה', 'date')}${f('end_date', 'מועד סיום', 'date')}
+    <label class="lbl">תאריך לידה של השחקן<input class="field" type="date" name="player_birth_date" value="${esc(c.player_birth_date || (playerById(el.dataset.p) || {}).birth_date || '')}"><span class="muted" style="font-size:11px">נשמר גם בדף האישי של השחקן</span></label>
     ${club ? f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('discounts', 'הנחות') + f('travel_allowance', 'דמי נסיעות') + f('salary', 'שכר') + f('release_clause', 'סעיף שחרור') + f('extension_option', 'אופציה להארכה') : f('agent_fee', 'עמלת סוכן')}
     <button class="btn" data-save>שמירה ואישור</button><button class="btn2" data-close>ביטול</button>`);
+  // read the chosen file and let the assistant fill the fields (validity, birth date, clauses)
+  let readText = null, readFor = null;
+  m.querySelector('[name=file]').onchange = async (ev) => {
+    const file = ev.target.files[0]; if (!file) return;
+    const st = m.querySelector('[data-readst]');
+    const save = m.querySelector('[data-save]'); save.disabled = true;
+    try {
+      st.textContent = 'קורא את החוזה…';
+      readText = await readDocText(file, (msg) => { st.textContent = msg; }); readFor = file;
+      if (!readText || readText.replace(/\s+/g, '').length < 40) { st.textContent = 'לא הצלחתי לקרוא טקסט מהקובץ. אפשר למלא ידנית.'; return; }
+      st.textContent = 'מחלץ את נתוני החוזה…';
+      const p = playerById(el.dataset.p) || {};
+      const { data } = await sb.functions.invoke('bot', { body: { history: [], text: `חלץ את נתוני החוזה המצורף ל${p.name} (player_id=${el.dataset.p}), סוג החוזה: ${club ? 'club' : 'agent'}. קרא ל-propose_contract בלבד, כולל תאריך הלידה של השחקן אם מופיע.`,
+        attachments: [{ path: '', bucket: 'contracts', name: file.name, type: file.type || 'application/pdf', text: readText.slice(0, 50000) }] } });
+      const fields = ((data && data.actions) || []).find((a) => a.type === 'contract')?.fields || {};
+      let n = 0;
+      for (const [k, v] of Object.entries(fields)) {
+        const inp = m.querySelector(`input[name="${k}"]:not([type=file])`);
+        if (inp && v != null && v !== '') { inp.value = v; inp.style.borderColor = 'var(--lime)'; n++; }
+      }
+      st.textContent = n ? `מולאו ${n} שדות מתוך החוזה (מסומנים בירוק). בדוק ואשר.` : 'לא נמצאו בחוזה נתונים למילוי אוטומטי. אפשר למלא ידנית.';
+    } catch (e) { console.error(e); st.textContent = 'הקריאה האוטומטית נכשלה. אפשר למלא ידנית.'; }
+    finally { save.disabled = false; }
+  };
   m.querySelector('[data-save]').onclick = async (ev) => {
     ev.target.disabled = true;
     const vals = { player_id: +el.dataset.p, contract_type: el.dataset.t, confirmed: true, updated_at: new Date().toISOString() };
     m.querySelectorAll('input[name]:not([type=file])').forEach((i) => { vals[i.name] = i.value === '' ? null : i.value; });
+    // the player's birth date goes to his profile, not to the contract
+    const bd = vals.player_birth_date; delete vals.player_birth_date;
+    if (bd && bd !== (playerById(el.dataset.p) || {}).birth_date) { await sb.from('players').update({ birth_date: bd }).eq('id', +el.dataset.p); }
     const file = m.querySelector('[name=file]').files[0];
     if (file) {
       const path = `${el.dataset.p}/${el.dataset.t}-${Date.now()}-${file.name.replace(/[^\w.]+/g, '_')}`;
@@ -652,11 +681,12 @@ actions.editContract = async (el) => {
       vals.file_path = path;
     }
     if (!vals.file_path && c.file_path) vals.file_path = c.file_path;
-    if (file && (isWord(file) || isPdf(file) || file.type.startsWith('image/'))) { ev.target.textContent = 'קורא את הקובץ…'; vals.file_text = await readDocText(file, (msg) => { ev.target.textContent = msg; }); }
+    if (file && readFor === file && readText) vals.file_text = readText;
+    else if (file && (isWord(file) || isPdf(file) || file.type.startsWith('image/'))) { ev.target.textContent = 'קורא את הקובץ…'; vals.file_text = await readDocText(file, (msg) => { ev.target.textContent = msg; }); }
     else if (!file && c.file_text) vals.file_text = c.file_text;
     const r = c.id ? await sb.from('contracts').update(vals).eq('id', c.id) : await sb.from('contracts').insert(vals);
     if (r.error) { ev.target.disabled = false; return toast('שגיאה בשמירה'); }
-    m.remove(); toast('החוזה נשמר'); render();
+    m.remove(); toast('החוזה נשמר'); if (bd) await loadCore(); render();
   };
 };
 
@@ -1085,8 +1115,8 @@ const POLICY = [
   ['סיום משחק', 'שעתיים בדיוק אחרי שעת תחילת כל משחק – תזכורת שהמשחק הסתיים (שחקנים, שתי הקבוצות ושעת הפתיחה).'],
   ['דוח משחק', 'ברגע שכל הפרטים עולים לאתר ההתאחדות: תוצאה (ניצחון בירוק, הפסד באדום), הרכב, דקות, שערים.'],
   ['דוחות מוכנים', 'שישי ושבת ב־20:00.'],
-  ['חוזה עם הסוכן', '4 חודשים, חודשיים, חודש, שבוע ויום לפני הסיום.'],
-  ['חוזה עם המועדון', 'חצי שנה, 3 חודשים, חודש, שבוע ויום לפני הסיום.'],
+  ['חוזה ייצוג (עם הסוכן)', 'ב־09:00 בבוקר: 4 חודשים, חודשיים, חודש, שבוע ויום לפני תום התוקף.'],
+  ['חוזה עם המועדון', 'ב־09:00 בבוקר: חצי שנה, 3 חודשים, חודש, שבוע ויום לפני תום התוקף. תוקף החוזה ותאריך הלידה של השחקן נקראים אוטומטית מהקובץ שמעלים.'],
   ['צבע דקות משחק', 'בכל מעבר מאדום לירוק או מירוק לאדום.'],
   ['ימי הולדת', '08:00 בבוקר – שחקן או המאמן שלו.'],
   ['החלפת קבוצה', 'לפי רישום ההתאחדות.'],

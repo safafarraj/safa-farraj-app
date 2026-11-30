@@ -39,14 +39,14 @@ const TOOLS = [
   { name: "read_contract_text", description: "קריאת הטקסט המלא של קובץ חוזה שמור, לשאלות על סעיפים שלא מופיעים בשדות. contract_id מתוך get_contracts.",
     input_schema: { type: "object", properties: { contract_id: { type: "integer" } }, required: ["contract_id"] } },
   { name: "propose_contract", description: "הצעת נתוני חוזה שחולצו מקובץ שצורף. לא נשמר! הסוכן יראה טופס ויאשר בעצמו. שדה שלא מופיע בחוזה – להשמיט.",
-    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club"] }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" } }, required: ["player_id", "contract_type"] } },
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club"] }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" } }, required: ["player_id", "contract_type"] } },
 ];
 
 const SYSTEM = (today: string) => `אתה העוזר באפליקציה SAFA FARRAJ של ספא פראג', סוכן שחקני כדורגל בישראל. היום ${today}.
 ענה תמיד בעברית, קצר וענייני. בצע את מה שהסוכן מבקש בעזרת הכלים.
 - כשמוזכר שחקן בשם, השתמש ב-list_players כדי למצוא את ה-id. אם יש ספק לאיזה שחקן הכוונה – שאל.
 - כשמוזכר משחק ("המשחק נגד X", "שבת שעברה") – מצא אותו עם find_games לפני עדכון.
-- קבצים מצורפים: סרטון/תמונה → attach_media (שאל לאיזה שחקן אם לא ברור; את מהות הפעולה והמשחק אפשר להשמיט אם לא נאמרו). חוזה (PDF, Word או צילום של מסמך) → קרא את התוכן וקרא ל-propose_contract עם השדות שמופיעים בו; הסוכן יאשר בטופס. טקסט מצילום עלול להכיל שגיאות זיהוי – אם משהו לא ברור, אמור זאת.
+- קבצים מצורפים: סרטון/תמונה → attach_media (שאל לאיזה שחקן אם לא ברור; את מהות הפעולה והמשחק אפשר להשמיט אם לא נאמרו). חוזה (PDF, Word, סריקה או צילום של מסמך) → קרא את התוכן וקרא ל-propose_contract עם השדות שמופיעים בו, ובמיוחד: מועד תחילה ומועד סיום (תוקף החוזה) ותאריך הלידה של השחקן (player_birth_date). תאריכים תמיד בפורמט YYYY-MM-DD. הסוכן יאשר בטופס. טקסט מצילום עלול להכיל שגיאות זיהוי – אם משהו לא ברור, אמור זאת.
 - שאלות מידע על שחקן: player_details; על משחקים, דקות ונתוני עונה: find_games.
 - שאלות על חוזה קיים: get_contracts, ואם התשובה לא בשדות – read_contract_text.
 - הסרת שחקן רק אחרי אישור מפורש בשיחה.

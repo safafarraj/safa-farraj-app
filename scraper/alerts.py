@@ -30,7 +30,8 @@ class Alerts:
 
     def run(self) -> None:
         # pregame (30 min before) is scheduled in the database: schedule_game_alerts() + push-send
-        for fn in (self.weekly_schedule, self.reports_ready, self.birthdays, self.contracts,
+        # contract expiry alerts are scheduled in the database too: schedule_contract_alerts() at 09:00
+        for fn in (self.weekly_schedule, self.reports_ready, self.birthdays,
                    self.minutes_color, self.two_missed, self.weekly_summary):
             try:
                 fn()
