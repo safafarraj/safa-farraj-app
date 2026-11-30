@@ -63,6 +63,62 @@ async function pdfText(blob: Blob): Promise<string> {
   return String(text || "").trim();
 }
 
+// OCR of a bad page gives lines of stray symbols: drop lines that are mostly not letters / digits
+function cleanOcr(t: string): string {
+  return t.split("\n").filter((l) => {
+    if (/^--- עמוד \d+ ---$/.test(l.trim())) return true;
+    const words = (l.match(/[\u05D0-\u05EA]{3,}/g) || []).length;  // real Hebrew words (3+ letters)
+    const date = /\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{4}-\d{2}-\d{2}|ב(ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)/.test(l);
+    return words >= 2 || (date && words >= 1);
+  }).join("\n");
+}
+
+// Groq free tier: ~8000 tokens/minute. On 429 wait the time Groq asks for (max ~50s) and retry.
+async function groqCall(groqKey: string, payload: Record<string, unknown>, models: string[]): Promise<{ ok: boolean; data?: any; status?: number; text?: string }> {
+  let last = { ok: false, status: 500, text: "" };
+  for (const model of models) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST", headers: { Authorization: `Bearer ${groqKey}`, "content-type": "application/json" },
+        body: JSON.stringify({ ...payload, model }),
+      });
+      if (r.ok) return { ok: true, data: await r.json() };
+      const t = await r.text();
+      console.error("groq", model, r.status, t.slice(0, 200));
+      last = { ok: false, status: r.status, text: t };
+      if (r.status !== 429 && r.status < 500) break;
+      const wait = Math.min(50, Math.ceil(+(t.match(/try again in ([\d.]+)s/)?.[1] || 6)) + 1);
+      await new Promise((ok) => setTimeout(ok, wait * 1000));
+    }
+  }
+  return last;
+}
+
+// contract fields from the document text, in one small request (no tools, no chat history)
+async function extractContract(doc: string, club: boolean, groqKey?: string, key?: string) {
+  if (doc.replace(/\s+/g, "").length < 40) return { fields: {}, error: "no_text" };
+  const want = club
+    ? "start_date, end_date, minutes_commitment_pct (מספר), salary, release_clause, extension_option, discounts, travel_allowance, player_birth_date"
+    : "start_date, end_date, agent_fee, player_birth_date";
+  const sys = `אתה מחלץ נתונים מחוזה כדורגל בעברית (הטקסט מסריקה ועלול להכיל שגיאות). החזר JSON בלבד עם השדות: ${want}.
+תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה). שדה שלא מופיע – השמט. אל תמציא.`;
+  const user = doc.slice(0, 7000);
+  if (key) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 600, system: sys, messages: [{ role: "user", content: user }] }) });
+    if (!r.ok) return { fields: {}, error: "model" };
+    const out = await r.json();
+    try { return { fields: JSON.parse((out.content?.[0]?.text || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")) }; } catch { return { fields: {}, error: "parse" }; }
+  }
+  const res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 600, response_format: { type: "json_object" } }, GROQ_MODELS);
+  if (!res.ok) return { fields: {}, error: res.status === 429 ? "busy" : "model" };
+  try {
+    const f = JSON.parse(res.data.choices?.[0]?.message?.content || "{}");
+    for (const k of Object.keys(f)) if (f[k] === null || f[k] === "") delete f[k];
+    return { fields: f };
+  } catch { return { fields: {}, error: "parse" }; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const key = Deno.env.get("ANTHROPIC_API_KEY");
@@ -73,15 +129,17 @@ Deno.serve(async (req) => {
   const { data: ok } = await sb.rpc("is_app_user");
   if (!ok) return json({ error: "unauthorized" }, 401);
 
-  const { history = [], text = "", attachments = [] } = await req.json() as { history: { role: string; text: string }[]; text: string; attachments: Att[] };
+  const body = await req.json() as { history: { role: string; text: string }[]; text: string; attachments: Att[]; mode?: string; contract_type?: string; doc_text?: string };
+  const { history = [], text = "", attachments = [] } = body;
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
+  if (body.mode === "extract_contract") return json(await extractContract(cleanOcr(body.doc_text || ""), body.contract_type === "club", groqKey, key));
 
   // current user turn: text + attachments
   const content: unknown[] = [];
   for (const a of attachments.slice(0, 5)) {
     if (a.text && !(key && /^image\//.test(a.type))) {  // already read on the phone (photo of a document / Word file)
-      const clean = a.text.trim();
-      content.push({ type: "text", text: clean.length > 40 ? `תוכן הקובץ ${a.name}:\n${clean.slice(0, 10000)}` : `לא נמצא טקסט קריא בקובץ ${a.name}.` });
+      const clean = cleanOcr(a.text).trim();
+      content.push({ type: "text", text: clean.length > 40 ? `תוכן הקובץ ${a.name}:\n${clean.slice(0, 4500)}` : `לא נמצא טקסט קריא בקובץ ${a.name}.` });
       continue;
     }
     const isDoc = a.type === "application/pdf", isImg = /^image\/(jpeg|png|gif|webp)$/.test(a.type);
@@ -222,7 +280,14 @@ Deno.serve(async (req) => {
             if (!up.error) { await sb.storage.from(att.bucket).remove([att.path]); i.file_path = to; }
           }
         }
-        if (att?.text) i.file_text = att.text.slice(0, 50000);
+        if (att?.text) {
+          i.file_text = att.text.slice(0, 50000);
+          // the chat sees only part of a long contract: fill missing key fields with the dedicated extraction
+          if (!i.start_date || !i.end_date || !i.player_birth_date) {
+            const ex = await extractContract(cleanOcr(att.text), i.contract_type === "club", groqKey, key);
+            for (const [k, v] of Object.entries(ex.fields || {})) if (i[k] == null || i[k] === "") i[k] = v;
+          }
+        }
         actions.push({ type: "contract", fields: i });
         return { ok: true, note: "הטופס מוצג לסוכן לאישור" };
       }
@@ -276,7 +341,7 @@ Deno.serve(async (req) => {
         t = await r.text();
         console.error("groq", GROQ_MODELS[mi], r.status, t.slice(0, 300));
         if (r.status === 429 && mi < GROQ_MODELS.length - 1) { mi++; continue; }
-        if (r.status === 429 || r.status >= 500) { await new Promise((ok) => setTimeout(ok, 4000)); continue; }
+        if (r.status === 429 || r.status >= 500) { const w = Math.min(50, Math.ceil(+(t.match(/try again in ([\d.]+)s/)?.[1] || 4)) + 1); await new Promise((ok) => setTimeout(ok, w * 1000)); continue; }
         if (r.status === 400 && /tool|function/i.test(t)) { continue; }
         break;
       }

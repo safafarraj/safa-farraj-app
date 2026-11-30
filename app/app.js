@@ -662,10 +662,9 @@ actions.editContract = async (el) => {
       readText = await readDocText(file, (msg) => { st.textContent = msg; }); readFor = saved ? 'saved' : file;
       if (!readText || readText.replace(/\s+/g, '').length < 40) { st.textContent = 'לא הצלחתי לקרוא טקסט מהקובץ. אפשר למלא ידנית.'; return; }
       st.textContent = 'מחלץ את נתוני החוזה…';
-      const p = playerById(el.dataset.p) || {};
-      const { data } = await sb.functions.invoke('bot', { body: { history: [], text: `חלץ את נתוני החוזה המצורף ל${p.name} (player_id=${el.dataset.p}), סוג החוזה: ${club ? 'club' : 'agent'}. קרא ל-propose_contract בלבד, כולל תאריך הלידה של השחקן אם מופיע.`,
-        attachments: [{ path: '', bucket: 'contracts', name: file.name, type: file.type || 'application/pdf', text: readText.slice(0, 50000) }] } });
-      const fields = ((data && data.actions) || []).find((a) => a.type === 'contract')?.fields || {};
+      const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: club ? 'club' : 'agent', doc_text: readText.slice(0, 50000) } });
+      if (data?.error === 'busy') { st.textContent = 'השירות החינמי עמוס כרגע. נסה שוב בעוד דקה (כפתור "קריאה מחדש").'; return; }
+      const fields = data?.fields || {};
       let n = 0;
       for (const [k, v] of Object.entries(fields)) {
         const inp = m.querySelector(`input[name="${k}"]:not([type=file])`);
