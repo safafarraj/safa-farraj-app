@@ -718,7 +718,15 @@ actions.editContract = async (el) => {
     if (file && readFor === file && readText) vals.file_text = readText;
     else if (file && (isWord(file) || isPdf(file) || file.type.startsWith('image/'))) { ev.target.textContent = 'קורא את הקובץ…'; vals.file_text = await readDocText(file, (msg) => { ev.target.textContent = msg; }); }
     else if (!file && !vals.file_text && c.file_text) vals.file_text = c.file_text;
-    const r = c.id ? await sb.from('contracts').update(vals).eq('id', c.id) : await sb.from('contracts').insert(vals);
+    // a new contract of the same type for the same player whose period overlaps an existing one (or that one is empty)
+    // replaces it instead of adding a duplicate; a renewal that starts after the old one ends stays a separate contract
+    let targetId = c.id;
+    if (!targetId) {
+      const { data: same } = await sb.from('contracts').select('id,start_date,end_date').eq('player_id', vals.player_id).eq('contract_type', vals.contract_type).order('created_at', { ascending: false });
+      const hit = (same || []).find((x) => !x.end_date || !vals.start_date || x.end_date >= vals.start_date);
+      if (hit) targetId = hit.id;
+    }
+    const r = targetId ? await sb.from('contracts').update(vals).eq('id', targetId) : await sb.from('contracts').insert(vals);
     if (r.error) { ev.target.disabled = false; return toast('שגיאה בשמירה'); }
     m.remove(); toast('החוזה נשמר'); if (bd) await loadCore(); render();
   };
