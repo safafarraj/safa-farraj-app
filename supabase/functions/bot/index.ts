@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
   for (const a of attachments.slice(0, 5)) {
     if (a.text && !(key && /^image\//.test(a.type))) {  // already read on the phone (photo of a document / Word file)
       const clean = a.text.trim();
-      content.push({ type: "text", text: clean.length > 40 ? `תוכן הקובץ ${a.name}:\n${clean.slice(0, 8000)}` : `לא נמצא טקסט קריא בקובץ ${a.name}.` });
+      content.push({ type: "text", text: clean.length > 40 ? `תוכן הקובץ ${a.name}:\n${clean.slice(0, 10000)}` : `לא נמצא טקסט קריא בקובץ ${a.name}.` });
       continue;
     }
     const isDoc = a.type === "application/pdf", isImg = /^image\/(jpeg|png|gif|webp)$/.test(a.type);

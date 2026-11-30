@@ -652,7 +652,7 @@ actions.editContract = async (el) => {
       vals.file_path = path;
     }
     if (!vals.file_path && c.file_path) vals.file_path = c.file_path;
-    if (file && (isWord(file) || file.type.startsWith('image/'))) { ev.target.textContent = 'קורא את הקובץ…'; vals.file_text = await readDocText(file); }
+    if (file && (isWord(file) || isPdf(file) || file.type.startsWith('image/'))) { ev.target.textContent = 'קורא את הקובץ…'; vals.file_text = await readDocText(file, (msg) => { ev.target.textContent = msg; }); }
     else if (!file && c.file_text) vals.file_text = c.file_text;
     const r = c.id ? await sb.from('contracts').update(vals).eq('id', c.id) : await sb.from('contracts').insert(vals);
     if (r.error) { ev.target.disabled = false; return toast('שגיאה בשמירה'); }
@@ -957,8 +957,44 @@ async function readDocText(file, onStatus) {
       const r = await window.Tesseract.recognize(file, 'heb+eng');
       return (r.data?.text || '').trim();
     }
+    if (isPdf(file)) return await readPdfText(file, onStatus);
   } catch (e) { console.error('readDocText', e); }
   return null;
+}
+const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+// PDF: the typed text if there is one; a scanned PDF (pages are pictures) is read page by page with OCR
+async function readPdfText(file, onStatus) {
+  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+  await loadScript(PDFJS + 'pdf.min.js');
+  const lib = window.pdfjsLib;
+  lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+  const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pages = Math.min(pdf.numPages, 20);
+  let typed = '';
+  for (let i = 1; i <= pages; i++) {
+    const tc = await (await pdf.getPage(i)).getTextContent();
+    typed += tc.items.map((x) => x.str).join(' ') + '\n';
+  }
+  if (typed.replace(/\s+/g, '').length > 80 * pages) return typed.trim();  // a real text PDF
+  // scanned: render each page and read it
+  await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  const worker = await window.Tesseract.createWorker('heb+eng');
+  let out = '';
+  try {
+    for (let i = 1; i <= pages; i++) {
+      onStatus && onStatus(`קורא קובץ סרוק… עמוד ${i} מתוך ${pages}`);
+      const page = await pdf.getPage(i);
+      const vp = page.getViewport({ scale: 2 });
+      const cv = document.createElement('canvas');
+      cv.width = vp.width; cv.height = vp.height;
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      const r = await worker.recognize(cv);
+      out += `--- עמוד ${i} ---\n${(r.data?.text || '').trim()}\n`;
+      cv.width = cv.height = 0;  // free the memory on the phone
+    }
+  } finally { await worker.terminate(); }
+  if (pdf.numPages > pages) out += `\n(נקראו ${pages} העמודים הראשונים מתוך ${pdf.numPages})`;
+  return out.trim();
 }
 
 // ---------------------------------------------------------------- in-app assistant (bot)
@@ -1010,7 +1046,7 @@ actions.botSend = async () => {
       const up = await sb.storage.from(bucket).upload(path, f, { contentType: f.type || 'application/octet-stream' });
       if (up.error) throw new Error('upload');
       const att = { path, bucket, name: f.name, type: f.type || 'application/octet-stream' };
-      if (isWord(f) || f.type.startsWith('image/')) {
+      if (isWord(f) || isPdf(f) || f.type.startsWith('image/')) {
         const t = await readDocText(f, (msg) => { S.chatStatus = msg; if ((location.hash || '').startsWith('#/bot')) render(); });
         if (t) att.text = t.slice(0, 50000);
         S.chatStatus = '';
