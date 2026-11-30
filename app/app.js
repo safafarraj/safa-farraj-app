@@ -674,6 +674,29 @@ actions.editContract = async (el) => {
     } catch (e) { console.error(e); st.textContent = 'הקריאה האוטומטית נכשלה. אפשר למלא ידנית.'; }
     finally { save.disabled = false; }
   };
+  // opened from the assistant: if key fields are still empty, finish the reading by itself (no button needed)
+  if (el.prefill) {
+    const empty = ['start_date', 'end_date', 'player_birth_date'].some((k) => { const i = m.querySelector(`input[name="${k}"]`); return i && !i.value; });
+    if (empty && c.file_text) {
+      (async () => {
+        const st = m.querySelector('[data-readst]'); const save = m.querySelector('[data-save]');
+        st.textContent = 'משלים נתונים מהחוזה…'; save.disabled = true;
+        try {
+          const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: club ? 'club' : 'agent', doc_text: c.file_text } });
+          let n = 0;
+          for (const [k, v] of Object.entries(data?.fields || {})) {
+            const inp = m.querySelector(`input[name="${k}"]:not([type=file])`);
+            if (inp && !inp.value && v != null && v !== '') { inp.value = v; inp.style.borderColor = 'var(--lime)'; n++; }
+          }
+          st.textContent = n ? `הושלמו ${n} שדות נוספים מהחוזה (בירוק). בדוק ואשר.` : 'כל מה שנמצא בחוזה כבר מולא. שדות ריקים – אפשר למלא ידנית.';
+        } catch (e) { st.textContent = 'אפשר למלא ידנית את השדות הריקים.'; }
+        finally { save.disabled = false; }
+      })();
+    } else if (el.prefill) {
+      // mark what the assistant filled
+      for (const [k, v] of Object.entries(el.prefill)) { const inp = m.querySelector(`input[name="${k}"]:not([type=file])`); if (inp && v) inp.style.borderColor = 'var(--lime)'; }
+    }
+  }
   m.querySelector('[data-save]').onclick = async (ev) => {
     ev.target.disabled = true;
     const vals = { player_id: +el.dataset.p, contract_type: el.dataset.t, confirmed: true, updated_at: new Date().toISOString() };
