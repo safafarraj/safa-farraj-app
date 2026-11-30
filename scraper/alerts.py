@@ -29,7 +29,8 @@ class Alerts:
         self.leagues = {l["ifa_league_id"]: l for l in db.select("leagues", "select=ifa_league_id,game_length_min")}
 
     def run(self) -> None:
-        for fn in (self.weekly_schedule, self.reports_ready, self.pregame, self.birthdays, self.contracts,
+        # pregame (30 min before) is scheduled in the database: schedule_game_alerts() + push-send
+        for fn in (self.weekly_schedule, self.reports_ready, self.birthdays, self.contracts,
                    self.minutes_color, self.two_missed, self.weekly_summary):
             try:
                 fn()
@@ -53,7 +54,8 @@ class Alerts:
     def reports_ready(self) -> None:
         if self.today.weekday() not in (WEEKDAY_FRI, WEEKDAY_SAT) or not self.at_least(20):
             return
-        start = datetime.combine(self.today, datetime.min.time(), self.now.tzinfo).isoformat()
+        from urllib.parse import quote
+        start = quote(datetime.combine(self.today, datetime.min.time(), self.now.tzinfo).isoformat())
         reps = self.db.select("notifications", f"kind=eq.report&created_at=gte.{start}&select=audience")
         for aud in sorted({r["audience"] for r in reps}):
             label = "שחקנים שלי" if aud == "mine" else "שחקנים במעקב"
@@ -217,7 +219,8 @@ def ensure_vapid(db: DB) -> tuple[str, str]:
 
 def send_pushes(db: DB) -> int:
     ensure_vapid(db)  # make sure the app can subscribe even before the first alert
-    pending = db.select("notifications", "sent_at=is.null&order=created_at.asc&limit=50&select=*")
+    # time-based alerts (scheduled_for set) are sent on the minute by the push-send function in Supabase
+    pending = db.select("notifications", "sent_at=is.null&scheduled_for=is.null&order=created_at.asc&limit=50&select=*")
     if not pending:
         return 0
     subs = db.select("push_subscriptions", "select=*")
