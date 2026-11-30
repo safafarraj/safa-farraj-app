@@ -304,17 +304,14 @@ class Sync:
             if complete and fresh and self.report_due(g, p):
                 self.report_notification(p, g, p_team, status_p, mins, goals, gprow, gid)
 
-    REPORT_DELAY = timedelta(hours=2)   # policy: the report goes out 2 hours after the final whistle
-    HALF_TIME = timedelta(minutes=15)
+    REPORT_DELAY = timedelta(hours=2)   # policy: the report goes out 2 hours after kick-off
 
     def report_due(self, g: ifa.GameDetails, p: dict) -> bool:
-        """Game report: all details on the site AND at least 2 hours after the game ended
-        (kick-off + official game length + half-time break)."""
+        """Game report: at least 2 hours after kick-off AND all details on the site."""
         if not g.kickoff:
             return g.game_date < self.today
         ko = datetime.combine(g.game_date, datetime.strptime(g.kickoff, "%H:%M").time(), self.now.tzinfo)
-        end = ko + timedelta(minutes=self.game_length(p.get("ifa_league_id"))) + self.HALF_TIME
-        return self.now >= end + self.REPORT_DELAY
+        return self.now >= ko + self.REPORT_DELAY
 
     # ------------------------------------------------------------------
     EVENT_TITLES = {"goal": "⚽ שער!", "penalty_goal": "⚽ שער מפנדל!", "own_goal": "שער עצמי",
