@@ -246,8 +246,26 @@ class Sync:
             g.game_date < self.today or
             (g.game_date == self.today and g.kickoff and
              self.now >= datetime.combine(self.today, datetime.strptime(g.kickoff, "%H:%M").time(), self.now.tzinfo) + timedelta(hours=2)))
+        has_moves = any(k in ("sub_in", "sub_out") for x in g.players for k, _ in x.events)
+        team_players = [p for p in self.players if p.get("ifa_team_id") == team_id]
+        lg_name = ((self.leagues.get(team_players[0].get("ifa_league_id")) or {}).get("name") or team_players[0].get("league_name") or "") if team_players else ""
+        kids = lg_name.startswith(("ילד", "טרום"))  # children leagues publish no result at all
+        no_result = g.home_score is None and kids
+        if no_result and g.has_lineups:
+            # children leagues publish no result: the game is over by the clock (kick-off + length + break),
+            # the report waits for the substitutions to be uploaded (or 12 hours, if the site never adds them)
+            length = self.game_length(team_players[0].get("ifa_league_id") if team_players else None)
+            if g.kickoff:
+                end = datetime.combine(g.game_date, datetime.strptime(g.kickoff, "%H:%M").time(), self.now.tzinfo) \
+                    + timedelta(minutes=length + 15)
+            else:
+                end = datetime.combine(g.game_date, datetime.max.time(), self.now.tzinfo)
+            played_out = self.now >= end
+            complete = played_out and (has_moves or self.now >= end + timedelta(hours=12))
+        else:
+            complete = bool(played_out and g.has_lineups)
         status = "final" if played_out else ("live" if g.home_score is not None else "scheduled")
-        complete = bool(played_out and g.has_lineups)
+        no_minutes = no_result and played_out and not has_moves  # took part, but the site published no minutes
         competition = "cup" if ifa.is_cup(g.competition_title) else ctx.get("competition", "league")
         row = {"ifa_game_id": gid, "season_id": SEASON_ID, "ifa_team_id": team_id, "competition": competition,
                "competition_name": g.competition_title, "game_date": g.game_date.isoformat(),
@@ -278,7 +296,9 @@ class Sync:
             else:
                 mins, m_in, m_out = ifa.minutes_played(gp, length)
                 status_p = gp.status
-                if gp.status == "sub_in" and m_in is None:
+                if no_minutes and status_p in ("starter", "sub_in"):
+                    status_p, mins, m_in, m_out = "played", 0, None, None
+                elif gp.status == "sub_in" and m_in is None:
                     status_p, mins = "bench", 0  # listed as a substitute but never came on
                 shirt, cap, events = gp.shirt, gp.captain, gp.events
             goals = sum(1 for k, _ in events if k in ("goal", "penalty_goal"))
@@ -317,7 +337,7 @@ class Sync:
 
     def lineup_notification(self, p: dict, status_p: str, opp: str, g: ifa.GameDetails, gid: int) -> None:
         txt = {"starter": "בהרכב הפותח ✅", "sub_in": "על הספסל", "bench": "על הספסל",
-               "not_in_squad": "לא בסגל ❌"}[status_p]
+               "not_in_squad": "לא בסגל ❌", "played": "בסגל ✅"}[status_p]
         when = f"{g.kickoff} · " if g.kickoff else ""
         self.notify("lineup", f"📋 הרכב פורסם · {p['name']}", f"{txt} · נגד {opp} · {when}{g.venue}".strip(" ·"),
                     f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
@@ -325,10 +345,17 @@ class Sync:
     def report_notification(self, p, g: ifa.GameDetails, team_id, status_p, mins, goals, gprow, gid) -> None:
         home = g.home_team_id == team_id
         ours, theirs = (g.home_score, g.away_score) if home else (g.away_score, g.home_score)
-        res = "ניצחון" if ours > theirs else "הפסד" if ours < theirs else "תיקו"
         opp = g.away_team if home else g.home_team
         role = {"starter": "פתח בהרכב", "sub_in": f"נכנס בדקה {gprow['minute_in']}", "bench": "לא שותף (ספסל)",
-                "not_in_squad": "לא היה בסגל"}[status_p]
+                "not_in_squad": "לא היה בסגל", "played": "שיחק"}[status_p]
+        if ours is None:  # children league: the site publishes no result
+            extra = f" · {goals} שערים" if goals > 1 else (" · שער" if goals == 1 else "")
+            mins_txt = "" if status_p in ("played", "not_in_squad", "bench") else f" · {mins} דק'"
+            self.notify("report", f"📊 דוח משחק · {p['name']}",
+                        f"{p.get('league_name') or ''} · נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role}{mins_txt}{extra} · ללא תוצאה (ליגת ילדים)",
+                        f"report:{gid}:{p['id']}", p, f"/player/{p['id']}/games", {"result": None})
+            return
+        res = "ניצחון" if ours > theirs else "הפסד" if ours < theirs else "תיקו"
         extra = f" · {goals} שערים" if goals > 1 else (" · שער" if goals == 1 else "")
         cards = (" · 🟨" if gprow["yellow_cards"] else "") + (" · 🟥" if gprow["red_cards"] else "")
         self.notify("report", f"📊 דוח משחק · {p['name']} · {res} {ours}:{theirs}",

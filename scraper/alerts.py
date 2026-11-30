@@ -183,7 +183,14 @@ class Alerts:
                     home = g["home_team"] == p.get("team_name") or (g["home_team"] or "").startswith(p.get("team_name") or "~")
                     opp = g["away_team"] if home else g["home_team"]
                     if g["home_score"] is None:
-                        parts.append(f"מול {opp}: אין תוצאה עדיין")
+                        r = gps.get(g["id"])
+                        if g["status"] == "final" and r:  # children league: no result on the site
+                            role = ("לא בסגל" if r["status"] == "not_in_squad" else "ספסל" if r["status"] == "bench"
+                                    else "שיחק" if r["status"] == "played" else f"{r['minutes']} דק'")
+                            extra = f", {r['goals']} ש'" if r.get("goals") else ""
+                            parts.append(f"מול {opp} ({'בית' if home else 'חוץ'}), ללא תוצאה, {role}{extra}")
+                        else:
+                            parts.append(f"מול {opp}: אין תוצאה עדיין")
                         continue
                     ours, theirs = (g["home_score"], g["away_score"]) if home else (g["away_score"], g["home_score"])
                     r = gps.get(g["id"])
