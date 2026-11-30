@@ -94,6 +94,21 @@ async function groqCall(groqKey: string, payload: Record<string, unknown>, model
   return last;
 }
 
+// Hard rule, not left to the model: "לעונת המשחקים 2026-2027" (2026/27, עונות 2026-2028 …) means the contract
+// ends on 30 June of the last season's end year and starts on 1 July of the first season (when no start is given).
+function applySeasonRule(f: Record<string, any>, doc: string): Record<string, any> {
+  const years: [number, number][] = [];
+  for (const m of doc.matchAll(/עונ(?:ת|ות)\s*(?:ה?משחקים\s*)?(?:ה?כדורגל\s*)?(20\d\d)\s*[-–/]\s*(20\d\d|\d\d)\b/g)) {
+    const a = +m[1], b = m[2].length === 2 ? 2000 + +m[2] : +m[2];
+    if (b === a + 1 || (b > a && b - a <= 5)) years.push([a, b]);
+  }
+  if (!years.length) return f;
+  const startY = Math.min(...years.map((y) => y[0])), endY = Math.max(...years.map((y) => y[1]));
+  f.end_date = `${endY}-06-30`;  // always: a season contract ends with the season
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.start_date || ""))) f.start_date = `${startY}-07-01`;
+  return f;
+}
+
 // contract fields from the document text, in one small request (no tools, no chat history)
 async function extractContract(doc: string, club: boolean, groqKey?: string, key?: string) {
   if (doc.replace(/\s+/g, "").length < 40) return { fields: {}, error: "no_text" };
@@ -101,22 +116,22 @@ async function extractContract(doc: string, club: boolean, groqKey?: string, key
     ? "start_date, end_date, minutes_commitment_pct (מספר), salary, release_clause, extension_option, discounts, travel_allowance, agent_fee, player_birth_date"
     : "start_date, end_date, agent_fee, player_birth_date";
   const sys = `אתה מחלץ נתונים מחוזה כדורגל בעברית (הטקסט מסריקה ועלול להכיל שגיאות). החזר JSON בלבד עם השדות: ${want}.
-תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה). שדה שלא מופיע – השמט. אל תמציא.`;
+תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה). שדה שלא מופיע – השמט. אל תמציא.`;
   const user = doc.slice(0, 7000);
   if (key) {
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 600, system: sys, messages: [{ role: "user", content: user }] }) });
     if (!r.ok) return { fields: {}, error: "model" };
     const out = await r.json();
-    try { return { fields: JSON.parse((out.content?.[0]?.text || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")) }; } catch { return { fields: {}, error: "parse" }; }
+    try { return { fields: applySeasonRule(JSON.parse((out.content?.[0]?.text || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")), doc) }; } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
   }
   const res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 600, response_format: { type: "json_object" } }, GROQ_MODELS);
-  if (!res.ok) return { fields: {}, error: res.status === 429 ? "busy" : "model" };
+  if (!res.ok) return { fields: applySeasonRule({}, doc), error: res.status === 429 ? "busy" : "model" };
   try {
     const f = JSON.parse(res.data.choices?.[0]?.message?.content || "{}");
     for (const k of Object.keys(f)) if (f[k] === null || f[k] === "") delete f[k];
-    return { fields: f };
-  } catch { return { fields: {}, error: "parse" }; }
+    return { fields: applySeasonRule(f, doc) };
+  } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
 }
 
 Deno.serve(async (req) => {
@@ -170,6 +185,32 @@ Deno.serve(async (req) => {
   }
   const attList = attachments.length ? "\n\nקבצים מצורפים:\n" + attachments.map((a) => `- ${a.name} (${a.type}) file_path=${a.path} bucket=${a.bucket}`).join("\n") : "";
   content.push({ type: "text", text: (text || "(ללא טקסט)") + attList });
+
+  // a contract attached with the player named in the message: open the filled form directly (no second model round,
+  // which on the free tier could hit the per-minute limit)
+  if (extracted.size === 1 || attachments.some((a) => a.text && /חוזה|הסכם/.test(text))) {
+    const att = attachments.find((a) => extracted.has(a.name)) || attachments.find((a) => a.text);
+    if (att) {
+      const { data: players } = await sb.from("players").select("id,name").eq("active", true);
+      const norm = (x: string) => x.replace(/[׳'"״]/g, "").replace(/\s+/g, " ").trim();
+      const msg = norm(text);
+      const hits = (players || []).filter((p: any) => { const n = norm(p.name); return msg.includes(n) || n.split(" ").some((w) => w.length > 2 && msg.includes(w)); });
+      const full = hits.filter((p: any) => msg.includes(norm(p.name)));
+      const pl = full.length === 1 ? full[0] : hits.length === 1 ? hits[0] : null;
+      const doc = cleanOcr(att.text || "");
+      const type = /ייצוג|סוכן|agent/i.test(text) ? "agent" : /מועדון|club/i.test(text) ? "club"
+        : /הסוכן|ייצוג|שירותי הסוכן/.test(doc.slice(0, 3000)) ? "agent" : "club";
+      if (pl) {
+        const fields = extracted.get(att.name) || (await extractContract(doc, true, groqKey, key)).fields || {};
+        const f: Record<string, unknown> = { player_id: pl.id, contract_type: type, file_path: att.path, file_text: (att.text || "").slice(0, 50000) };
+        for (const [k, v] of Object.entries(fields)) if (v != null && v !== "") f[k] = v;
+        if (type === "agent") for (const k of ["minutes_commitment_pct", "salary", "release_clause", "extension_option", "discounts", "travel_allowance"]) delete f[k];
+        const label = type === "agent" ? "חוזה הייצוג" : "החוזה עם המועדון";
+        const missing = ["start_date", "end_date", "player_birth_date"].filter((k) => !f[k]).map((k) => ({ start_date: "מועד תחילה", end_date: "מועד סיום", player_birth_date: "תאריך לידה" } as any)[k]);
+        return json({ reply: `פתחתי את ${label} של ${pl.name} עם הנתונים מהקובץ. בדוק ואשר.${missing.length ? ` לא מצאתי בחוזה: ${missing.join(", ")}.` : ""}`, actions: [{ type: "contract", fields: f }], changed: false });
+      }
+    }
+  }
 
   const messages: any[] = history.slice(-12).filter((m) => m.text).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text }));
   while (messages.length && messages[0].role !== "user") messages.shift();
