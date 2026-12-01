@@ -14,6 +14,24 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
+// everything in the app the assistant may read / change (columns the IFA sync owns are not editable)
+const DATA: Record<string, { he: string; read: string; edit?: string[]; insert?: boolean; del?: boolean; text?: string[] }> = {
+  players: { he: "שחקנים (שלי / במעקב)", read: "id,name,kind,active,team_name,league_name,age_group,position,strong_foot,birth_date,birth_month_year,shirt_number,coach_name,coach_birth_date,transfer_status,loan_from,loan_to,loan_start,loan_until", edit: ["kind", "position", "strong_foot", "birth_date", "coach_birth_date", "transfer_status", "loan_from", "loan_to", "loan_start", "loan_until"], text: ["name", "team_name"] },
+  contracts: { he: "חוזים (agent=סוכן, club=מועדון, loan=השאלה)", read: "id,player_id,contract_type,start_date,end_date,minutes_commitment_pct,performance_clause,salary,release_clause,extension_option,discounts,travel_allowance,agent_fee,loan_from_club,loan_to_club,purchase_option,recall_clause,special_terms_ref,special_terms,notes,confirmed,alert_offsets_days", edit: ["player_id", "contract_type", "start_date", "end_date", "minutes_commitment_pct", "performance_clause", "salary", "release_clause", "extension_option", "discounts", "travel_allowance", "agent_fee", "loan_from_club", "loan_to_club", "purchase_option", "recall_clause", "special_terms_ref", "special_terms", "notes", "confirmed", "alert_offsets_days"], del: true },
+  notes: { he: "הערות על שחקן", read: "id,player_id,note_date,from_who,to_who,body", edit: ["player_id", "note_date", "from_who", "to_who", "body"], insert: true, del: true, text: ["body", "from_who", "to_who"] },
+  contacts: { he: "אנשי קשר של שחקן (אבא, אמא, השחקן…)", read: "id,player_id,role,name,phone", edit: ["player_id", "role", "name", "phone"], insert: true, del: true, text: ["name", "role", "phone"] },
+  media: { he: "סרטונים ותמונות של שחקן", read: "id,player_id,media_type,game_description,action_type,taken_on", edit: ["player_id", "media_type", "game_description", "action_type", "taken_on"], del: true, text: ["game_description", "action_type"] },
+  network_contacts: { he: "לשונית 'אנשי קשר' – אנשי קשר במועדונים (מאמנים, מנהלים)", read: "id,club,name,role,phone,age_group,league_level,league_name", edit: ["club", "name", "role", "phone", "age_group", "league_level"], insert: true, del: true, text: ["club", "name", "role", "phone"] },
+  openings: { he: "לשונית 'דרושים' – מועדונים שמחפשים שחקנים", read: "id,age_group,club,league_level,role,contact_name,contact_phone,created_at", edit: ["age_group", "club", "league_level", "role", "contact_name", "contact_phone"], insert: true, del: true, text: ["club", "role", "contact_name"] },
+  notifications: { he: "התראות", read: "id,kind,player_id,title,body,created_at,read_at", edit: ["read_at"], del: true, text: ["title", "body"] },
+  game_players: { he: "שחקן במשחק (בישולים, 'לא נספר' בחישוב דקות החוזה)", read: "id,game_id,player_id,status,minutes,goals,assists,yellow_cards,red_cards,excluded_from_contract", edit: ["assists", "excluded_from_contract"] },
+  my_games: { he: "משחקים שסימנתי בלוח המשחקים", read: "id,game_id,game_date,home_team,away_team", insert: true, del: true, edit: ["game_id", "game_date", "home_team", "away_team"], text: ["home_team", "away_team"] },
+  games: { he: "משחקים (מאתר ההתאחדות – קריאה בלבד)", read: "id,season_id,ifa_team_id,competition_name,round,game_date,kickoff_time,venue,home_team,away_team,home_score,away_score,status", text: ["home_team", "away_team"] },
+  player_seasons: { he: "עונות קודמות של שחקן (קריאה בלבד)", read: "player_id,season_label,team_name,league_name,goals,yellow_cards,red_cards" },
+  leagues: { he: "ליגות וטבלאות (קריאה בלבד)", read: "id,name,age_group,season_id,standings", text: ["name"] },
+};
+const DATA_MAP = Object.entries(DATA).map(([t, d]) => `${t} = ${d.he}${d.edit ? `; לעריכה: ${d.edit.join(", ")}` : ""}${d.insert ? "; אפשר להוסיף" : ""}${d.del ? "; אפשר למחוק" : ""}`).join("\n");
+
 const TOOLS = [
   { name: "list_players", description: "כל השחקנים הפעילים: id, שם, סוג (mine/tracked), קבוצה, ליגה, עמדה, רגל, תאריכי לידה.", input_schema: { type: "object", properties: {} } },
   { name: "player_details", description: "כל המידע על שחקן: פרטים, היסטוריית עונות (קבוצה, ליגה, שערים, כרטיסים), אנשי קשר, הערות, סרטונים/תמונות וסיכום חוזים. לשאלות מידע כלליות.",
@@ -58,24 +76,6 @@ ${DATA_MAP}
 - מחיקה (delete_data) – האפליקציה מציגה לסוכן חלון אישור; אמור לו לאשר בחלון.
 - כתוב בעברית תקנית וטבעית, כמו דובר עברית. העונה הנוכחית היא 2026/2027 – לעולם אל תכתוב את המספר שלה; כתוב "העונה" או "בעונה הנוכחית" (למשל: "אליא שיחק העונה 281 דקות"). לעונה קודמת: "בעונה שעברה" (2025/2026) או "בעונת 2024/2025".
 - ענה ישירות בתשובה עצמה. לעולם אל תזכיר כלים, חיפושים, מאגרים, מזהים (id) או איך מצאת את המידע. אחרי עדכון – משפט קצר אחד שמתאר את השינוי עצמו (למשל: "העמדה של אליא היא עכשיו קשר."), בלי המילים "עודכן" או "העודכן" ובלי כותרות.`;
-
-// everything in the app the assistant may read / change (columns the IFA sync owns are not editable)
-const DATA: Record<string, { he: string; read: string; edit?: string[]; insert?: boolean; del?: boolean; text?: string[] }> = {
-  players: { he: "שחקנים (שלי / במעקב)", read: "id,name,kind,active,team_name,league_name,age_group,position,strong_foot,birth_date,birth_month_year,shirt_number,coach_name,coach_birth_date,transfer_status,loan_from,loan_to,loan_start,loan_until", edit: ["kind", "position", "strong_foot", "birth_date", "coach_birth_date", "transfer_status", "loan_from", "loan_to", "loan_start", "loan_until"], text: ["name", "team_name"] },
-  contracts: { he: "חוזים (agent=סוכן, club=מועדון, loan=השאלה)", read: "id,player_id,contract_type,start_date,end_date,minutes_commitment_pct,performance_clause,salary,release_clause,extension_option,discounts,travel_allowance,agent_fee,loan_from_club,loan_to_club,purchase_option,recall_clause,special_terms_ref,special_terms,notes,confirmed,alert_offsets_days", edit: ["player_id", "contract_type", "start_date", "end_date", "minutes_commitment_pct", "performance_clause", "salary", "release_clause", "extension_option", "discounts", "travel_allowance", "agent_fee", "loan_from_club", "loan_to_club", "purchase_option", "recall_clause", "special_terms_ref", "special_terms", "notes", "confirmed", "alert_offsets_days"], del: true },
-  notes: { he: "הערות על שחקן", read: "id,player_id,note_date,from_who,to_who,body", edit: ["player_id", "note_date", "from_who", "to_who", "body"], insert: true, del: true, text: ["body", "from_who", "to_who"] },
-  contacts: { he: "אנשי קשר של שחקן (אבא, אמא, השחקן…)", read: "id,player_id,role,name,phone", edit: ["player_id", "role", "name", "phone"], insert: true, del: true, text: ["name", "role", "phone"] },
-  media: { he: "סרטונים ותמונות של שחקן", read: "id,player_id,media_type,game_description,action_type,taken_on", edit: ["player_id", "media_type", "game_description", "action_type", "taken_on"], del: true, text: ["game_description", "action_type"] },
-  network_contacts: { he: "לשונית 'אנשי קשר' – אנשי קשר במועדונים (מאמנים, מנהלים)", read: "id,club,name,role,phone,age_group,league_level,league_name", edit: ["club", "name", "role", "phone", "age_group", "league_level"], insert: true, del: true, text: ["club", "name", "role", "phone"] },
-  openings: { he: "לשונית 'דרושים' – מועדונים שמחפשים שחקנים", read: "id,age_group,club,league_level,role,contact_name,contact_phone,created_at", edit: ["age_group", "club", "league_level", "role", "contact_name", "contact_phone"], insert: true, del: true, text: ["club", "role", "contact_name"] },
-  notifications: { he: "התראות", read: "id,kind,player_id,title,body,created_at,read_at", edit: ["read_at"], del: true, text: ["title", "body"] },
-  game_players: { he: "שחקן במשחק (בישולים, 'לא נספר' בחישוב דקות החוזה)", read: "id,game_id,player_id,status,minutes,goals,assists,yellow_cards,red_cards,excluded_from_contract", edit: ["assists", "excluded_from_contract"] },
-  my_games: { he: "משחקים שסימנתי בלוח המשחקים", read: "id,game_id,game_date,home_team,away_team", insert: true, del: true, edit: ["game_id", "game_date", "home_team", "away_team"], text: ["home_team", "away_team"] },
-  games: { he: "משחקים (מאתר ההתאחדות – קריאה בלבד)", read: "id,season_id,ifa_team_id,competition_name,round,game_date,kickoff_time,venue,home_team,away_team,home_score,away_score,status", text: ["home_team", "away_team"] },
-  player_seasons: { he: "עונות קודמות של שחקן (קריאה בלבד)", read: "player_id,season_label,team_name,league_name,goals,yellow_cards,red_cards" },
-  leagues: { he: "ליגות וטבלאות (קריאה בלבד)", read: "id,name,age_group,season_id,standings", text: ["name"] },
-};
-const DATA_MAP = Object.entries(DATA).map(([t, d]) => `${t} = ${d.he}${d.edit ? `; לעריכה: ${d.edit.join(", ")}` : ""}${d.insert ? "; אפשר להוסיף" : ""}${d.del ? "; אפשר למחוק" : ""}`).join("\n");
 
 type Att = { path: string; bucket: string; name: string; type: string; text?: string };  // text = read on the phone (photo OCR / Word)
 
