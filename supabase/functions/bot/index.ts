@@ -120,6 +120,30 @@ function applySeasonRule(f: Record<string, any>, doc: string): Record<string, an
   return f;
 }
 
+// Hard rule for options in a contract: every season the document grants as an option (from every clause that
+// mentions "אופציה"; reversed scan numbers "2028 - 2027" = 2027/28) and the exercise deadline, so none is missed.
+function applyOptionRule(f: Record<string, any>, doc: string): Record<string, any> {
+  const seasons = new Set<string>();
+  let deadline: string | null = null, written = false;
+  for (const m of doc.matchAll(/אופצי/g)) {
+    const i = m.index ?? 0, win = doc.slice(i, i + 220);
+    for (const p of win.matchAll(/(20\d\d)\s*[-–/]\s*(20\d\d|\d\d)(?!\d)/g)) {
+      let a = +p[1], b = p[2].length === 2 ? 2000 + +p[2] : +p[2];
+      if (a > b) [a, b] = [b, a];
+      if (b - a === 1) seasons.add(`${a}/${String(b).slice(2)}`);
+    }
+    const near = doc.slice(i, i + 400);
+    const d = near.match(/(?:עד|יאוחר)[^.\n]{0,40}?(\d{1,2})\s*[./]\s*(\d{1,2})\s*[./]\s*(20\d\d|\d\d)(?!\d)/);
+    if (d && !deadline) deadline = `${d[1].padStart(2, "0")}/${d[2].padStart(2, "0")}/${d[3].length === 2 ? "20" + d[3] : d[3]}`;
+    if (/בהודעה בכתב/.test(near)) written = true;
+  }
+  if (!seasons.size) return f;
+  const list = [...seasons].sort();
+  const who = /(?:לקבוצה|למועדון)\s*(?:תהיה|נתונה|יש)?\s*(?:ה)?אופצי/.test(doc) ? "למועדון " : "";
+  f.extension_option = `${who}אופציה ${list.length > 1 ? "לעונות" : "לעונת"} ${list.join(", ")}${deadline ? ` – למימוש עד ${deadline}` : ""}${written ? " בהודעה בכתב" : ""}`;
+  return f;
+}
+
 // a money clause that only points to another clause ("אם יפרו את סעיף 4"): read that clause and say in one sentence what it is for
 function clauseText(doc: string, n: string): string | null {
   // "4." anywhere, or "4" / "4)" opening a line (OCR often drops the dot)
@@ -162,7 +186,7 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
     ? "start_date, end_date, minutes_commitment_pct (מספר), salary (שכר ותשלומים לשחקן), release_clause (סעיף שחרור, פיצוי, קנס או תשלום שהשחקן או הוריו חייבים), extension_option (אופציה להארכת החוזה: לאיזו עונה, מי מממש ועד איזה מועד), discounts (הנחות בדמי פעילות וכו'), travel_allowance, agent_fee, player_birth_date"
     : "start_date, end_date, agent_fee, player_birth_date";
   const sys = `אתה מחלץ נתונים מחוזה כדורגל בעברית (הטקסט מסריקה ועלול להכיל שגיאות). החזר JSON בלבד עם השדות: ${want}.
-תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה).${loan ? ` בהסכם השאלה: start_date = תחילת ההשאלה (אם לא כתוב – תאריך כריתת ההסכם), end_date = סוף תקופת ההשאלה בלבד (\"עד לתום עונת 2026/27\" → 2027-06-30), לא תקופת החוזה המקורי ולא אופציות. כל שדה מתאר רק את נושא המסמך עצמו: בהסכם השאלה – את ההשאלה בלבד. אופציות, הארכות ותקופות של החוזה המקורי (למשל אופציה של המועדון להאריך את החוזה שלו עם השחקן) אינן אופציה של ההשאלה – השמט אותן.` : " אופציה להארכת החוזה (\"לקבוצה נתונה האופציה להאריך...\", \"ואופציה לעונות...\") – חובה למלא ב-extension_option: לאיזו עונה, מי מממש ועד איזה מועד."} סעיף פיצוי, קנס או תשלום (בכל סוג מסמך): הסכום ומשפט אחד שמפרט מי משלם, למי, ובגין איזה מעשה מוגדר בדיוק (אם הפיצוי מפנה לסעיף אחר – קרא את הסעיף ההוא ותאר במילים מה הוא מחייב; אסור לכתוב רק "הפרת סעיף 4" או "הפרת תנאים"), למשל "100,000 ₪ – ישלם המועדון לשחקן אם לא יעמוד בהתחייבות לשתף אותו ב-50% מהדקות". כל שדה הוא מחרוזת אחת בעברית (לא אובייקט ולא רשימה), קצרה. עבור על כל סעיפי המסמך עד הסוף – אל תפספס אופציה, הנחה, פיצוי או קנס שמופיעים בהמשך. שדה שלא מופיע – השמט. אל תמציא.`;
+תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה).${loan ? ` בהסכם השאלה: start_date = תחילת ההשאלה (אם לא כתוב – תאריך כריתת ההסכם), end_date = סוף תקופת ההשאלה בלבד (\"עד לתום עונת 2026/27\" → 2027-06-30), לא תקופת החוזה המקורי ולא אופציות. כל שדה מתאר רק את נושא המסמך עצמו: בהסכם השאלה – את ההשאלה בלבד. אופציות, הארכות ותקופות של החוזה המקורי (למשל אופציה של המועדון להאריך את החוזה שלו עם השחקן) אינן אופציה של ההשאלה – השמט אותן.` : " אופציה להארכת החוזה (\"לקבוצה נתונה האופציה להאריך...\", \"ואופציה לעונות...\") – חובה למלא ב-extension_option את כל האופציה: כל העונות שהיא כוללת, מי מממש, עד איזה מועד ובאיזה אופן. אם האופציה מוזכרת ביותר מסעיף אחד (למשל בסעיף תקופת ההסכם ובסעיף מימוש האופציה) – אחד את כל הפרטים מכל הסעיפים לשדה אחד, אל תסתפק בסעיף אחד. מספרים הפוכים מהסריקה (\"2028 - 2027\") = עונת 2027/28."} סעיף פיצוי, קנס או תשלום (בכל סוג מסמך): הסכום ומשפט אחד שמפרט מי משלם, למי, ובגין איזה מעשה מוגדר בדיוק (אם הפיצוי מפנה לסעיף אחר – קרא את הסעיף ההוא ותאר במילים מה הוא מחייב; אסור לכתוב רק "הפרת סעיף 4" או "הפרת תנאים"), למשל "100,000 ₪ – ישלם המועדון לשחקן אם לא יעמוד בהתחייבות לשתף אותו ב-50% מהדקות". כל שדה הוא מחרוזת אחת בעברית (לא אובייקט ולא רשימה), קצרה. עבור על כל סעיפי המסמך עד הסוף – אל תפספס אופציה, הנחה, פיצוי או קנס שמופיעים בהמשך. שדה שלא מופיע – השמט. אל תמציא.`;
   const user = doc.slice(0, 7000);
   if (key) {
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -180,7 +204,9 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
       if (f[k] === null || f[k] === "") delete f[k];
       else if (typeof f[k] === "object") f[k] = Array.isArray(f[k]) ? f[k].map((x: any) => typeof x === "object" && x ? Object.values(x).join(" ") : x).join("; ") : Object.values(f[k]).join(", ");
     }
-    return { fields: await explainRefs(applySeasonRule(f, doc), doc, groqKey) };
+    const g = applySeasonRule(f, doc);
+    if (club && !loan) applyOptionRule(g, doc);
+    return { fields: await explainRefs(g, doc, groqKey) };
   } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
 }
 
