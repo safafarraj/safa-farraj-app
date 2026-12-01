@@ -587,7 +587,7 @@ async function tabStats(p) {
   const c = cx.current && (loanC || (cs || []).find((x) => x.contract_type === 'club')); const commit = c && c.minutes_commitment_pct != null ? +c.minutes_commitment_pct : null;
   const ok = commit == null ? null : s.pct >= commit;
   const color = ok == null ? 'var(--ink)' : ok ? 'var(--green)' : 'var(--red)';
-  const gap = commit == null ? '' : ok ? `עוד ${Math.floor(s.played - commit / 100 * s.possible)} דק׳ עד אדום` : `חסרות ${Math.ceil(commit / 100 * s.possible - s.played)} דק׳ לירוק`;
+  const gap = commit == null ? '' : ok ? `עוד ${Math.floor(s.played - commit / 100 * s.possible)} דק׳ עד אדום` : `חסר ${Math.ceil(commit / 100 * s.possible - s.played)} דק׳ ליעד של ${commit}% דקות משחק`;
   const bars = s.rows.map((r) => { const pl = r.gp && r.gp.status === 'played'; const mins = pl ? s.L / 2 : r.gp ? r.gp.minutes : 0; return `<button data-act="game" data-p="${p.id}" data-g="${r.g.id}" aria-label="פרטי המשחק" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:2px;border:0;background:transparent;padding:0;min-width:0"><span class="num" style="font-size:14px">${pl ? '✓' : mins}</span><div style="width:100%;max-width:24px;border-radius:4px 4px 0 0;height:${Math.max(2, Math.round(mins / s.L * 110))}px;background:${mins ? 'var(--lime)' : 'rgba(255,255,255,.18)'}"></div></button>`; }).join('');
   const box = (v, l, c2 = 'var(--ink)') => `<div class="card" style="padding:12px 6px;text-align:center"><div class="num" style="font-size:40px;color:${c2}">${v}</div><div class="muted" style="font-size:12px">${l}</div></div>`;
   return `<div class="stack">${seasonSelect(p)}
