@@ -64,7 +64,8 @@ Always reply in natural, correct Hebrew, short. Do what the agent asks using the
 - Find players by name with list_players. If a name fits several players, prefer the agent's own (kind mine); if still unclear which player or item, ask.
 - Never answer about stored data without looking it up first (each part of a question separately). Text search is partial: search "אב" finds "אבא".
 - Any action in the app (add, fix, move, delete, mark, search): find the item with query_data / player_details, then save_data / delete_data. "Move" an item to another player = save_data with the new player_id. Do every action in the request. Only if impossible, say so simply.
-- Contract types: סוכן/ייצוג = agent, מועדון = club, השאלה = loan. Wrong place → move_contract.
+- Contract types: סוכן/ייצוג = agent, מועדון = club, השאלה = loan. Wrong place → move_contract right away.
+- Act at once: never ask preliminary questions (e.g. whether something already exists) – the tools check that themselves. Ask only when a tool says there is a real conflict, or when you truly can't tell which player/item is meant.
 - Attached contract file → propose_contract (dates YYYY-MM-DD); attached video/photo → attach_media.
 - Games, minutes, goals, cards, team and league come from the IFA site and can't be changed (except assists and "not counted" in game_players).
 - remove_player only after explicit confirmation. Deletions: tell the agent to confirm in the window.
@@ -648,15 +649,24 @@ Deno.serve(async (req) => {
         if (toP === i.player_id && i.to_type === src[0].contract_type) return { error: "החוזה כבר נמצא שם" };
         const { data: names } = await sb.from("players").select("id,name").in("id", [i.player_id, toP]);
         const nm = (id: number) => names?.find((x: any) => x.id === id)?.name || "";
-        const { data: tgt } = await sb.from("contracts").select("id,end_date").eq("player_id", toP).eq("contract_type", i.to_type).neq("id", src[0].id);
-        if (tgt?.length && !i.replace_target) return { conflict: true, note: `אצל ${nm(toP)} כבר יש ${TN[i.to_type]}. שאל את הסוכן בעברית פשוטה אם להחליף אותו (הקיים יימחק). אם יאשר – קרא שוב עם replace_target.` };
+        // what is already in the target: a real contract (a file or approved) – or only the empty card the IFA check opened
+        const { data: inTgt } = await sb.from("contracts").select("id,file_path,confirmed,start_date,loan_from_club,loan_to_club").eq("player_id", toP).eq("contract_type", i.to_type).neq("id", src[0].id);
+        const tgt = (inTgt || []).filter((x: any) => x.file_path || x.confirmed);
+        const empty = (inTgt || []).filter((x: any) => !x.file_path && !x.confirmed);
+        if (tgt.length && !i.replace_target) return { conflict: true, note: `אצל ${nm(toP)} כבר יש ${TN[i.to_type]} שמור. שאל את הסוכן בעברית פשוטה אם להחליף אותו (הקיים יימחק). אם יאשר – קרא שוב עם replace_target.` };
         const label = `${TN[src[0].contract_type]} של ${nm(i.player_id)} → ${TN[i.to_type]}${toP !== i.player_id ? ` של ${nm(toP)}` : ""}`;
-        if (tgt?.length) {  // replacing an existing contract deletes it: confirmed in a window in the app
-          actions.push({ type: "confirm_move", id: src[0].id, to_type: i.to_type, to_player_id: toP, delete_ids: tgt.map((x: any) => x.id), label, from_player_id: i.player_id });
-          return { ok: true, note: `לסוכן מוצג חלון אישור: ${label}, במקום החוזה הקיים שם. אמור לו שיאשר בחלון.` };
+        // the empty card is not a contract: its loan details (from the IFA) go into the moved contract, then it is removed
+        const { data: full } = await sb.from("contracts").select("loan_from_club,loan_to_club").eq("id", src[0].id).maybeSingle();
+        const carry: Record<string, unknown> = {};
+        for (const e of empty) for (const k of ["loan_from_club", "loan_to_club"]) if (!(full as any)?.[k] && e[k] && !carry[k]) carry[k] = e[k];
+        if (tgt.length) {  // replacing a real contract deletes it: confirmed in a window in the app
+          actions.push({ type: "confirm_move", id: src[0].id, to_type: i.to_type, to_player_id: toP, delete_ids: [...tgt, ...empty].map((x: any) => x.id), label, from_player_id: i.player_id });
+          return { ok: true, note: `עוד לא הועבר: לסוכן נפתח חלון אישור (${label}, במקום החוזה הקיים שם). כתוב לו רק לאשר בחלון.` };
         }
-        const { error } = await sb.from("contracts").update({ contract_type: i.to_type, player_id: toP, updated_at: new Date().toISOString() }).eq("id", src[0].id);
+        if (empty.length) await sb.from("contracts").delete().in("id", empty.map((x: any) => x.id));
+        const { error } = await sb.from("contracts").update({ contract_type: i.to_type, player_id: toP, ...carry, updated_at: new Date().toISOString() }).eq("id", src[0].id);
         if (error) return { error: error.message };
+        if (i.to_type === "loan") await sb.from("players").update({ transfer_status: "loan" }).eq("id", toP);
         changed = true;
         return { ok: true, moved: label };
       }
