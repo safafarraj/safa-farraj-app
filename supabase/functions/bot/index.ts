@@ -39,7 +39,7 @@ const TOOLS = [
   { name: "read_contract_text", description: "קריאת הטקסט המלא של קובץ חוזה שמור, לשאלות על סעיפים שלא מופיעים בשדות. contract_id מתוך get_contracts.",
     input_schema: { type: "object", properties: { contract_id: { type: "integer" } }, required: ["contract_id"] } },
   { name: "propose_contract", description: "הצעת נתוני חוזה שחולצו מקובץ שצורף. לא נשמר! הסוכן יראה טופס ויאשר בעצמו. שדה שלא מופיע בחוזה – להשמיט.",
-    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"], description: "loan = הסכם השאלה" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, performance_clause: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" } }, required: ["player_id", "contract_type"] } },
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"], description: "loan = הסכם השאלה" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, performance_clause: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" }, special_terms_ref: { type: "string", description: "תנאים מיוחדים: הסעיף/ים שהסוכן ציין, למשל 'סעיף 6'" } }, required: ["player_id", "contract_type"] } },
 ];
 
 const SYSTEM = (today: string) => `אתה העוזר באפליקציה SAFA FARRAJ של ספא פראג', סוכן שחקני כדורגל בישראל. היום ${today}.
@@ -211,6 +211,103 @@ async function explainRefs(f: Record<string, any>, doc: string, groqKey?: string
   return f;
 }
 
+// ---- player's birth date: a fixed rule on the text, then the scan itself (handwriting), checked against the IFA month/year
+const VISION_MODEL = "qwen/qwen3.8-27b";
+function isoDate(d: number, m: number, y: number): string | null {
+  if (y < 100) y += y <= (new Date().getFullYear() % 100) ? 2000 : 1900;
+  if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1975 || y > new Date().getFullYear() - 4) return null;
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+function birthInText(t: string): string | null {
+  t = t.replace(/[\u200e\u200f\u202a-\u202e]/g, "");
+  const label = /תאריך\s*(?:ה)?לידה|ת\.?\s*לידה|ילי(?:ד|דת)\s|נולד(?:ה)?\s/g;
+  for (const m of t.matchAll(label)) {
+    if (/^\s*(?:של\s*)?(?:ה?אב|ה?אם|ה?הורה|ה?אפוטרופוס)/.test(t.slice(m.index! + m[0].length, m.index! + m[0].length + 20))) continue;  // a parent's date
+    const near = t.slice(m.index! + m[0].length, m.index! + m[0].length + 60) + " | " + t.slice(Math.max(0, m.index! - 40), m.index!);
+    let x = near.match(/(?<!\d)(\d{1,2})\s*[./\\-]\s*(\d{1,2})\s*[./\\-]\s*(\d{4}|\d{2})(?!\d)/);
+    if (x) { const r = isoDate(+x[1], +x[2], +x[3]); if (r) return r; }
+    x = near.match(/(?<!\d)(\d{4})\s*[./\\-]\s*(\d{1,2})\s*[./\\-]\s*(\d{1,2})(?!\d)/);  // 2011-08-03 or reversed by the scan
+    if (x) { const r = isoDate(+x[3], +x[2], +x[1]); if (r) return r; }
+  }
+  return null;
+}
+// scanned PDFs (CamScanner etc.) keep every page as a JPEG: take the pictures straight from the file
+function pdfJpegs(b: Uint8Array): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  const s = new TextDecoder("latin1").decode(b);
+  for (const m of s.matchAll(/\/DCTDecode[\s\S]{0,400}?stream\r?\n/g)) {
+    const start = m.index! + m[0].length, end = s.indexOf("endstream", start);
+    if (end > start && end - start > 20000) out.push(b.slice(start, end));
+  }
+  return out;
+}
+const toB64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+async function fileImages(blob: Blob | null, type: string): Promise<string[]> {
+  if (!blob) return [];
+  const u = new Uint8Array(await blob.arrayBuffer());
+  if (/^image\/(jpeg|png|webp)$/.test(type)) return u.length < 3_500_000 ? [`data:${type};base64,${toB64(u)}`] : [];
+  if (type === "application/pdf" || (u[0] === 0x25 && u[1] === 0x50)) return pdfJpegs(u).filter((j) => j.length < 3_500_000).slice(0, 2).map((j) => `data:image/jpeg;base64,${toB64(j)}`);
+  return [];
+}
+// read the parties section of the page (including handwriting) and take the birth date from it
+async function birthFromImages(groqKey: string, imgs: string[], fits: (d: string) => boolean, ifaKnown: boolean): Promise<string[]> {
+  const found: string[] = [];
+  const asks = [
+    'העתק מילה במילה את החלק העליון של העמוד (פרטי הצדדים: מ"הסכם" ועד "(להלן: השחקן")), כולל כל מה שנכתב בכתב יד: שמות, מספרי ת"ז, תאריכים וטלפונים. אם משהו לא קריא כתוב [לא קריא]. החזר JSON: {"text":"..."}',
+    'זהו עמוד מחוזה כדורגל בעברית, חלקו בכתב יד. מה כתוב ליד "תאריך לידה" של השחקן (לא של ההורים)? החזר JSON בלבד: {"birth_date":"כפי שכתוב, או ריק אם לא כתוב"}',
+  ];
+  for (const img of imgs.slice(0, 1)) {  // the parties are on the first page
+    for (const ask of asks) {
+      const res = await groqCall(groqKey, { temperature: 0, max_tokens: 700, response_format: { type: "json_object" }, messages: [{ role: "user", content: [
+        { type: "text", text: ask }, { type: "image_url", image_url: { url: img } }] }] }, [VISION_MODEL]);
+      if (!res.ok) continue;
+      try {
+        const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
+        const d = birthInText("תאריך לידה " + String(o.birth_date || "")) || birthInText(String(o.text || ""));
+        if (d) { found.push(d); if (fits(d)) return [d]; }
+        if (ifaKnown) {  // the label itself can come out garbled: any date in the parties section that matches the IFA month/year
+          for (const x of String(o.text || "").matchAll(/(?<!\d)(\d{1,2})\s*[./\\-]\s*(\d{1,2})\s*[./\\-]\s*(\d{4})(?!\d)/g)) {
+            const c = isoDate(+x[1], +x[2], +x[3]); if (c && fits(c)) return [c];
+          }
+        }
+      } catch { /* unreadable answer */ }
+    }
+  }
+  return found;
+}
+// fills player_birth_date and says plainly when it is missing, unsure or differs from the IFA month/year
+async function addBirth(f: Record<string, any>, warn: string[], doc: string, ctx: { groqKey?: string; player?: any; blob?: Blob | null; type?: string }) {
+  const ifa = String(ctx.player?.birth_month_year || "").match(/^(\d{1,2})\/(\d{4})$/);
+  const fits = (d: string) => !ifa || (+d.slice(5, 7) === +ifa[1] && +d.slice(0, 4) === +ifa[2]);
+  let d = birthInText(doc) || (/^\d{4}-\d{2}-\d{2}$/.test(String(f.player_birth_date || "")) ? String(f.player_birth_date) : null);
+  if (d && !fits(d)) d = null;  // e.g. a parent's date or a misread
+  let fromScan = false;
+  if (!d && ctx.groqKey && ctx.blob) {
+    const imgs = await fileImages(ctx.blob, ctx.type || "");
+    if (imgs.length) {
+      const got = await birthFromImages(ctx.groqKey, imgs, fits, !!ifa);
+      d = got.find(fits) || null; fromScan = !!d;
+      if (!d && got.length) warn.push(`תאריך לידה – בסריקה נראה ${got[0].split("-").reverse().join("/")}, לא תואם להתאחדות (${ctx.player?.birth_month_year})`);
+    }
+  }
+  if (d) { f.player_birth_date = d; if (fromScan && !ifa) warn.push("תאריך לידה (נקרא מכתב יד – בדוק)"); return; }
+  delete f.player_birth_date;
+  if (ctx.player?.birth_date) { f.player_birth_date = ctx.player.birth_date; return; }  // already known
+  if (!warn.some((w) => w.startsWith("תאריך לידה"))) {
+    const yr = doc.match(/ילי(?:ד|דת)\s*(?:שנת\s*)?((?:19|20)\d\d)/)?.[1];
+    warn.push(`תאריך לידה – לא כתוב או לא קריא במסמך${yr ? ` (רק "יליד ${yr}")` : ""}${ctx.player?.birth_month_year ? `; לפי ההתאחדות ${ctx.player.birth_month_year}` : ""}`);
+  }
+}
+// the document names another of the agent's players → probably the wrong file (or a copied form)
+function otherName(doc: string, pl: any, players: any[]): string | null {
+  const norm = (x: string) => x.replace(/[\u200e\u200f\u202a-\u202e׳'"״]/g, "").replace(/\s+/g, " ").trim();
+  const head = " " + norm(doc.slice(0, 2500)).replace(/[,.:;()\[\]|]/g, " ") + " ";
+  const has = (p: any) => norm(p.name).split(" ").filter((w) => w.length > 2).length >= 2 && head.includes(" " + norm(p.name) + " ");
+  if (has(pl)) return null;
+  const o = players.find((p) => p.id !== pl.id && has(p));
+  return o ? o.name : null;
+}
+
 // what the document clearly has but the result is missing: shown to the agent so nothing is approved by mistake
 function checkFields(f: Record<string, any>, doc: string, kind: boolean | string): string[] {
   const w: string[] = [];
@@ -272,7 +369,29 @@ Deno.serve(async (req) => {
   const body = await req.json() as { history: { role: string; text: string }[]; text: string; attachments: Att[]; mode?: string; contract_type?: string; doc_text?: string };
   const { history = [], text = "", attachments = [] } = body;
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
-  if (body.mode === "extract_contract") return json(await extractContract(cleanOcr(body.doc_text || ""), body.contract_type || "agent", groqKey, key));
+  if (body.mode === "special_terms") {  // the agent points to a clause ("סעיף 5", "5.2 ו-7") → its content in plain Hebrew
+    const b: any = body; const doc = cleanOcr(b.doc_text || "");
+    const src = doc.slice(0, 9000);  // the whole document: sub-items restart their numbering, so a clause can't be cut out by number alone
+    const res = await groqCall(groqKey!, { temperature: 0, max_tokens: 1500, response_format: { type: "json_object" }, messages: [
+      { role: "system", content: 'אתה מסכם תנאים מיוחדים מחוזה כדורגל בעברית לסוכן השחקן. מצא במסמך את הסעיף/ים שהסוכן ציין (לפי מספר הסעיף הראשי, כולל כל תתי-הסעיפים שלו, או לפי הנושא שתיאר) וסכם רק אותם. כתוב בעברית פשוטה, בנקודות קצרות (כל נקודה בשורה, מתחילה ב-"• "): מה בדיוק מתחייב, מי, סכומים, אחוזים ומועדים כפי שכתובים. בלי מספרי סעיפים ובלי המצאות. אם הסעיף המבוקש לא נמצא בטקסט – החזר text ריק. החזר JSON בלבד: {"text":"..."}' },
+      { role: "user", content: `הסוכן ביקש: ${b.ref}\n\nהמסמך:\n${src}` }] }, GROQ_MODELS);
+    let t = "";
+    try { t = String(JSON.parse(res.data.choices[0].message.content).text || "").trim(); } catch { /* keep empty */ }
+    return json({ text: t, error: res.ok ? undefined : res.status === 429 ? "busy" : "model" });
+  }
+  if (body.mode === "extract_contract") {
+    const doc = cleanOcr(body.doc_text || "");
+    const r: any = await extractContract(doc, body.contract_type || "agent", groqKey, key);
+    const b: any = body;
+    const { data: player } = b.player_id ? await sb.from("players").select("id,name,birth_date,birth_month_year").eq("id", b.player_id).maybeSingle() : { data: null };
+    let blob: Blob | null = null, type = b.file_type || "";
+    if (b.file_path) { const d = await sb.storage.from("contracts").download(b.file_path); blob = d.data; type = type || (/\.pdf$/i.test(b.file_path) ? "application/pdf" : blob?.type || ""); }
+    else if (b.file_b64) blob = new Blob([Uint8Array.from(atob(b.file_b64), (c) => c.charCodeAt(0))], { type });
+    r.fields = r.fields || {}; r.warnings = r.warnings || [];
+    await addBirth(r.fields, r.warnings, doc, { groqKey, player, blob, type });
+    if (player) { const { data: all } = await sb.from("players").select("id,name").eq("active", true); const o = otherName(doc, player, all || []); if (o) r.warnings.unshift(`במסמך כתוב השם "${o}" – ודא שזה הקובץ של ${player.name}`); }
+    return json(r);
+  }
 
   // current user turn: text + attachments
   const content: unknown[] = [];
@@ -360,9 +479,15 @@ Deno.serve(async (req) => {
         if (type === "agent") for (const k of ["performance_clause", "purchase_option", "recall_clause", "loan_from_club", "loan_to_club", "minutes_commitment_pct", "salary", "release_clause", "extension_option", "discounts", "travel_allowance"]) delete f[k];
         const label = type === "agent" ? "חוזה הייצוג" : type === "loan" ? "הסכם ההשאלה" : "החוזה עם המועדון";
         const warn = checkFields(f as Record<string, any>, doc, type === "agent" ? false : type);
-        if (!f.player_birth_date) warn.push("תאריך לידה");
+        const { data: pfull } = await sb.from("players").select("id,name,birth_date,birth_month_year").eq("id", pl.id).maybeSingle();
+        const { data: fileBlob } = await sb.storage.from(att.bucket).download(att.path);
+        await addBirth(f as Record<string, any>, warn, doc, { groqKey, player: pfull, blob: fileBlob, type: att.type });
+        const other = otherName(doc, pl, players || []);
+        if (other) warn.unshift(`במסמך כתוב השם "${other}" – ודא שזה הקובץ של ${pl.name}`);
+        const ref = text.match(/תנאים\s*מיוחדים[^\n]{0,40}?(סעי(?:ף|פים|פי)\s*[\d.]+(?:\s*(?:,|ו-?|-)\s*[\d.]+)*)/);
+        if (ref) f.special_terms_ref = ref[1].trim();
         f.warnings = warn;
-        return json({ reply: `פתחתי את ${label} של ${pl.name} עם הנתונים מהקובץ.${warn.length ? ` שים לב – לא נמצא או לא ודאי: ${warn.join(", ")}.` : " כל השדות המרכזיים נמצאו (תקופה, אופציה, דקות, פיצוי)."}`, actions: [{ type: "contract", fields: f }], changed: false });
+        return json({ reply: `פתחתי את ${label} של ${pl.name} עם הנתונים מהקובץ.${warn.length ? ` שים לב – לא נמצא או לא ודאי: ${warn.join("; ")}.` : " כל השדות המרכזיים נמצאו (תקופה, אופציה, דקות, פיצוי, תאריך לידה)."}`, actions: [{ type: "contract", fields: f }], changed: false });
       }
     }
   }
@@ -491,6 +616,10 @@ Deno.serve(async (req) => {
           let ex = extracted.get(att.name);
           if (!ex && (!i.start_date || !i.end_date || !i.player_birth_date)) ex = (await extractContract(cleanOcr(att.text), i.contract_type || "agent", groqKey, key)).fields;
           for (const [k, v] of Object.entries(ex || {})) if (i[k] == null || i[k] === "") i[k] = v;
+          const { data: pfull } = await sb.from("players").select("id,name,birth_date,birth_month_year").eq("id", i.player_id).maybeSingle();
+          const { data: fb } = await sb.storage.from("contracts").download(i.file_path);
+          const w: string[] = []; await addBirth(i, w, cleanOcr(att.text), { groqKey, player: pfull, blob: fb, type: att.type });
+          if (w.length) i.warnings = [...(i.warnings || []), ...w];
         }
         actions.push({ type: "contract", fields: i });
         return { ok: true, note: "הטופס מוצג לסוכן לאישור" };

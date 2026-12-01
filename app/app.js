@@ -376,7 +376,8 @@ document.addEventListener('change', (e) => { if (e.target.matches('[data-season]
 const isCurrentSeason = (p) => curSid(p) === p.current_season_id;
 
 async function tabInfo(p) {
-  const { data: contacts } = await sb.from('contacts').select('*').eq('player_id', p.id);
+  const [{ data: contacts }, { data: special }] = await Promise.all([sb.from('contacts').select('*').eq('player_id', p.id),
+    sb.from('contracts').select('contract_type,special_terms').eq('player_id', p.id).not('special_terms', 'is', null)]);
   const sid = curSid(p), cx = seasonCtx(p, sid);
   const hist = cx.row;
   // details of the selected season (past seasons: from that season's games)
@@ -391,8 +392,10 @@ async function tabInfo(p) {
     shirt = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   }
   const manual = (v) => v ? `<span style="font-weight:600">${esc(v)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>';
+  const specialHtml = (special || []).map((x) => `<div class="card" style="padding:12px 14px;border:1px solid rgba(255,181,71,.35)"><div style="font-size:12px;color:var(--amber);font-weight:700;margin-bottom:6px">⭐ תנאים מיוחדים – ${{ agent: 'חוזה עם הסוכן', club: 'חוזה עם המועדון', loan: 'הסכם השאלה' }[x.contract_type] || ''}</div><div style="font-size:14px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere">${esc(x.special_terms)}</div></div>`).join('');
   return `<div class="stack">
     <div class="card" style="padding:14px">${seasonSelect(p)}</div>
+    ${specialHtml}
     <div class="card">
       <div class="row"><span class="muted">שנת לידה</span><b>${esc(p.birth_month_year || '')}</b></div>
       ${p.kind === 'tracked' ? '' : `<div class="row"><span class="muted">תאריך לידה מלא</span>${manual(p.birth_date && p.birth_date.split('-').reverse().join('/'))}</div>`}
@@ -649,6 +652,7 @@ async function tabContracts(p) {
         <div class="row"><span class="muted">סעיף שחרור</span><b>${dash(c.release_clause)}</b></div>
         <div class="row"><span class="muted">אופציה להארכה</span><b>${dash(c.extension_option)}</b></div>` : `<div class="row"><span class="muted">עמלת סוכן</span><b>${dash(c.agent_fee)}</b></div>`}
       </div>
+      ${c.special_terms ? `<div class="card" style="padding:12px 14px"><div class="muted" style="font-size:12px;margin-bottom:6px">תנאים מיוחדים${c.special_terms_ref ? ' · ' + esc(c.special_terms_ref) : ''}</div><div style="font-size:14px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere">${esc(c.special_terms)}</div></div>` : ''}
       <button class="btn2" data-act="editContract" data-p="${p.id}" data-t="${type}" data-id="${c.id}">${type === 'loan' && !c.file_path ? 'העלאת הסכם ההשאלה' : `עריכה ${!c.confirmed ? 'ואישור' : ''}`}</button>`
     : `<div class="card muted" style="padding:14px;font-size:14px">אין עדיין ${tname}. אפשר להעלות את הקובץ כאן, או לשלוח אותו ל-Claude בשיחה והוא ימלא את הפרטים בשבילך לאישורך.</div>`}
     <button class="btn" data-act="editContract" data-p="${p.id}" data-t="${type}">העלאת חוזה חדש</button>
@@ -665,7 +669,7 @@ actions.editContract = async (el) => {
   const loan = el.dataset.t === 'loan', club = el.dataset.t === 'club' || loan;
   const f = (name, label, type = 'text') => `<label class="lbl">${label}<input class="field" type="${type}" name="${name}" value="${esc(c[name] ?? '')}"></label>`;
   const m = modal(`<div class="num" style="font-size:30px">${loan ? 'הסכם השאלה' : club ? 'חוזה עם המועדון' : 'חוזה עם הסוכן'}</div>
-    ${el.prefill?.warnings?.length ? `<div style="background:rgba(255,181,71,.14);color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px">⚠️ לא נמצא בקובץ או לא ודאי – בדוק במיוחד: ${esc(el.prefill.warnings.join(', '))}</div>` : el.prefill ? '<div style="background:rgba(163,230,53,.12);color:var(--lime);border-radius:12px;padding:10px 12px;font-size:13px">✓ נמצאו כל השדות המרכזיים: תקופה, אופציה, דקות ופיצוי (אם קיימים בחוזה).</div>' : ''}
+    ${el.prefill?.warnings?.length ? `<div style="background:rgba(255,181,71,.14);color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px">⚠️ לא נמצא בקובץ או לא ודאי – בדוק במיוחד: ${esc(el.prefill.warnings.join(' · '))}</div>` : el.prefill ? '<div style="background:rgba(163,230,53,.12);color:var(--lime);border-radius:12px;padding:10px 12px;font-size:13px">✓ נמצאו כל השדות המרכזיים: תקופה, אופציה, דקות ופיצוי (אם קיימים בחוזה).</div>' : ''}
     ${el.prefill ? `<div class="card" style="padding:10px 12px;font-size:13px">הנתונים חולצו מהחוזה על ידי העוזר. בדוק, תקן אם צריך, ואשר. שדה ריק יוצג כ"-".${c.file_path ? ' הקובץ כבר מצורף.' : ''}</div>` : ''}
     ${el.prefill && c.file_path
       ? `<div class="card" style="padding:10px 12px;font-size:13px;color:var(--lime)">📄 הקובץ צורף ונקרא – השדות מולאו ממנו. אין צורך להעלות או לקרוא אותו שוב.</div>
@@ -677,6 +681,8 @@ actions.editContract = async (el) => {
     <label class="lbl">תאריך לידה של השחקן<input class="field" type="date" name="player_birth_date" value="${esc(c.player_birth_date || (playerById(el.dataset.p) || {}).birth_date || '')}"><span class="muted" style="font-size:11px">נשמר גם בדף האישי של השחקן</span></label>
     ${loan ? f('loan_from_club', 'מושאל מקבוצה') + f('loan_to_club', 'מושאל לקבוצה') + f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('performance_clause', 'סעיף דקות / ביצועים') + f('salary', 'שכר / חלוקת שכר') + f('purchase_option', 'אופציית רכישה') + f('recall_clause', 'החזרה מוקדמת') + f('extension_option', 'אופציה להארכת ההשאלה') + f('release_clause', 'תשלומים / פיצויים')
       : club ? f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('performance_clause', 'סעיף דקות / ביצועים') + f('discounts', 'הנחות') + f('travel_allowance', 'דמי נסיעות') + f('salary', 'שכר') + f('release_clause', 'סעיף שחרור') + f('extension_option', 'אופציה להארכה') : f('agent_fee', 'עמלת סוכן')}
+    <label class="lbl">תנאים מיוחדים<textarea class="field" name="special_terms_ref" rows="2" style="height:auto;padding-top:10px;resize:vertical" placeholder="לאיזה סעיף בחוזה להפנות? למשל: סעיף 6, או סעיפים 4 ו-7.2">${esc(c.special_terms_ref || '')}</textarea><span class="muted" style="font-size:11px">אקרא את הסעיף מהחוזה, אסכם אותו ואציג אותו בדף השחקן</span></label>
+    ${c.special_terms ? `<div class="card" style="padding:10px 12px;font-size:13px;white-space:pre-line"><b>מה נקלט עד עכשיו:</b>\n${esc(c.special_terms)}</div>` : ''}
     <button class="btn" data-save>שמירה ואישור</button><button class="btn2" data-close>ביטול</button>`);
   // read the chosen file and let the assistant fill the fields (validity, birth date, clauses)
   let readText = null, readFor = null;
@@ -698,7 +704,8 @@ actions.editContract = async (el) => {
       readText = await readDocText(file, (msg) => { st.textContent = msg; }); readFor = saved ? 'saved' : file;
       if (!readText || readText.replace(/\s+/g, '').length < 40) { st.textContent = 'לא הצלחתי לקרוא טקסט מהקובץ. אפשר למלא ידנית.'; return; }
       st.textContent = 'מחלץ את נתוני החוזה…';
-      const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: loan ? 'loan' : club ? 'club' : 'agent', doc_text: readText.slice(0, 50000) } });
+      const extra = saved ? { file_path: c.file_path } : (file.size < 3_500_000 && (isPdf(file) || /^image\/(jpeg|png|webp)$/.test(file.type)) ? { file_b64: await fileB64(file), file_type: isPdf(file) ? 'application/pdf' : file.type } : {});
+      const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: loan ? 'loan' : club ? 'club' : 'agent', doc_text: readText.slice(0, 50000), player_id: +el.dataset.p, ...extra } });
       if (data?.error === 'busy') { st.textContent = 'השירות החינמי עמוס כרגע. נסה שוב בעוד דקה (כפתור "קריאה מחדש").'; return; }
       const fields = data?.fields || {};
       let n = 0;
@@ -707,7 +714,7 @@ actions.editContract = async (el) => {
         if (inp && v != null && v !== '' && (!saved || inp.value !== String(v))) { inp.value = v; inp.style.borderColor = 'var(--lime)'; n++; }
       }
       const warn = data?.warnings || [];
-      st.textContent = (n ? `מולאו ${n} שדות מתוך החוזה (מסומנים בירוק).` : 'לא נמצאו בחוזה נתונים למילוי אוטומטי. אפשר למלא ידנית.') + (warn.length ? ` ⚠️ לא נמצא או לא ודאי: ${warn.join(', ')}.` : '');
+      st.textContent = (n ? `מולאו ${n} שדות מתוך החוזה (מסומנים בירוק).` : 'לא נמצאו בחוזה נתונים למילוי אוטומטי. אפשר למלא ידנית.') + (warn.length ? ` ⚠️ לא נמצא או לא ודאי: ${warn.join(' · ')}.` : '');
     } catch (e) { console.error(e); st.textContent = 'הקריאה האוטומטית נכשלה. אפשר למלא ידנית.'; }
     finally { save.disabled = false; }
   };
@@ -719,7 +726,7 @@ actions.editContract = async (el) => {
         const st = m.querySelector('[data-readst]'); const save = m.querySelector('[data-save]');
         st.textContent = 'משלים נתונים מהחוזה…'; save.disabled = true;
         try {
-          const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: loan ? 'loan' : club ? 'club' : 'agent', doc_text: c.file_text } });
+          const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: loan ? 'loan' : club ? 'club' : 'agent', doc_text: c.file_text, player_id: +el.dataset.p, file_path: c.file_path } });
           let n = 0;
           for (const [k, v] of Object.entries(data?.fields || {})) {
             const inp = m.querySelector(`input[name="${k}"]:not([type=file])`);
@@ -737,7 +744,7 @@ actions.editContract = async (el) => {
   m.querySelector('[data-save]').onclick = async (ev) => {
     ev.target.disabled = true;
     const vals = { player_id: +el.dataset.p, contract_type: el.dataset.t, confirmed: true, updated_at: new Date().toISOString() };
-    m.querySelectorAll('input[name]:not([type=file])').forEach((i) => { vals[i.name] = i.value === '' ? null : i.value; });
+    m.querySelectorAll('input[name]:not([type=file]), textarea[name]').forEach((i) => { vals[i.name] = i.value.trim() === '' ? null : i.value.trim(); });
     // the player's birth date goes to his profile, not to the contract
     const bd = vals.player_birth_date; delete vals.player_birth_date;
     if (bd && bd !== (playerById(el.dataset.p) || {}).birth_date) { await sb.from('players').update({ birth_date: bd }).eq('id', +el.dataset.p); }
@@ -756,6 +763,17 @@ actions.editContract = async (el) => {
     if (file && readFor === file && readText) vals.file_text = readText;
     else if (file && (isWord(file) || isPdf(file) || file.type.startsWith('image/'))) { ev.target.textContent = 'קורא את הקובץ…'; vals.file_text = await readDocText(file, (msg) => { ev.target.textContent = msg; }); }
     else if (!file && !vals.file_text && c.file_text) vals.file_text = c.file_text;
+    // special terms: the agent names the clause, the assistant reads it from the contract and summarises it
+    if (!vals.special_terms_ref) vals.special_terms = null;
+    else if (vals.special_terms_ref !== (c.special_terms_ref || null) || !c.special_terms || file) {
+      if (!vals.file_text) { vals.special_terms = null; toast('אין טקסט מהחוזה – לא הצלחתי לקרוא את התנאים המיוחדים'); }
+      else {
+        ev.target.textContent = 'קורא את התנאים המיוחדים…';
+        const { data: st } = await sb.functions.invoke('bot', { body: { mode: 'special_terms', ref: vals.special_terms_ref, doc_text: vals.file_text.slice(0, 50000) } });
+        vals.special_terms = st?.text || null;
+        if (!st?.text) toast(st?.error === 'busy' ? 'השירות עמוס – התנאים המיוחדים לא סוכמו. פתח עריכה ושמור שוב בעוד דקה.' : 'לא מצאתי את הסעיף הזה בחוזה. בדוק את מספר הסעיף.');
+      }
+    }
     // a new contract of the same type for the same player whose period overlaps an existing one (or that one is empty)
     // replaces it instead of adding a duplicate; a renewal that starts after the old one ends stays a separate contract
     let targetId = c.id;
@@ -1095,6 +1113,7 @@ async function ocrBest(worker, canvas, onRotate) {
   }
   return (best.data?.text || '').trim();
 }
+const fileB64 = (f) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => ok(''); r.readAsDataURL(f); });
 const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 // PDF: the typed text if there is one; a scanned PDF (pages are pictures) is read page by page with OCR
 async function readPdfText(file, onStatus) {
