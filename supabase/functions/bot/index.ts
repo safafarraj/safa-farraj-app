@@ -266,7 +266,7 @@ async function fileImages(blob: Blob | null, type: string): Promise<string[]> {
   if (!blob) return [];
   const u = new Uint8Array(await blob.arrayBuffer());
   if (/^image\/(jpeg|png|webp)$/.test(type)) return u.length < 3_500_000 ? [`data:${type};base64,${toB64(u)}`] : [];
-  if (type === "application/pdf" || (u[0] === 0x25 && u[1] === 0x50)) return pdfJpegs(u).filter((j) => j.length < 3_500_000).slice(0, 2).map((j) => `data:image/jpeg;base64,${toB64(j)}`);
+  if (type === "application/pdf" || (u[0] === 0x25 && u[1] === 0x50)) return pdfJpegs(u).filter((j) => j.length < 3_500_000).slice(0, 4).map((j) => `data:image/jpeg;base64,${toB64(j)}`);
   return [];
 }
 // read the parties section of the page (including handwriting) and take the birth date from it
@@ -294,6 +294,37 @@ async function birthFromImages(groqKey: string, imgs: string[], fits: (d: string
     }
   }
   return found;
+}
+// minutes %: the phone's reading sometimes drops the number ("בלפחות % מכלל דקות המשחק"). Then read it from the scan itself.
+const minutesGap = (doc: string) => {
+  const t = doc.replace(/[‎‏‪-‮]/g, "");
+  return [...t.matchAll(/%/g)].some((m) => !/\d\s*$/.test(t.slice(Math.max(0, m.index! - 4), m.index!)) && /דקות/.test(t.slice(Math.max(0, m.index! - 200), m.index! + 200)));
+};
+async function minutesFromImages(groqKey: string, imgs: string[]): Promise<number | null> {
+  for (const img of imgs) {
+    const res = await groqCall(groqKey, { temperature: 0, max_tokens: 400, response_format: { type: "json_object" }, messages: [{ role: "user", content: [
+      { type: "text", text: 'זה עמוד מחוזה כדורגל בעברית. האם יש בו סעיף על דקות משחק (למשל "לא שותף בלפחות X% מכלל דקות המשחק")? אם כן – העתק את המשפט ואת האחוז בדיוק כפי שכתוב. החזר JSON בלבד: {"sentence":"...","pct":מספר או null}' },
+      { type: "image_url", image_url: { url: img } }] }] }, [VISION_MODEL]);
+    if (!res.ok) continue;
+    try {
+      const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
+      const n = +(String(o.pct ?? "").match(/\d{1,3}/)?.[0] || String(o.sentence || "").match(/(\d{1,3})\s*%/)?.[1] || NaN);
+      if (n > 0 && n <= 100 && /דק/.test(String(o.sentence || "דקות"))) return n;
+    } catch { /* unreadable answer */ }
+  }
+  return null;
+}
+async function visionFix(f: Record<string, any>, warn: string[], doc: string, ctx: { groqKey?: string; player?: any; blob?: Blob | null; type?: string; kind?: string }) {
+  if (ctx.kind !== "agent" && ctx.groqKey && ctx.blob && minutesGap(doc) && (f.minutes_commitment_pct == null || f.minutes_commitment_pct === "")) {
+    const imgs = await fileImages(ctx.blob, ctx.type || "");
+    const n = imgs.length ? await minutesFromImages(ctx.groqKey, imgs) : null;
+    if (n) {
+      f.minutes_commitment_pct = n;
+      if (typeof f.performance_clause === "string") f.performance_clause = f.performance_clause.replace(/(^|[^\d])\s?%/, `$1 ${n}%`).replace(/\s{2,}/g, " ");
+      const i = warn.indexOf("התחייבות לדקות"); if (i >= 0) warn.splice(i, 1);
+    } else if (!warn.includes("התחייבות לדקות")) warn.push("התחייבות לדקות (האחוז לא נקרא מהסריקה)");
+  }
+  await addBirth(f, warn, doc, ctx);
 }
 // fills player_birth_date and says plainly when it is missing, unsure or differs from the IFA month/year
 async function addBirth(f: Record<string, any>, warn: string[], doc: string, ctx: { groqKey?: string; player?: any; blob?: Blob | null; type?: string }) {
@@ -416,7 +447,7 @@ Deno.serve(async (req) => {
     if (b.file_path) { const d = await sb.storage.from("contracts").download(b.file_path); blob = d.data; type = type || (/\.pdf$/i.test(b.file_path) ? "application/pdf" : blob?.type || ""); }
     else if (b.file_b64) blob = new Blob([Uint8Array.from(atob(b.file_b64), (c) => c.charCodeAt(0))], { type });
     r.fields = r.fields || {}; r.warnings = r.warnings || [];
-    await addBirth(r.fields, r.warnings, doc, { groqKey, player, blob, type });
+    await visionFix(r.fields, r.warnings, doc, { groqKey, player, blob, type, kind: body.contract_type || "agent" });
     if (player) { const { data: all } = await sb.from("players").select("id,name").eq("active", true); const o = otherName(doc, player, all || []); if (o) r.warnings.unshift(`במסמך כתוב השם "${o}" – ודא שזה הקובץ של ${player.name}`); }
     return json(r);
   }
@@ -509,7 +540,7 @@ Deno.serve(async (req) => {
         const warn = checkFields(f as Record<string, any>, doc, type === "agent" ? false : type);
         const { data: pfull } = await sb.from("players").select("id,name,birth_date,birth_month_year").eq("id", pl.id).maybeSingle();
         const { data: fileBlob } = await sb.storage.from(att.bucket).download(att.path);
-        await addBirth(f as Record<string, any>, warn, doc, { groqKey, player: pfull, blob: fileBlob, type: att.type });
+        await visionFix(f as Record<string, any>, warn, doc, { groqKey, player: pfull, blob: fileBlob, type: att.type, kind: type });
         const other = otherName(doc, pl, players || []);
         if (other) warn.unshift(`במסמך כתוב השם "${other}" – ודא שזה הקובץ של ${pl.name}`);
         // "תחליף את ההסכם הקיים של X בהסכם המצורף": the saved contract of that type is replaced, not duplicated
@@ -765,7 +796,7 @@ Deno.serve(async (req) => {
           for (const [k, v] of Object.entries(ex || {})) if (i[k] == null || i[k] === "") i[k] = v;
           const { data: pfull } = await sb.from("players").select("id,name,birth_date,birth_month_year").eq("id", i.player_id).maybeSingle();
           const { data: fb } = await sb.storage.from("contracts").download(i.file_path);
-          const w: string[] = []; await addBirth(i, w, cleanOcr(att.text), { groqKey, player: pfull, blob: fb, type: att.type });
+          const w: string[] = []; await visionFix(i, w, cleanOcr(att.text), { groqKey, player: pfull, blob: fb, type: att.type, kind: i.contract_type });
           if (w.length) i.warnings = [...(i.warnings || []), ...w];
         }
         if (i.replace_existing) {
