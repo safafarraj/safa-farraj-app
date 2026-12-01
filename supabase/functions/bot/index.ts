@@ -774,8 +774,12 @@ Deno.serve(async (req) => {
     const out: { id: string; content: string }[] = [];
     for (const c of calls) {
       let res: unknown;
+      const structured = ["query_data", "save_data", "delete_data"].includes(c.name);  // these take real objects / lists
       const input = Object.fromEntries(Object.entries(c.input || {}).filter(([, v]) => v !== null && v !== undefined && v !== "")
-        .map(([k, v]) => [k, typeof v === "object" ? (Array.isArray(v) ? v.join("; ") : Object.entries(v as any).map(([a, b]) => `${a}: ${b}`).join("; ")) : v]));  // models sometimes send empty optional fields
+        .map(([k, v]) => [k, structured || typeof v !== "object" ? v : (Array.isArray(v) ? v.join("; ") : Object.entries(v as any).map(([a, b]) => `${a}: ${b}`).join("; "))]));
+      if (c.name === "delete_data" && !Array.isArray(input.ids)) input.ids = String(input.ids ?? input.id ?? "").match(/\d+/g)?.map(Number) || [];
+      if (c.name === "query_data" && typeof input.filters === "string") { try { input.filters = JSON.parse(input.filters as string); } catch { input.filters = {}; } }
+      if (c.name === "save_data" && typeof input.values === "string") { try { input.values = JSON.parse(input.values as string); } catch { input.values = {}; } }  // models sometimes send empty optional fields
       try { res = await run(c.name, input); } catch (e) { res = { error: String(e) }; }
       out.push({ id: c.id, content: JSON.stringify(res, (_k, v) => (v === null || v === "" ? undefined : v)).slice(0, 6000) });
     }
@@ -811,7 +815,7 @@ Deno.serve(async (req) => {
         r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
           headers: { Authorization: `Bearer ${groqKey}`, "content-type": "application/json" },
-          body: JSON.stringify({ model: GROQ_MODELS[mi], messages: msgs, tools: oaTools, tool_choice: "auto", temperature: 0.2, max_tokens: 1200 }),
+          body: JSON.stringify({ model: GROQ_MODELS[mi], messages: msgs, tools: oaTools, tool_choice: "auto", temperature: 0.2, max_tokens: 2500, ...(GROQ_MODELS[mi].startsWith("openai/") ? { reasoning_effort: "low" } : {}) }),
         });
         if (r.ok) break;
         t = await r.text();
