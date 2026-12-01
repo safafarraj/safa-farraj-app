@@ -648,7 +648,7 @@ Deno.serve(async (req) => {
         const { data: names } = await sb.from("players").select("id,name").in("id", [i.player_id, toP]);
         const nm = (id: number) => names?.find((x: any) => x.id === id)?.name || "";
         const { data: tgt } = await sb.from("contracts").select("id,end_date").eq("player_id", toP).eq("contract_type", i.to_type).neq("id", src[0].id);
-        if (tgt?.length && !i.replace_target) return { conflict: true, note: `אצל ${nm(toP)} כבר יש ${TN[i.to_type]}. שאל את הסוכן אם להחליף אותו (replace_target=true) – הקיים יימחק.` };
+        if (tgt?.length && !i.replace_target) return { conflict: true, note: `אצל ${nm(toP)} כבר יש ${TN[i.to_type]}. שאל את הסוכן בעברית פשוטה אם להחליף אותו (הקיים יימחק). אם יאשר – קרא שוב עם replace_target.` };
         const label = `${TN[src[0].contract_type]} של ${nm(i.player_id)} → ${TN[i.to_type]}${toP !== i.player_id ? ` של ${nm(toP)}` : ""}`;
         if (tgt?.length) {  // replacing an existing contract deletes it: confirmed in a window in the app
           actions.push({ type: "confirm_move", id: src[0].id, to_type: i.to_type, to_player_id: toP, delete_ids: tgt.map((x: any) => x.id), label, from_player_id: i.player_id });
@@ -830,7 +830,9 @@ Deno.serve(async (req) => {
       const msg = out.choices?.[0]?.message || {};
       const calls = msg.tool_calls || [];
       msgs.push({ role: "assistant", content: msg.content || "", ...(calls.length ? { tool_calls: calls } : {}) });
-      if (!calls.length) return json({ reply: (msg.content || "בוצע.").trim(), actions, changed, ...(selfTest ? { trace, finish: out.choices?.[0]?.finish_reason, reasoning: String(msg.reasoning || "").slice(0, 800) } : {}) });
+      // never show technical words to the agent ("(replace_target=true)", "player_id 5")
+      const clean = (t: string) => t.replace(/\s*\([^()]*(?:[a-z]+_[a-z_]+|=)[^()]*\)/g, "").replace(/\b[a-z]+_[a-z_]+\b\s*/g, "").trim();
+      if (!calls.length) return json({ reply: clean(msg.content || "בוצע."), actions, changed, ...(selfTest ? { trace, finish: out.choices?.[0]?.finish_reason, reasoning: String(msg.reasoning || "").slice(0, 800) } : {}) });
       const res = await execTools(calls.map((c: any) => { let input = {}; try { input = JSON.parse(c.function.arguments || "{}"); } catch { /* bad json */ } return { id: c.id, name: c.function.name, input }; }));
       for (const x of res) msgs.push({ role: "tool", tool_call_id: x.id, content: x.content });
       if (selfTest) trace.push(...calls.map((c: any, k: number) => `${c.function.name}(${c.function.arguments}) → ${res[k]?.content.slice(0, 300)}`));
