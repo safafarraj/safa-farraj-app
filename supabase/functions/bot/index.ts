@@ -78,7 +78,7 @@ function cleanOcr(t: string): string {
 async function groqCall(groqKey: string, payload: Record<string, unknown>, models: string[]): Promise<{ ok: boolean; data?: any; status?: number; text?: string }> {
   let last = { ok: false, status: 500, text: "" };
   for (const model of models) {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST", headers: { Authorization: `Bearer ${groqKey}`, "content-type": "application/json" },
         body: JSON.stringify({ ...payload, model }),
@@ -88,7 +88,7 @@ async function groqCall(groqKey: string, payload: Record<string, unknown>, model
       console.error("groq", model, r.status, t.slice(0, 200));
       last = { ok: false, status: r.status, text: t };
       if (r.status !== 429 && r.status < 500) break;
-      const wait = Math.min(50, Math.ceil(+(t.match(/try again in ([\d.]+)s/)?.[1] || 6)) + 1);
+      const wait = Math.min(35, Math.ceil(+(t.match(/try again in ([\d.]+)s/)?.[1] || 6)) + 1);
       await new Promise((ok) => setTimeout(ok, wait * 1000));
     }
   }
