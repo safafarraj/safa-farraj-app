@@ -244,19 +244,19 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
   }
   let res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500, response_format: { type: "json_object" } }, GROQ_MODELS);
   if (!res.ok && res.status === 400) res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500 }, GROQ_MODELS);
-  if (!res.ok) return { fields: applySeasonRule({}, doc), error: res.status === 429 ? "busy" : "model" };
+  // the fixed rules run even when the model fails, so the term, options and minutes are never lost
+  const rules = (f: Record<string, any>) => { applySeasonRule(f, doc); if (club && !loan) applyOptionRule(f, doc); if (club) applyMinutesRule(f, doc); return f; };
+  if (!res.ok) { const g = rules({}); return { fields: g, warnings: checkFields(g, doc, kind), error: res.status === 429 ? "busy" : "model" }; }
   try {
     const f = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
     for (const k of Object.keys(f)) {
       if (f[k] === null || f[k] === "") delete f[k];
       else if (typeof f[k] === "object") f[k] = Array.isArray(f[k]) ? f[k].map((x: any) => typeof x === "object" && x ? Object.values(x).join(" ") : x).join("; ") : Object.values(f[k]).join(", ");
     }
-    const g = applySeasonRule(f, doc);
-    if (club && !loan) applyOptionRule(g, doc);
-    if (club) applyMinutesRule(g, doc);
+    const g = rules(f);
     await explainRefs(g, doc, groqKey);
     return { fields: g, warnings: checkFields(g, doc, kind) };
-  } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
+  } catch { const g = rules({}); return { fields: g, warnings: checkFields(g, doc, kind), error: "parse" }; }
 }
 
 Deno.serve(async (req) => {
