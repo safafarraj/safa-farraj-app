@@ -30,52 +30,48 @@ const DATA: Record<string, { he: string; read: string; edit?: string[]; insert?:
   player_seasons: { he: "עונות קודמות של שחקן (קריאה בלבד)", read: "player_id,season_label,team_name,league_name,goals,yellow_cards,red_cards" },
   leagues: { he: "ליגות וטבלאות (קריאה בלבד)", read: "id,name,age_group,season_id,standings", text: ["name"] },
 };
-const DATA_MAP = Object.entries(DATA).map(([t, d]) => `${t} = ${d.he}${d.edit ? `; לעריכה: ${d.edit.join(", ")}` : ""}${d.insert ? "; אפשר להוסיף" : ""}${d.del ? "; אפשר למחוק" : ""}`).join("\n");
+const DATA_MAP = Object.entries(DATA).map(([t, d]) => `${t} = ${d.he}${d.edit ? ` | ${d.edit.join(",")}` : " | read only"}${d.insert ? " | +add" : ""}${d.del ? " | +delete" : ""}`).join("\n");
 
 const TOOLS = [
-  { name: "list_players", description: "כל השחקנים הפעילים: id, שם, סוג (mine/tracked), קבוצה, ליגה, עמדה, רגל, תאריכי לידה.", input_schema: { type: "object", properties: {} } },
-  { name: "player_details", description: "כל המידע על שחקן: פרטים, היסטוריית עונות (קבוצה, ליגה, שערים, כרטיסים), אנשי קשר, הערות, סרטונים/תמונות וסיכום חוזים. לשאלות מידע כלליות.",
+  { name: "list_players", description: "All active players: id, name, kind, team.", input_schema: { type: "object", properties: {} } },
+  { name: "player_details", description: "Everything about one player: details, past seasons, contacts, notes, media, contracts (with ids).",
     input_schema: { type: "object", properties: { player_id: { type: "integer" } }, required: ["player_id"] } },
-  { name: "add_player", description: "הוספת שחקן חדש לפי קישור לפרופיל באתר ההתאחדות או player_id. השרת ימשוך את כל הנתונים שלו (כולל עונות קודמות) תוך כ-10–20 דקות.",
-    input_schema: { type: "object", properties: { ifa: { type: "string", description: "קישור או מספר player_id" }, kind: { type: "string", enum: ["mine", "tracked"] } }, required: ["ifa", "kind"] } },
-  { name: "remove_player", description: "הסרת שחקן מהאפליקציה (מפסיק מעקב, הנתונים נשמרים). רק אחרי שהסוכן אישר במפורש בשיחה.",
+  { name: "add_player", description: "Add a player from an IFA profile link or player_id; data loads within ~20 min.",
+    input_schema: { type: "object", properties: { ifa: { type: "string" }, kind: { type: "string", enum: ["mine", "tracked"] } }, required: ["ifa", "kind"] } },
+  { name: "remove_player", description: "Stop following a player (data kept). Only after the agent explicitly confirmed in chat.",
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, confirmed_by_user: { type: "boolean" } }, required: ["player_id", "confirmed_by_user"] } },
-  { name: "find_games", description: "משחקי הקבוצה של השחקן בעונה (ברירת מחדל: הנוכחית, 28). אפשר לסנן לפי יריב (חלק מהשם) או תאריך YYYY-MM-DD. מחזיר game_id, תאריך, קבוצות, תוצאה, ומה השחקן עשה (סטטוס, דקות, שערים, בישולים, לא נספר).",
+  { name: "find_games", description: "The player's team games in a season (default current): game_id, date, teams, score, and the player's status, minutes, goals, assists. Filter by opponent or date.",
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, season_id: { type: "integer" }, opponent: { type: "string" }, date: { type: "string" } }, required: ["player_id"] } },
-  { name: "attach_media", description: "שיוך סרטון/תמונה שהסוכן צירף בהודעה לשחקן. file_path מגיע מרשימת הקבצים המצורפים.",
-    input_schema: { type: "object", properties: { player_id: { type: "integer" }, file_path: { type: "string" }, media_type: { type: "string", enum: ["video", "photo"] }, game_description: { type: "string" }, action_type: { type: "string", description: "שער, בישול, דריבל, פעולת הגנה, מסירה, אחר" }, taken_on: { type: "string" } }, required: ["player_id", "file_path", "media_type"] } },
-  { name: "read_contract_text", description: "קריאת הטקסט המלא של קובץ חוזה שמור, לשאלות על סעיפים שלא מופיעים בשדות. contract_id מתוך get_contracts.",
+  { name: "attach_media", description: "Attach a video/photo the agent sent to a player (file_path from the attachment list).",
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, file_path: { type: "string" }, media_type: { type: "string", enum: ["video", "photo"] }, game_description: { type: "string" }, action_type: { type: "string" }, taken_on: { type: "string" } }, required: ["player_id", "file_path", "media_type"] } },
+  { name: "read_contract_text", description: "Full text of a saved contract file, for clauses not in the fields.",
     input_schema: { type: "object", properties: { contract_id: { type: "integer" } }, required: ["contract_id"] } },
-  { name: "move_contract", description: "העברת חוזה שהוכנס במקום הלא נכון: לסוג אחר (agent=סוכן, club=מועדון, loan=השאלה) ו/או לשחקן אחר. אם ביעד כבר יש חוזה – replace_target=true רק אחרי שהסוכן אמר להחליף אותו.",
-    input_schema: { type: "object", properties: { player_id: { type: "integer", description: "השחקן שאצלו החוזה עכשיו" }, from_type: { type: "string", enum: ["agent", "club", "loan"] }, to_type: { type: "string", enum: ["agent", "club", "loan"] }, to_player_id: { type: "integer", description: "רק אם מעבירים לשחקן אחר" }, contract_id: { type: "integer" }, replace_target: { type: "boolean" } }, required: ["player_id", "from_type", "to_type"] } },
-  { name: "query_data", description: "קריאה של כל מידע באפליקציה. table מתוך מפת הנתונים. filters = שדה→ערך מדויק (למשל {\"player_id\": 5}); search = חיפוש חופשי בשמות/טקסט.",
+  { name: "move_contract", description: "Move a contract saved in the wrong place to another type and/or player. If the target already has one, set replace_target only after the agent agreed.",
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, from_type: { type: "string", enum: ["agent", "club", "loan"] }, to_type: { type: "string", enum: ["agent", "club", "loan"] }, to_player_id: { type: "integer" }, contract_id: { type: "integer" }, replace_target: { type: "boolean" } }, required: ["player_id", "from_type", "to_type"] } },
+  { name: "query_data", description: "Read anything in the app. filters = exact column values, e.g. {\"player_id\":5}; search = free text in names/text.",
     input_schema: { type: "object", properties: { table: { type: "string", enum: Object.keys(DATA) }, filters: { type: "object" }, search: { type: "string" }, limit: { type: "integer" } }, required: ["table"] } },
-  { name: "save_data", description: "הוספה (בלי id) או תיקון (עם id) של כל פריט באפליקציה לפי מפת הנתונים. values = רק השדות לשינוי. לפעולות שיש להן כלי ייעודי (חוזה מקובץ, הוספת שחקן) – השתמש בכלי הייעודי.",
+  { name: "save_data", description: "Add (no id) or change (with id) any item. values = only the columns to set.",
     input_schema: { type: "object", properties: { table: { type: "string", enum: Object.keys(DATA) }, id: { type: "integer" }, values: { type: "object" } }, required: ["table", "values"] } },
-  { name: "delete_data", description: "מחיקה של פריט אחד או כמה (ids) מכל טבלה שמותר למחוק בה. האפליקציה מציגה לסוכן חלון אישור.",
+  { name: "delete_data", description: "Delete one or more items; the app asks the agent to confirm in a window.",
     input_schema: { type: "object", properties: { table: { type: "string", enum: Object.keys(DATA) }, ids: { type: "array", items: { type: "integer" } } }, required: ["table", "ids"] } },
-  { name: "propose_contract", description: "הצעת נתוני חוזה שחולצו מקובץ שצורף. לא נשמר! הסוכן יראה טופס ויאשר בעצמו. שדה שלא מופיע בחוזה – להשמיט.",
-    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"], description: "loan = הסכם השאלה" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, performance_clause: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" }, special_terms_ref: { type: "string", description: "תנאים מיוחדים: הסעיף/ים שהסוכן ציין, למשל 'סעיף 6'" }, replace_existing: { type: "boolean", description: "true כשהסוכן ביקש להחליף את החוזה הקיים מאותו סוג בקובץ המצורף" } }, required: ["player_id", "contract_type"] } },
+  { name: "propose_contract", description: "Contract data read from an attached file; NOT saved – the agent approves it in a form. Omit fields not in the contract.",
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"] }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, performance_clause: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, agent_fee: { type: "string" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, player_birth_date: { type: "string" }, special_terms_ref: { type: "string" }, replace_existing: { type: "boolean", description: "the agent asked to replace the existing contract of this type" } }, required: ["player_id", "contract_type"] } },
 ];
 
-const SYSTEM = (today: string) => `אתה העוזר באפליקציה SAFA FARRAJ של ספא פראג', סוכן שחקני כדורגל בישראל. היום ${today}.
-ענה תמיד בעברית, קצר וענייני. בצע את מה שהסוכן מבקש בעזרת הכלים.
-- כשמוזכר שחקן בשם, השתמש ב-list_players כדי למצוא את ה-id. אם יש ספק לאיזה שחקן הכוונה – שאל.
-- כשמוזכר משחק ("המשחק נגד X", "שבת שעברה") – מצא אותו עם find_games לפני עדכון.
-- קבצים מצורפים: סרטון/תמונה → attach_media (שאל לאיזה שחקן אם לא ברור; את מהות הפעולה והמשחק אפשר להשמיט אם לא נאמרו). חוזה (PDF, Word, סריקה או צילום של מסמך) → קרא את התוכן וקרא ל-propose_contract עם השדות שמופיעים בו, ובמיוחד: מועד תחילה ומועד סיום (תוקף החוזה) ותאריך הלידה של השחקן (player_birth_date). תאריכים תמיד בפורמט YYYY-MM-DD. הסוכן יאשר בטופס. טקסט מצילום עלול להכיל שגיאות זיהוי – אם משהו לא ברור, אמור זאת.
-- הסכם השאלה → propose_contract עם contract_type="loan" (מאיזו קבוצה לאיזו קבוצה, תקופה, אופציית רכישה, דקות, שכר, החזרה מוקדמת).
-- שאלות מידע על שחקן: player_details; על משחקים, דקות ונתוני עונה: find_games; כל מידע אחר: query_data.
-- שאלה על סעיף בחוזה שלא מופיע בשדות: read_contract_text (id מ-query_data על contracts).
-- הסרת שחקן (remove_player) רק אחרי אישור מפורש בשיחה.
-- אל תמציא נתונים. משחקים, דקות, שערים, כרטיסים, קבוצה וליגה מגיעים אוטומטית מאתר ההתאחדות ולא מתעדכנים ידנית (חוץ מבישולים וסימון 'לא נספר' ב-game_players).
-- חוזה שהוכנס במקום הלא נכון (סוג או שחקן) → move_contract. סוגי חוזה: סוכן/ייצוג = agent, מועדון = club, השאלה = loan.
-- כל פעולה שהסוכן מבקש באפליקציה (להוסיף, לתקן, להעביר, למחוק, לסמן, לחפש) – בצע אותה: מצא את הפריט עם query_data (או list_players), ואז save_data / delete_data. "להעביר" פריט לשחקן אחר = save_data עם player_id החדש. כמה פעולות בבקשה אחת – בצע את כולן. אם יש ספק לאיזה פריט הכוונה – שאל. רק אם אין שום דרך – אמור בפשטות מה אי אפשר לעשות.
-- מפת הנתונים של האפליקציה:
+
+const SYSTEM = (today: string) => `You are the assistant inside SAFA FARRAJ, the app of Safa Farraj, an Israeli football agent. Today is ${today}.
+Always reply in natural, correct Hebrew, short. Do what the agent asks using the tools.
+- Find players by name with list_players; if unclear which player or item, ask.
+- Any action in the app (add, fix, move, delete, mark, search): find the item with query_data / player_details, then save_data / delete_data. "Move" an item to another player = save_data with the new player_id. Do every action in the request. Only if impossible, say so simply.
+- Contract types: סוכן/ייצוג = agent, מועדון = club, השאלה = loan. Wrong place → move_contract.
+- Attached contract file → propose_contract (dates YYYY-MM-DD); attached video/photo → attach_media.
+- Games, minutes, goals, cards, team and league come from the IFA site and can't be changed (except assists and "not counted" in game_players).
+- remove_player only after explicit confirmation. Deletions: tell the agent to confirm in the window.
+- Data map (table = what it is | editable columns):
 ${DATA_MAP}
-- ערכים קבועים: kind = mine (שחקנים שלי) / tracked (במעקב); age_group בדרושים/אנשי קשר: בוגרים, נוער, נערים א', נערים ב', נערים ג', ילדים א', ילדים ב', ילדים ג'; league_level: על, לאומית, ארצית, אחר; תאריכים YYYY-MM-DD; טלפון כמו שנאמר.
-- מחיקה (delete_data) – האפליקציה מציגה לסוכן חלון אישור; אמור לו לאשר בחלון.
-- כתוב בעברית תקנית וטבעית, כמו דובר עברית. העונה הנוכחית היא 2026/2027 – לעולם אל תכתוב את המספר שלה; כתוב "העונה" או "בעונה הנוכחית" (למשל: "אליא שיחק העונה 281 דקות"). לעונה קודמת: "בעונה שעברה" (2025/2026) או "בעונת 2024/2025".
-- ענה ישירות בתשובה עצמה. לעולם אל תזכיר כלים, חיפושים, מאגרים, מזהים (id) או איך מצאת את המידע. אחרי עדכון – משפט קצר אחד שמתאר את השינוי עצמו (למשל: "העמדה של אליא היא עכשיו קשר."), בלי המילים "עודכן" או "העודכן" ובלי כותרות.`;
+- Values: kind mine (שלי) / tracked (במעקב); age_group: בוגרים, נוער, נערים א', נערים ב', נערים ג', ילדים א', ילדים ב', ילדים ג'; league_level: על, לאומית, ארצית, אחר.
+- The current season is 2026/2027: never write its number, say "העונה". Previous: "בעונה שעברה".
+- Answer directly. Never mention tools, ids, searches or how you found it. After a change: one short sentence describing it (e.g. "העמדה של אליא היא עכשיו קשר."), without "עודכן".`;
 
 type Att = { path: string; bucket: string; name: string; type: string; text?: string };  // text = read on the phone (photo OCR / Word)
 
@@ -537,7 +533,7 @@ Deno.serve(async (req) => {
   const run = async (name: string, i: any): Promise<unknown> => {
     switch (name) {
       case "list_players": {
-        const { data } = await sb.from("players").select("id,name,kind,team_name,league_name,age_group,position,strong_foot,birth_date,birth_month_year,coach_name,coach_birth_date,shirt_number,transfer_status,loan_from,loan_until,ifa_player_id").eq("active", true).order("id");
+        const { data } = await sb.from("players").select("id,name,kind,team_name").eq("active", true).order("id");
         return data;
       }
       case "player_details": {
@@ -773,7 +769,7 @@ Deno.serve(async (req) => {
     return { error: "unknown tool" };
   };
 
-  const errMsg = (status: number, t: string) => status === 401 ? "מפתח ה-API לא תקין." : status === 429 ? "הגעתי למגבלת השימוש החינמית לרגע. נסה שוב בעוד דקה." : /credit|billing/i.test(t) ? "נגמר הקרדיט בחשבון ה-API." : "שגיאה בחיבור למודל. נסה שוב בעוד רגע.";
+  const errMsg = (status: number, t: string) => status === 401 ? "מפתח ה-API לא תקין." : status === 429 || status === 413 ? "הגעתי למגבלת השימוש החינמית לרגע. נסה שוב בעוד דקה." : /credit balance|insufficient/i.test(t) ? "נגמר הקרדיט בחשבון ה-API." : "שגיאה בחיבור למודל. נסה שוב בעוד רגע.";
   const execTools = async (calls: { id: string; name: string; input: any }[]) => {
     const out: { id: string; content: string }[] = [];
     for (const c of calls) {
@@ -781,7 +777,7 @@ Deno.serve(async (req) => {
       const input = Object.fromEntries(Object.entries(c.input || {}).filter(([, v]) => v !== null && v !== undefined && v !== "")
         .map(([k, v]) => [k, typeof v === "object" ? (Array.isArray(v) ? v.join("; ") : Object.entries(v as any).map(([a, b]) => `${a}: ${b}`).join("; ")) : v]));  // models sometimes send empty optional fields
       try { res = await run(c.name, input); } catch (e) { res = { error: String(e) }; }
-      out.push({ id: c.id, content: JSON.stringify(res).slice(0, 12000) });
+      out.push({ id: c.id, content: JSON.stringify(res, (_k, v) => (v === null || v === "" ? undefined : v)).slice(0, 6000) });
     }
     return out;
   };
@@ -805,7 +801,7 @@ Deno.serve(async (req) => {
     }
   } else {  // ---- Groq (free, OpenAI-compatible)
     const loose = (sc: any): any => Array.isArray(sc) ? sc : sc && typeof sc === "object" ? (sc.type === "string" && !sc.enum ? { description: sc.description || "טקסט" } : Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, loose(v)]))) : sc;
-    const oaTools = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: loose(t.input_schema) } }));
+    const oaTools = TOOLS.filter((t) => attachments.length || !["propose_contract", "attach_media"].includes(t.name)).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: loose(t.input_schema) } }));
     const flat = (c: any) => typeof c === "string" ? c : (c as any[]).filter((x) => x.type === "text").map((x) => x.text).join("\n");
     const msgs: any[] = [{ role: "system", content: SYSTEM(today) }, ...messages.map((m) => ({ role: m.role, content: flat(m.content) }))];
     let mi = 0;
