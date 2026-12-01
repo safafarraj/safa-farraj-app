@@ -719,7 +719,7 @@ Deno.serve(async (req) => {
           : i.table === "media" ? `${r.media_type === "video" ? "סרטון" : "תמונה"} של ${pn(r.player_id)}` : i.table === "network_contacts" ? `${r.name} (${r.club || ""})` : i.table === "openings" ? `הדרוש של ${r.club} (${r.age_group || ""})` : i.table === "my_games" ? `${r.home_team} – ${r.away_team}` : r.title || `פריט ${r.id}`;
         const label = rows.length === 1 ? one(rows[0]) : `${rows.length} פריטים: ${rows.slice(0, 5).map(one).join(" · ")}${rows.length > 5 ? " …" : ""}`;
         actions.push({ type: "confirm_delete", table: i.table, ids: rows.map((r: any) => r.id), label, bucket: i.table === "media" ? "media" : i.table === "contracts" ? "contracts" : null });
-        return { ok: true, note: `לסוכן מוצג חלון לאישור מחיקת ${label}. אמור לו לאשר בחלון.` };
+        return { ok: true, deleted: false, note: `עוד לא נמחק: לסוכן נפתח חלון לאישור מחיקת ${label}. כתוב לו רק "אשר את המחיקה בחלון שנפתח".` };
       }
       case "get_contracts": {
         const { data } = await sb.from("contracts").select("id,contract_type,start_date,end_date,loan_from_club,loan_to_club,purchase_option,recall_clause,minutes_commitment_pct,discounts,travel_allowance,salary,release_clause,extension_option,agent_fee,performance_clause,special_terms,notes,confirmed,file_path").eq("player_id", i.player_id).order("end_date", { ascending: false });
