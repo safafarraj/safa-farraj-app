@@ -40,11 +40,10 @@ class Transfers:
     def loan(self, p: dict, r: dict) -> None:
         start = r["date"].isoformat()
         mother, to = r.get("mother") or r.get("releasing") or "", r.get("receiving") or ""
-        if p.get("transfer_status") == "loan" and str(p.get("loan_start") or "") == start:
-            return  # already recorded
-        upd = {"transfer_status": "loan", "loan_from": mother or p.get("loan_from"), "loan_to": to, "loan_start": start}
-        self.s.db.update("players", f"id=eq.{p['id']}", upd)
-        p.update(upd)
+        if not (p.get("transfer_status") == "loan" and str(p.get("loan_start") or "") == start):
+            upd = {"transfer_status": "loan", "loan_from": mother or p.get("loan_from"), "loan_to": to, "loan_start": start}
+            self.s.db.update("players", f"id=eq.{p['id']}", upd)
+            p.update(upd)
         # the loan-agreement card: one per loan (an existing card from the same loan is kept)
         have = self.s.db.select("contracts", f"player_id=eq.{p['id']}&contract_type=eq.loan&select=id,start_date,file_path,end_date")
         same = [c for c in have if not c.get("end_date") or c["end_date"] >= start]
