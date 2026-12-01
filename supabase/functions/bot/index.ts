@@ -171,8 +171,8 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
     const out = await r.json();
     try { return { fields: applySeasonRule(JSON.parse((out.content?.[0]?.text || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")), doc) }; } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
   }
-  let res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 3000, response_format: { type: "json_object" } }, GROQ_MODELS);
-  if (!res.ok && res.status === 400) res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 3000 }, GROQ_MODELS);
+  let res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500, response_format: { type: "json_object" } }, GROQ_MODELS);
+  if (!res.ok && res.status === 400) res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500 }, GROQ_MODELS);
   if (!res.ok) return { fields: applySeasonRule({}, doc), error: res.status === 429 ? "busy" : "model" };
   try {
     const f = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
