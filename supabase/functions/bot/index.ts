@@ -122,10 +122,12 @@ function applySeasonRule(f: Record<string, any>, doc: string): Record<string, an
 
 // a money clause that only points to another clause ("אם יפרו את סעיף 4"): read that clause and say in one sentence what it is for
 function clauseText(doc: string, n: string): string | null {
-  const m = new RegExp(`(?:^|[\\s;.])${n}\\.\\s*(?=\\D)`).exec(doc);
+  // "4." anywhere, or "4" / "4)" opening a line (OCR often drops the dot)
+  const at = (k: number) => new RegExp(`(?:^|[\\s;.])${k}\\.\\s*(?=\\D)|(?:^|\\n)[\\s|]*${k}[.)]?\\s+(?=\\D)`);
+  const m = at(+n).exec(doc);
   if (!m) return null;
   const rest = doc.slice(m.index + m[0].length);
-  const nx = rest.search(new RegExp(`(?:^|[\\s;.])${+n + 1}\\.\\s*(?=\\D)`));
+  const nx = rest.search(at(+n + 1));
   return rest.slice(0, nx > 0 ? nx : 600).trim().slice(0, 600) || null;
 }
 async function explainRefs(f: Record<string, any>, doc: string, groqKey?: string) {
@@ -133,13 +135,18 @@ async function explainRefs(f: Record<string, any>, doc: string, groqKey?: string
   for (const k of ["release_clause", "salary", "purchase_option", "recall_clause", "agent_fee"]) {
     const v = f[k];
     if (typeof v !== "string") continue;
-    const m = v.match(/סע(?:יף|['׳])\s*(\d{1,2})/);
-    if (!m) continue;
-    const ref = clauseText(doc, m[1]);
+    let n = v.match(/סע(?:יף|י|['׳])?\s*(\d{1,2})\b/)?.[1];
+    // a vague compensation ("אם יפר את תנאי ההשאלה"): take the clause the document's compensation clause points to
+    if (!n && k === "release_clause" && /פיצוי|קנס|ישלמ|ישולם/.test(v)) {
+      const pm = doc.match(/(?:פיצוי|קנס|ישלמו|ישלם)[^\n]{0,200}?סע(?:יף|י|['׳])?\s*(\d{1,2})\b/) || doc.match(/סע(?:יף|י|['׳])?\s*(\d{1,2})\b[^\n]{0,200}?(?:פיצוי|קנס|ישלמו|ישלם)/);
+      n = pm?.[1];
+    }
+    if (!n) continue;
+    const ref = clauseText(doc, n);
     if (!ref) continue;
     const res = await groqCall(groqKey, { messages: [
       { role: "system", content: 'כתוב משפט אחד קצר בעברית שמסביר סעיף כספי בחוזה כדורגל: הסכום, מי משלם, למי ובגין איזה מעשה – על סמך תוכן הסעיף שהוא מפנה אליו. בלי מספרי סעיפים. החזר JSON בלבד: {"text": "..."}' },
-      { role: "user", content: `הסעיף הכספי: ${v}\nתוכן הסעיף שאליו הוא מפנה: ${ref}` }], temperature: 0, max_tokens: 700, response_format: { type: "json_object" } }, GROQ_MODELS);
+      { role: "user", content: `הסעיף הכספי: ${v}\nתוכן הסעיף שאליו הוא מפנה: ${ref}` }], temperature: 0, max_tokens: 1500, response_format: { type: "json_object" } }, GROQ_MODELS);
     try { const t = JSON.parse(res.data.choices[0].message.content).text; if (t && !/סע(?:יף|['׳])\s*\d/.test(t)) f[k] = String(t).trim(); } catch { /* keep the original */ }
   }
   return f;
@@ -152,10 +159,10 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
   const want = loan
     ? "start_date, end_date, loan_from_club (הקבוצה המשאילה), loan_to_club (הקבוצה שאליה מושאל), minutes_commitment_pct (מספר), salary (שכר וחלוקת שכר בין הקבוצות), purchase_option (אופציית רכישה וסכום), recall_clause (החזרה מוקדמת של השחקן מההשאלה), extension_option (אופציה להארכת ההשאלה עצמה בלבד), release_clause (דמי השאלה, תשלומים ופיצויים מוסכמים – הסכום ובגין מה), player_birth_date"
     : club
-    ? "start_date, end_date, minutes_commitment_pct (מספר), salary, release_clause, extension_option, discounts, travel_allowance, agent_fee, player_birth_date"
+    ? "start_date, end_date, minutes_commitment_pct (מספר), salary (שכר ותשלומים לשחקן), release_clause (סעיף שחרור, פיצוי, קנס או תשלום שהשחקן או הוריו חייבים), extension_option (אופציה להארכת החוזה: לאיזו עונה, מי מממש ועד איזה מועד), discounts (הנחות בדמי פעילות וכו'), travel_allowance, agent_fee, player_birth_date"
     : "start_date, end_date, agent_fee, player_birth_date";
   const sys = `אתה מחלץ נתונים מחוזה כדורגל בעברית (הטקסט מסריקה ועלול להכיל שגיאות). החזר JSON בלבד עם השדות: ${want}.
-תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה). בהסכם השאלה: start_date = תחילת ההשאלה (אם לא כתוב – תאריך כריתת ההסכם), end_date = סוף תקופת ההשאלה בלבד (\"עד לתום עונת 2026/27\" → 2027-06-30), לא תקופת החוזה המקורי ולא אופציות. כל שדה מתאר רק את נושא המסמך עצמו: בהסכם השאלה – את ההשאלה בלבד. אופציות, הארכות ותקופות של החוזה המקורי (למשל אופציה של המועדון להאריך את החוזה שלו עם השחקן) אינן אופציה של ההשאלה – השמט אותן. סעיף פיצוי, קנס או תשלום (בכל סוג מסמך): הסכום ומשפט אחד שמפרט מי משלם, למי, ובגין איזה מעשה מוגדר בדיוק (אם הפיצוי מפנה לסעיף אחר – קרא את הסעיף ההוא ותאר במילים מה הוא מחייב; אסור לכתוב רק "הפרת סעיף 4" או "הפרת תנאים"), למשל "100,000 ₪ – ישלם המועדון לשחקן אם לא יעמוד בהתחייבות לשתף אותו ב-50% מהדקות". כל ערך טקסט – בעברית בלבד, קצר. שדה שלא מופיע – השמט. אל תמציא.`;
+תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה).${loan ? ` בהסכם השאלה: start_date = תחילת ההשאלה (אם לא כתוב – תאריך כריתת ההסכם), end_date = סוף תקופת ההשאלה בלבד (\"עד לתום עונת 2026/27\" → 2027-06-30), לא תקופת החוזה המקורי ולא אופציות. כל שדה מתאר רק את נושא המסמך עצמו: בהסכם השאלה – את ההשאלה בלבד. אופציות, הארכות ותקופות של החוזה המקורי (למשל אופציה של המועדון להאריך את החוזה שלו עם השחקן) אינן אופציה של ההשאלה – השמט אותן.` : " אופציה להארכת החוזה (\"לקבוצה נתונה האופציה להאריך...\", \"ואופציה לעונות...\") – חובה למלא ב-extension_option: לאיזו עונה, מי מממש ועד איזה מועד."} סעיף פיצוי, קנס או תשלום (בכל סוג מסמך): הסכום ומשפט אחד שמפרט מי משלם, למי, ובגין איזה מעשה מוגדר בדיוק (אם הפיצוי מפנה לסעיף אחר – קרא את הסעיף ההוא ותאר במילים מה הוא מחייב; אסור לכתוב רק "הפרת סעיף 4" או "הפרת תנאים"), למשל "100,000 ₪ – ישלם המועדון לשחקן אם לא יעמוד בהתחייבות לשתף אותו ב-50% מהדקות". כל שדה הוא מחרוזת אחת בעברית (לא אובייקט ולא רשימה), קצרה. עבור על כל סעיפי המסמך עד הסוף – אל תפספס אופציה, הנחה, פיצוי או קנס שמופיעים בהמשך. שדה שלא מופיע – השמט. אל תמציא.`;
   const user = doc.slice(0, 7000);
   if (key) {
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -164,14 +171,14 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
     const out = await r.json();
     try { return { fields: applySeasonRule(JSON.parse((out.content?.[0]?.text || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")), doc) }; } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
   }
-  let res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 800, response_format: { type: "json_object" } }, GROQ_MODELS);
-  if (!res.ok && res.status === 400) res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 800 }, GROQ_MODELS);
+  let res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 3000, response_format: { type: "json_object" } }, GROQ_MODELS);
+  if (!res.ok && res.status === 400) res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 3000 }, GROQ_MODELS);
   if (!res.ok) return { fields: applySeasonRule({}, doc), error: res.status === 429 ? "busy" : "model" };
   try {
     const f = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
     for (const k of Object.keys(f)) {
       if (f[k] === null || f[k] === "") delete f[k];
-      else if (typeof f[k] === "object") f[k] = Array.isArray(f[k]) ? f[k].join("; ") : Object.entries(f[k]).map(([a, b]) => `${a}: ${b}`).join("; ");
+      else if (typeof f[k] === "object") f[k] = Array.isArray(f[k]) ? f[k].map((x: any) => typeof x === "object" && x ? Object.values(x).join(" ") : x).join("; ") : Object.values(f[k]).join(", ");
     }
     return { fields: await explainRefs(applySeasonRule(f, doc), doc, groqKey) };
   } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
@@ -268,6 +275,13 @@ Deno.serve(async (req) => {
         const fields = extracted.get(att.name) || (await extractContract(doc, type === "agent" ? false : type, groqKey, key)).fields || {};
         const f: Record<string, unknown> = { player_id: pl.id, contract_type: type, file_path: att.path, file_text: (att.text || "").slice(0, 50000) };
         for (const [k, v] of Object.entries(fields)) if (v != null && v !== "") f[k] = v;
+        if (type === "loan") {
+          const { data: pr } = await sb.from("players").select("loan_from,loan_to").eq("id", pl.id).maybeSingle();
+          for (const [k, v] of [["loan_from_club", pr?.loan_from], ["loan_to_club", pr?.loan_to]] as const) {
+            if (typeof f[k] === "string" && /[A-Za-z]/.test(f[k] as string)) delete f[k];  // OCR noise in the club name
+            if (!f[k] && v) f[k] = v;
+          }
+        }
         if (type === "agent") for (const k of ["purchase_option", "recall_clause", "loan_from_club", "loan_to_club", "minutes_commitment_pct", "salary", "release_clause", "extension_option", "discounts", "travel_allowance"]) delete f[k];
         const label = type === "agent" ? "חוזה הייצוג" : type === "loan" ? "הסכם ההשאלה" : "החוזה עם המועדון";
         const missing = ["start_date", "end_date", "player_birth_date"].filter((k) => !f[k]).map((k) => ({ start_date: "מועד תחילה", end_date: "מועד סיום", player_birth_date: "תאריך לידה" } as any)[k]);
