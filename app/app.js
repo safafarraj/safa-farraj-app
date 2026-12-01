@@ -311,7 +311,7 @@ route(/^\/tracked$/, () => {
   shell('שחקנים במעקב', `<div class="stack">
     ${tr.length ? `<div class="grid2">${tr.map((p) => `<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:8px">
       <button data-act="quick" data-id="${p.id}" style="border:0;padding:0;background:none"><img class="photo" src="${esc(p.photo_url || '')}" alt="פרטים מהירים" style="width:100%;height:130px;border-radius:14px"></button>
-      <div style="font-weight:800">${esc(p.name)}</div><div class="muted" style="font-size:12px">${esc(p.team_name || '')} · ${esc(p.league_name || '')}</div>
+      <div style="font-weight:800;overflow-wrap:anywhere">${esc(p.name)}</div><div class="muted" style="font-size:12px;overflow-wrap:anywhere">${esc(p.team_name || '')} · ${esc(p.league_name || '')}</div>
       <button class="btn2" data-go="#/player/${p.id}/info" style="height:38px;font-size:13px">פרטי השחקן</button></div>`).join('')}</div>`
     : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין שחקנים במעקב. שלח ל-Claude קישור לפרופיל של שחקן באתר ההתאחדות, והוא יוסיף אותו.</div>'}
   </div>`, { back: '#/' });
@@ -319,13 +319,27 @@ route(/^\/tracked$/, () => {
 actions.quick = (el) => {
   const p = playerById(el.dataset.id); const s = stats(p); const today = todayIso();
   const next = teamGames(p).filter((g) => g.game_date >= today).slice(0, 3);
-  modal(`<div class="num" style="font-size:30px">${esc(p.name)}</div>
+  modal(`<div class="num" style="font-size:30px;overflow-wrap:anywhere">${esc(p.name)}</div>
     <div class="grid2"><div class="card" style="padding:12px;text-align:center"><div class="num" style="font-size:40px;color:var(--lime)">${s.goals}</div><div class="muted" style="font-size:12px">שערים</div></div>
     <div class="card" style="padding:12px;text-align:center"><div class="num" style="font-size:40px;color:var(--lime)">${s.assists}</div><div class="muted" style="font-size:12px">בישולים</div></div></div>
     <p class="sec">3 המשחקים הבאים</p>
     <div class="card">${next.map((g) => { const v = perspective(p, g); return `<div class="row"><span>יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}</span><span class="muted">נגד ${esc(v.opp)} · ${v.home ? 'בית' : 'חוץ'}${g.venue ? ' · ' + esc(g.venue) : ''}</span></div>`; }).join('') || '<div class="row muted">אין משחקים בלוח</div>'}</div>
     <button class="btn2" data-close>סגירה</button>`);
 };
+
+// Shrinks long names (data-fit="max,min,lines") until they fit without touching neighbours.
+function fitText(root = document) {
+  root.querySelectorAll('[data-fit]').forEach((el) => {
+    const [max, min, lines] = el.dataset.fit.split(',').map(Number);
+    let size = max; el.style.overflowWrap = 'normal'; el.style.fontSize = size + 'px';
+    const lh = () => parseFloat(getComputedStyle(el).lineHeight) || size;
+    const tooBig = () => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().height > lh() * lines + 2;
+    while (size > min && tooBig()) { size -= 2; el.style.fontSize = size + 'px'; }
+    if (tooBig()) el.style.overflowWrap = 'anywhere';
+  });
+}
+window.addEventListener('resize', () => fitText());
+document.fonts && document.fonts.ready.then(() => fitText());
 
 // ---------------------------------------------------------------- player profile
 const TABS = [['info', 'מידע כללי'], ['games', 'לוח משחקים'], ['stats', 'נתונים'], ['contracts', 'חוזים'], ['media', 'סרטונים ותמונות'], ['notes', 'הערות']];
@@ -334,19 +348,20 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
   const p = playerById(m[1]); if (!p) return go('#/');
   const tab = m[2] || 'info';
   shell(p.name, `<div class="stack">
-    <div class="pitch" style="border-radius:24px;padding:18px;display:flex;gap:16px;align-items:flex-end;position:relative;overflow:hidden;min-height:132px">
-      <div style="position:absolute;left:16px;top:16px;display:flex;align-items:center;gap:10px">
-        <span class="num" style="font-size:72px;color:var(--lime)">${esc(p.shirt_number || '')}</span>
-        <img class="crest" src="${crestUrl(p.ifa_team_id)}" alt="סמל הקבוצה" style="width:58px;height:58px;padding:4px" onerror="this.remove()"></div>
-      <img class="photo" src="${esc(p.photo_url || '')}" alt="" style="width:84px;height:104px;border-radius:18px;border:2px solid var(--lime);position:relative">
-      <div style="display:flex;flex-direction:column;gap:4px;position:relative;min-width:0">
-        <div class="num" style="font-size:40px">${esc(p.name)}</div>
-        <div style="font-size:14px;font-weight:600">${esc(p.team_name || '')}</div>
-        <div class="muted" style="font-size:12px">${esc(p.league_name || '')}</div></div>
+    <div class="pitch hero">
+      <img class="photo hero-photo" src="${esc(p.photo_url || '')}" alt="">
+      <div class="hero-num">
+        <span class="num" style="font-size:${String(p.shirt_number || '').length > 2 ? 52 : 64}px;color:var(--lime)">${esc(p.shirt_number || '')}</span>
+        <img class="crest" src="${crestUrl(p.ifa_team_id)}" alt="סמל הקבוצה" style="width:52px;height:52px;padding:4px" onerror="this.remove()"></div>
+      <div class="hero-txt">
+        <div class="num hero-name" data-fit="40,22,2">${esc(p.name)}</div>
+        <div class="ell" style="font-size:14px;font-weight:600">${esc(p.team_name || '')}</div>
+        <div class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</div></div>
     </div>
     <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${TABS.map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
     <div id="tab"><div class="spinner"></div></div>
   </div>`, { back: p.kind === 'tracked' ? '#/tracked' : '#/mine' });
+  fitText();
   const el = document.getElementById('tab');
   el.innerHTML = await ({ info: tabInfo, games: tabGames, stats: tabStats, contracts: tabContracts, media: tabMedia, notes: tabNotes }[tab] || tabInfo)(p);
 });
