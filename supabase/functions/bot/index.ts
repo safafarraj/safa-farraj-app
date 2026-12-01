@@ -129,11 +129,15 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
     const out = await r.json();
     try { return { fields: applySeasonRule(JSON.parse((out.content?.[0]?.text || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")), doc) }; } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
   }
-  const res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 600, response_format: { type: "json_object" } }, GROQ_MODELS);
+  let res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 800, response_format: { type: "json_object" } }, GROQ_MODELS);
+  if (!res.ok && res.status === 400) res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 800 }, GROQ_MODELS);
   if (!res.ok) return { fields: applySeasonRule({}, doc), error: res.status === 429 ? "busy" : "model" };
   try {
-    const f = JSON.parse(res.data.choices?.[0]?.message?.content || "{}");
-    for (const k of Object.keys(f)) if (f[k] === null || f[k] === "") delete f[k];
+    const f = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
+    for (const k of Object.keys(f)) {
+      if (f[k] === null || f[k] === "") delete f[k];
+      else if (typeof f[k] === "object") f[k] = Array.isArray(f[k]) ? f[k].join("; ") : Object.entries(f[k]).map(([a, b]) => `${a}: ${b}`).join("; ");
+    }
     return { fields: applySeasonRule(f, doc) };
   } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
 }
@@ -192,15 +196,25 @@ Deno.serve(async (req) => {
 
   // a contract attached with the player named in the message: open the filled form directly (no second model round,
   // which on the free tier could hit the per-minute limit)
-  if (extracted.size === 1 || attachments.some((a) => a.text && /חוזה|הסכם/.test(text))) {
-    const att = attachments.find((a) => extracted.has(a.name)) || attachments.find((a) => a.text);
-    if (att) {
+  const docAtt = attachments.find((a) => extracted.has(a.name)) || attachments.find((a) => a.text && cleanOcr(a.text).trim().length > 40);
+  if (docAtt && (extracted.size || /חוזה|הסכם|השאל/.test(text + " " + docAtt.name + " " + cleanOcr(docAtt.text || "").slice(0, 3000)))) {
+    const att = docAtt;
+    {
       const { data: players } = await sb.from("players").select("id,name").eq("active", true);
+      // match the player named in the message, tolerant to spelling ("טואפרי" = "טואפרה") and to shared first names ("עבד")
       const norm = (x: string) => x.replace(/[׳'"״]/g, "").replace(/\s+/g, " ").trim();
-      const msg = norm(text);
-      const hits = (players || []).filter((p: any) => { const n = norm(p.name); return msg.includes(n) || n.split(" ").some((w) => w.length > 2 && msg.includes(w)); });
-      const full = hits.filter((p: any) => msg.includes(norm(p.name)));
-      const pl = full.length === 1 ? full[0] : hits.length === 1 ? hits[0] : null;
+      const words = norm(text).split(" ").filter((w) => w.length > 2);
+      const like = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 && a.slice(0, -1) === b.slice(0, -1)) || (a.length > 4 && b.startsWith(a)) || (b.length > 4 && a.startsWith(b));
+      const common = new Set(["עבד", "אבו", "אבן", "בן", "אל", "מוחמד", "אחמד"]);
+      const scored = (players || []).map((p: any) => {
+        const nw = norm(p.name).split(" ").filter((w) => w.length > 1);
+        const sc = nw.reduce((s, w) => s + (words.some((m) => like(m, w)) ? (common.has(w) ? 1 : 3) : 0), 0);
+        return { p, sc };
+      }).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc);
+      const pl = scored.length && (scored.length === 1 || scored[0].sc > scored[1].sc) ? scored[0].p : null;
+      if (!pl && scored.length > 1) {
+        return json({ reply: `לאיזה שחקן שייך הקובץ: ${scored.slice(0, 4).map((x) => x.p.name).join(" / ")}? שלח שוב את הקובץ עם השם המלא.`, actions: [], changed: false });
+      }
       const doc = cleanOcr(att.text || "");
       const type = /השאל|מושאל|loan/i.test(text) ? "loan" : /ייצוג|סוכן|agent/i.test(text) ? "agent" : /מועדון|club/i.test(text) ? "club"
         : /הסכם (ה)?השאלה/.test(doc.slice(0, 800)) ? "loan"
@@ -354,7 +368,8 @@ Deno.serve(async (req) => {
     const out: { id: string; content: string }[] = [];
     for (const c of calls) {
       let res: unknown;
-      const input = Object.fromEntries(Object.entries(c.input || {}).filter(([, v]) => v !== null && v !== undefined && v !== ""));  // models sometimes send empty optional fields
+      const input = Object.fromEntries(Object.entries(c.input || {}).filter(([, v]) => v !== null && v !== undefined && v !== "")
+        .map(([k, v]) => [k, typeof v === "object" ? (Array.isArray(v) ? v.join("; ") : Object.entries(v as any).map(([a, b]) => `${a}: ${b}`).join("; ")) : v]));  // models sometimes send empty optional fields
       try { res = await run(c.name, input); } catch (e) { res = { error: String(e) }; }
       out.push({ id: c.id, content: JSON.stringify(res).slice(0, 12000) });
     }
@@ -379,7 +394,8 @@ Deno.serve(async (req) => {
       messages.push({ role: "user", content: res.map((x) => ({ type: "tool_result", tool_use_id: x.id, content: x.content })) });
     }
   } else {  // ---- Groq (free, OpenAI-compatible)
-    const oaTools = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+    const loose = (sc: any): any => sc && typeof sc === "object" ? (sc.type === "string" && !sc.enum ? { description: sc.description || "טקסט" } : Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, loose(v)]))) : sc;
+    const oaTools = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: loose(t.input_schema) } }));
     const flat = (c: any) => typeof c === "string" ? c : (c as any[]).filter((x) => x.type === "text").map((x) => x.text).join("\n");
     const msgs: any[] = [{ role: "system", content: SYSTEM(today) }, ...messages.map((m) => ({ role: m.role, content: flat(m.content) }))];
     let mi = 0;
