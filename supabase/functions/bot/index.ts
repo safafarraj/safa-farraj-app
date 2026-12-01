@@ -804,7 +804,7 @@ Deno.serve(async (req) => {
     const oaTools = TOOLS.filter((t) => attachments.length || !["propose_contract", "attach_media"].includes(t.name)).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: loose(t.input_schema) } }));
     const flat = (c: any) => typeof c === "string" ? c : (c as any[]).filter((x) => x.type === "text").map((x) => x.text).join("\n");
     const msgs: any[] = [{ role: "system", content: SYSTEM(today) }, ...messages.map((m) => ({ role: m.role, content: flat(m.content) }))];
-    let mi = 0;
+    let mi = 0; const trace: string[] = [];
     for (let step = 0; step < 8; step++) {
       let r: Response | null = null, t = "";
       for (let attempt = 0; attempt < 4; attempt++) {
@@ -826,9 +826,10 @@ Deno.serve(async (req) => {
       const msg = out.choices?.[0]?.message || {};
       const calls = msg.tool_calls || [];
       msgs.push({ role: "assistant", content: msg.content || "", ...(calls.length ? { tool_calls: calls } : {}) });
-      if (!calls.length) return json({ reply: (msg.content || "בוצע.").trim(), actions, changed });
+      if (!calls.length) return json({ reply: (msg.content || "בוצע.").trim(), actions, changed, ...(selfTest ? { trace, finish: out.choices?.[0]?.finish_reason, reasoning: String(msg.reasoning || "").slice(0, 800) } : {}) });
       const res = await execTools(calls.map((c: any) => { let input = {}; try { input = JSON.parse(c.function.arguments || "{}"); } catch { /* bad json */ } return { id: c.id, name: c.function.name, input }; }));
       for (const x of res) msgs.push({ role: "tool", tool_call_id: x.id, content: x.content });
+      if (selfTest) trace.push(...calls.map((c: any, k: number) => `${c.function.name}(${c.function.arguments}) → ${res[k]?.content.slice(0, 300)}`));
     }
   }
   return json({ reply: "הבקשה ארוכה מדי, נסה לפצל אותה.", actions, changed });
