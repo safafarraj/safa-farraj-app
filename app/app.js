@@ -376,8 +376,7 @@ document.addEventListener('change', (e) => { if (e.target.matches('[data-season]
 const isCurrentSeason = (p) => curSid(p) === p.current_season_id;
 
 async function tabInfo(p) {
-  const [{ data: contacts }, { data: special }] = await Promise.all([sb.from('contacts').select('*').eq('player_id', p.id),
-    sb.from('contracts').select('contract_type,special_terms').eq('player_id', p.id).not('special_terms', 'is', null)]);
+  const { data: contacts } = await sb.from('contacts').select('*').eq('player_id', p.id);
   const sid = curSid(p), cx = seasonCtx(p, sid);
   const hist = cx.row;
   // details of the selected season (past seasons: from that season's games)
@@ -392,10 +391,8 @@ async function tabInfo(p) {
     shirt = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   }
   const manual = (v) => v ? `<span style="font-weight:600">${esc(v)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>';
-  const specialHtml = (special || []).map((x) => `<div class="card" style="padding:12px 14px;border:1px solid rgba(255,181,71,.35)"><div style="font-size:12px;color:var(--amber);font-weight:700;margin-bottom:6px">⭐ תנאים מיוחדים – ${{ agent: 'חוזה עם הסוכן', club: 'חוזה עם המועדון', loan: 'הסכם השאלה' }[x.contract_type] || ''}</div><div style="font-size:14px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere">${esc(x.special_terms)}</div></div>`).join('');
   return `<div class="stack">
     <div class="card" style="padding:14px">${seasonSelect(p)}</div>
-    ${specialHtml}
     <div class="card">
       <div class="row"><span class="muted">שנת לידה</span><b>${esc(p.birth_month_year || '')}</b></div>
       ${p.kind === 'tracked' ? '' : `<div class="row"><span class="muted">תאריך לידה מלא</span>${manual(p.birth_date && p.birth_date.split('-').reverse().join('/'))}</div>`}
@@ -652,7 +649,7 @@ async function tabContracts(p) {
         <div class="row"><span class="muted">סעיף שחרור</span><b>${dash(c.release_clause)}</b></div>
         <div class="row"><span class="muted">אופציה להארכה</span><b>${dash(c.extension_option)}</b></div>` : `<div class="row"><span class="muted">עמלת סוכן</span><b>${dash(c.agent_fee)}</b></div>`}
       </div>
-      ${c.special_terms ? `<div class="card" style="padding:12px 14px"><div class="muted" style="font-size:12px;margin-bottom:6px">תנאים מיוחדים${c.special_terms_ref ? ' · ' + esc(c.special_terms_ref) : ''}</div><div style="font-size:14px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere">${esc(c.special_terms)}</div></div>` : ''}
+      ${c.special_terms ? `<div class="card" style="padding:12px 14px"><div style="font-size:12px;color:var(--amber);font-weight:700;margin-bottom:6px">⭐ תנאים מיוחדים${c.special_terms_ref ? ' · ' + esc(c.special_terms_ref) : ''}</div><div style="font-size:14px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere">${esc(c.special_terms)}</div></div>` : ''}
       <button class="btn2" data-act="editContract" data-p="${p.id}" data-t="${type}" data-id="${c.id}">${type === 'loan' && !c.file_path ? 'העלאת הסכם ההשאלה' : `עריכה ${!c.confirmed ? 'ואישור' : ''}`}</button>`
     : `<div class="card muted" style="padding:14px;font-size:14px">אין עדיין ${tname}. אפשר להעלות את הקובץ כאן, או לשלוח אותו ל-Claude בשיחה והוא ימלא את הפרטים בשבילך לאישורך.</div>`}
     <button class="btn" data-act="editContract" data-p="${p.id}" data-t="${type}">העלאת חוזה חדש</button>
