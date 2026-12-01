@@ -39,7 +39,7 @@ const TOOLS = [
   { name: "read_contract_text", description: "קריאת הטקסט המלא של קובץ חוזה שמור, לשאלות על סעיפים שלא מופיעים בשדות. contract_id מתוך get_contracts.",
     input_schema: { type: "object", properties: { contract_id: { type: "integer" } }, required: ["contract_id"] } },
   { name: "propose_contract", description: "הצעת נתוני חוזה שחולצו מקובץ שצורף. לא נשמר! הסוכן יראה טופס ויאשר בעצמו. שדה שלא מופיע בחוזה – להשמיט.",
-    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"], description: "loan = הסכם השאלה" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" } }, required: ["player_id", "contract_type"] } },
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"], description: "loan = הסכם השאלה" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, performance_clause: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" } }, required: ["player_id", "contract_type"] } },
 ];
 
 const SYSTEM = (today: string) => `אתה העוזר באפליקציה SAFA FARRAJ של ספא פראג', סוכן שחקני כדורגל בישראל. היום ${today}.
@@ -120,27 +120,62 @@ function applySeasonRule(f: Record<string, any>, doc: string): Record<string, an
   return f;
 }
 
-// Hard rule for options in a contract: every season the document grants as an option (from every clause that
-// mentions "אופציה"; reversed scan numbers "2028 - 2027" = 2027/28) and the exercise deadline, so none is missed.
+// Hard rules for a club contract with options (not left to the model):
+//  - the term is the first season (the season of the start / signing date, or the earliest season in the period clause);
+//    option seasons are NOT the term, so end_date = 30 June of the term's last season
+//  - every option season from every clause that mentions "אופציה" (scanned PDFs reverse numbers: "2028 - 2027" = 2027/28),
+//    plus the exercise deadline
+function seasonsIn(t: string): [number, number][] {
+  const out: [number, number][] = [];
+  for (const p of t.matchAll(/(20\d\d)\s*[-–/]\s*(20\d\d|\d\d)(?!\d)/g)) {
+    let a = +p[1], b = p[2].length === 2 ? 2000 + +p[2] : +p[2];
+    if (a > b) [a, b] = [b, a];
+    if (b - a === 1) out.push([a, b]);
+  }
+  return out;
+}
 function applyOptionRule(f: Record<string, any>, doc: string): Record<string, any> {
-  const seasons = new Set<string>();
+  const near = new Map<number, number>();
   let deadline: string | null = null, written = false;
   for (const m of doc.matchAll(/אופצי/g)) {
-    const i = m.index ?? 0, win = doc.slice(i, i + 220);
-    for (const p of win.matchAll(/(20\d\d)\s*[-–/]\s*(20\d\d|\d\d)(?!\d)/g)) {
-      let a = +p[1], b = p[2].length === 2 ? 2000 + +p[2] : +p[2];
-      if (a > b) [a, b] = [b, a];
-      if (b - a === 1) seasons.add(`${a}/${String(b).slice(2)}`);
-    }
-    const near = doc.slice(i, i + 400);
-    const d = near.match(/(?:עד|יאוחר)[^.\n]{0,40}?(\d{1,2})\s*[./]\s*(\d{1,2})\s*[./]\s*(20\d\d|\d\d)(?!\d)/);
+    const i = m.index ?? 0;
+    for (const [a, b] of seasonsIn(doc.slice(Math.max(0, i - 120), i + 220))) near.set(a, b);
+    const after = doc.slice(i, i + 400);
+    const d = after.match(/(?:עד|יאוחר)[^.\n]{0,40}?(\d{1,2})\s*[./]\s*(\d{1,2})\s*[./]\s*(20\d\d|\d\d)(?!\d)/);
     if (d && !deadline) deadline = `${d[1].padStart(2, "0")}/${d[2].padStart(2, "0")}/${d[3].length === 2 ? "20" + d[3] : d[3]}`;
-    if (/בהודעה בכתב/.test(near)) written = true;
+    if (/בהודעה בכתב/.test(after)) written = true;
   }
-  if (!seasons.size) return f;
-  const list = [...seasons].sort();
-  const who = /(?:לקבוצה|למועדון)\s*(?:תהיה|נתונה|יש)?\s*(?:ה)?אופצי/.test(doc) ? "למועדון " : "";
-  f.extension_option = `${who}אופציה ${list.length > 1 ? "לעונות" : "לעונת"} ${list.join(", ")}${deadline ? ` – למימוש עד ${deadline}` : ""}${written ? " בהודעה בכתב" : ""}`;
+  if (!near.size) return f;
+  // first season of the contract
+  const sd = String(f.start_date || "").match(/^(\d{4})-(\d{2})/);
+  let first = sd ? (+sd[2] >= 7 ? +sd[1] : +sd[1] - 1) : null;
+  if (first == null) {
+    const all = [...seasonsIn(doc.slice(0, 3000)), ...near.entries()].map((x) => x[0]);
+    first = all.length ? Math.min(...all) : null;
+  }
+  if (first == null) return f;
+  // a term of several seasons only when the document says so outside the option ("לעונות 2026-2028" with no option next to it)
+  let termEnd = first + 1;
+  const explicit = applySeasonRule({}, doc).end_date;
+  if (explicit && +explicit.slice(0, 4) > termEnd && ![...near.keys()].some((a) => a + 1 === +explicit.slice(0, 4))) termEnd = +explicit.slice(0, 4);
+  const opts = [...near.keys()].filter((a) => a >= termEnd).sort();
+  f.end_date = `${termEnd}-06-30`;
+  if (!f.start_date) f.start_date = `${first}-07-01`;
+  if (opts.length) {
+    const who = /(?:לקבוצה|למועדון)\s*(?:תהיה|נתונה|יש)?\s*(?:ה)?אופצי/.test(doc) ? "למועדון " : "";
+    const list = opts.map((a) => `${a}/${String(a + 1).slice(2)}`);
+    f.extension_option = `${who}אופציה ${list.length > 1 ? "לעונות" : "לעונת"} ${list.join(", ")} (לא מחייבת)${deadline ? ` – למימוש עד ${deadline}` : ""}${written ? " בהודעה בכתב" : ""}`;
+  }
+  return f;
+}
+
+// minutes commitment: the percentage next to "דקות" (not a discount), when the model missed it
+function applyMinutesRule(f: Record<string, any>, doc: string): Record<string, any> {
+  if (f.minutes_commitment_pct != null && f.minutes_commitment_pct !== "") return f;
+  for (const m of doc.matchAll(/(\d{1,3})\s*%/g)) {
+    const i = m.index ?? 0, around = doc.slice(Math.max(0, i - 160), i + 160);
+    if (/דקות/.test(around) && !/הנח/.test(doc.slice(Math.max(0, i - 50), i + 50)) && +m[1] > 0 && +m[1] <= 100) { f.minutes_commitment_pct = +m[1]; break; }
+  }
   return f;
 }
 
@@ -176,17 +211,29 @@ async function explainRefs(f: Record<string, any>, doc: string, groqKey?: string
   return f;
 }
 
+// what the document clearly has but the result is missing: shown to the agent so nothing is approved by mistake
+function checkFields(f: Record<string, any>, doc: string, kind: boolean | string): string[] {
+  const w: string[] = [];
+  const club = kind === true || kind === "club" || kind === "loan";
+  if (!f.end_date) w.push("מועד סיום");
+  if (!f.start_date) w.push("מועד תחילה");
+  if (club && kind !== "loan" && /אופצי/.test(doc) && !f.extension_option) w.push("אופציה");
+  if (club && /דקות/.test(doc) && /\d\s*%/.test(doc) && f.minutes_commitment_pct == null) w.push("התחייבות לדקות");
+  if (/(?:פיצוי|קנס)[^.]{0,80}\d[\d,]{2,}|\d[\d,]{2,}\s*(?:₪|ש"ח)[^.]{0,80}(?:פיצוי|קנס)/.test(doc) && !f.release_clause) w.push("פיצוי / קנס");
+  return w;
+}
+
 // contract fields from the document text, in one small request (no tools, no chat history)
 async function extractContract(doc: string, kind: boolean | string, groqKey?: string, key?: string) {
   const loan = kind === "loan", club = kind === true || kind === "club" || loan;
   if (doc.replace(/\s+/g, "").length < 40) return { fields: {}, error: "no_text" };
   const want = loan
-    ? "start_date, end_date, loan_from_club (הקבוצה המשאילה), loan_to_club (הקבוצה שאליה מושאל), minutes_commitment_pct (מספר), salary (שכר וחלוקת שכר בין הקבוצות), purchase_option (אופציית רכישה וסכום), recall_clause (החזרה מוקדמת של השחקן מההשאלה), extension_option (אופציה להארכת ההשאלה עצמה בלבד), release_clause (דמי השאלה, תשלומים ופיצויים מוסכמים – הסכום ובגין מה), player_birth_date"
+    ? "start_date, end_date, loan_from_club (הקבוצה המשאילה), loan_to_club (הקבוצה שאליה מושאל), minutes_commitment_pct (מספר), performance_clause (סעיף דקות משחק / ביצועים – מה נדרש ומה קורה אם לא מתקיים), salary (שכר וחלוקת שכר בין הקבוצות), purchase_option (אופציית רכישה וסכום), recall_clause (החזרה מוקדמת של השחקן מההשאלה), extension_option (אופציה להארכת ההשאלה עצמה בלבד), release_clause (דמי השאלה, תשלומים ופיצויים מוסכמים – הסכום ובגין מה), player_birth_date"
     : club
-    ? "start_date, end_date, minutes_commitment_pct (מספר), salary (שכר ותשלומים לשחקן), release_clause (סעיף שחרור, פיצוי, קנס או תשלום שהשחקן או הוריו חייבים), extension_option (אופציה להארכת החוזה: לאיזו עונה, מי מממש ועד איזה מועד), discounts (הנחות בדמי פעילות וכו'), travel_allowance, agent_fee, player_birth_date"
+    ? "start_date, end_date, minutes_commitment_pct (מספר), salary (שכר ותשלומים לשחקן), release_clause (סעיף שחרור, פיצוי, קנס או תשלום שהשחקן או הוריו חייבים), extension_option (אופציה להארכת החוזה: לאיזו עונה, מי מממש ועד איזה מועד), discounts (הנחות בדמי פעילות וכו'), travel_allowance, agent_fee, performance_clause (סעיף דקות משחק / ביצועים: מה נדרש – אחוז דקות, הופעות, שערים – עד מתי, ומה קורה אם לא מתקיים), player_birth_date"
     : "start_date, end_date, agent_fee, player_birth_date";
   const sys = `אתה מחלץ נתונים מחוזה כדורגל בעברית (הטקסט מסריקה ועלול להכיל שגיאות). החזר JSON בלבד עם השדות: ${want}.
-תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה).${loan ? ` בהסכם השאלה: start_date = תחילת ההשאלה (אם לא כתוב – תאריך כריתת ההסכם), end_date = סוף תקופת ההשאלה בלבד (\"עד לתום עונת 2026/27\" → 2027-06-30), לא תקופת החוזה המקורי ולא אופציות. כל שדה מתאר רק את נושא המסמך עצמו: בהסכם השאלה – את ההשאלה בלבד. אופציות, הארכות ותקופות של החוזה המקורי (למשל אופציה של המועדון להאריך את החוזה שלו עם השחקן) אינן אופציה של ההשאלה – השמט אותן.` : " אופציה להארכת החוזה (\"לקבוצה נתונה האופציה להאריך...\", \"ואופציה לעונות...\") – חובה למלא ב-extension_option את כל האופציה: כל העונות שהיא כוללת, מי מממש, עד איזה מועד ובאיזה אופן. אם האופציה מוזכרת ביותר מסעיף אחד (למשל בסעיף תקופת ההסכם ובסעיף מימוש האופציה) – אחד את כל הפרטים מכל הסעיפים לשדה אחד, אל תסתפק בסעיף אחד. מספרים הפוכים מהסריקה (\"2028 - 2027\") = עונת 2027/28."} סעיף פיצוי, קנס או תשלום (בכל סוג מסמך): הסכום ומשפט אחד שמפרט מי משלם, למי, ובגין איזה מעשה מוגדר בדיוק (אם הפיצוי מפנה לסעיף אחר – קרא את הסעיף ההוא ותאר במילים מה הוא מחייב; אסור לכתוב רק "הפרת סעיף 4" או "הפרת תנאים"), למשל "100,000 ₪ – ישלם המועדון לשחקן אם לא יעמוד בהתחייבות לשתף אותו ב-50% מהדקות". כל שדה הוא מחרוזת אחת בעברית (לא אובייקט ולא רשימה), קצרה. עבור על כל סעיפי המסמך עד הסוף – אל תפספס אופציה, הנחה, פיצוי או קנס שמופיעים בהמשך. שדה שלא מופיע – השמט. אל תמציא.`;
+תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה).${loan ? ` בהסכם השאלה: start_date = תחילת ההשאלה (אם לא כתוב – תאריך כריתת ההסכם), end_date = סוף תקופת ההשאלה בלבד (\"עד לתום עונת 2026/27\" → 2027-06-30), לא תקופת החוזה המקורי ולא אופציות. כל שדה מתאר רק את נושא המסמך עצמו: בהסכם השאלה – את ההשאלה בלבד. אופציות, הארכות ותקופות של החוזה המקורי (למשל אופציה של המועדון להאריך את החוזה שלו עם השחקן) אינן אופציה של ההשאלה – השמט אותן.` : " אופציה להארכת החוזה (\"לקבוצה נתונה האופציה להאריך...\", \"ואופציה לעונות...\") – חובה למלא ב-extension_option את כל האופציה: כל העונות שהיא כוללת, מי מממש, עד איזה מועד ובאיזה אופן. אם האופציה מוזכרת ביותר מסעיף אחד (למשל בסעיף תקופת ההסכם ובסעיף מימוש האופציה) – אחד את כל הפרטים מכל הסעיפים לשדה אחד, אל תסתפק בסעיף אחד. מספרים הפוכים מהסריקה (\"2028 - 2027\") = עונת 2027/28."} end_date = סוף התקופה המחייבת בלבד; עונות אופציה אינן חלק מהתקופה. minutes_commitment_pct = האחוז מדקות המשחק שמופיע בכל סעיף על דקות משחק (גם אם הוא תנאי לשחרור או להשאלה), ו-performance_clause = תיאור הסעיף במשפט. סעיף פיצוי, קנס או תשלום (בכל סוג מסמך): הסכום ומשפט אחד שמפרט מי משלם, למי, ובגין איזה מעשה מוגדר בדיוק (אם הפיצוי מפנה לסעיף אחר – קרא את הסעיף ההוא ותאר במילים מה הוא מחייב; אסור לכתוב רק "הפרת סעיף 4" או "הפרת תנאים"), למשל "100,000 ₪ – ישלם המועדון לשחקן אם לא יעמוד בהתחייבות לשתף אותו ב-50% מהדקות". כל שדה הוא מחרוזת אחת בעברית (לא אובייקט ולא רשימה), קצרה. עבור על כל סעיפי המסמך עד הסוף – אל תפספס אופציה, הנחה, פיצוי או קנס שמופיעים בהמשך. שדה שלא מופיע – השמט. אל תמציא.`;
   const user = doc.slice(0, 7000);
   if (key) {
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -206,7 +253,9 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
     }
     const g = applySeasonRule(f, doc);
     if (club && !loan) applyOptionRule(g, doc);
-    return { fields: await explainRefs(g, doc, groqKey) };
+    if (club) applyMinutesRule(g, doc);
+    await explainRefs(g, doc, groqKey);
+    return { fields: g, warnings: checkFields(g, doc, kind) };
   } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
 }
 
@@ -308,10 +357,12 @@ Deno.serve(async (req) => {
             if (!f[k] && v) f[k] = v;
           }
         }
-        if (type === "agent") for (const k of ["purchase_option", "recall_clause", "loan_from_club", "loan_to_club", "minutes_commitment_pct", "salary", "release_clause", "extension_option", "discounts", "travel_allowance"]) delete f[k];
+        if (type === "agent") for (const k of ["performance_clause", "purchase_option", "recall_clause", "loan_from_club", "loan_to_club", "minutes_commitment_pct", "salary", "release_clause", "extension_option", "discounts", "travel_allowance"]) delete f[k];
         const label = type === "agent" ? "חוזה הייצוג" : type === "loan" ? "הסכם ההשאלה" : "החוזה עם המועדון";
-        const missing = ["start_date", "end_date", "player_birth_date"].filter((k) => !f[k]).map((k) => ({ start_date: "מועד תחילה", end_date: "מועד סיום", player_birth_date: "תאריך לידה" } as any)[k]);
-        return json({ reply: `פתחתי את ${label} של ${pl.name} עם הנתונים מהקובץ. בדוק ואשר.${missing.length ? ` לא מצאתי בחוזה: ${missing.join(", ")}.` : ""}`, actions: [{ type: "contract", fields: f }], changed: false });
+        const warn = checkFields(f as Record<string, any>, doc, type === "agent" ? false : type);
+        if (!f.player_birth_date) warn.push("תאריך לידה");
+        f.warnings = warn;
+        return json({ reply: `פתחתי את ${label} של ${pl.name} עם הנתונים מהקובץ.${warn.length ? ` שים לב – לא נמצא או לא ודאי: ${warn.join(", ")}.` : " כל השדות המרכזיים נמצאו (תקופה, אופציה, דקות, פיצוי)."}`, actions: [{ type: "contract", fields: f }], changed: false });
       }
     }
   }

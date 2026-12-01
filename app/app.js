@@ -620,12 +620,14 @@ async function tabContracts(p) {
         ${type === 'loan' ? `<div class="row"><span class="muted">מושאל מ</span><b>${dash(c.loan_from_club || p.loan_from)}</b></div>
         <div class="row"><span class="muted">מושאל ל</span><b>${dash(c.loan_to_club || p.loan_to)}</b></div>` : ''}
         ${type === 'loan' ? `<div class="row"><span class="muted">התחייבות לדקות משחק</span><b>${c.minutes_commitment_pct != null ? c.minutes_commitment_pct + '%' : '-'}</b></div>
+        <div class="row"><span class="muted">סעיף דקות / ביצועים</span><b>${dash(c.performance_clause)}</b></div>
         <div class="row"><span class="muted">שכר / חלוקת שכר</span><b>${dash(c.salary)}</b></div>
         <div class="row"><span class="muted">אופציית רכישה</span><b>${dash(c.purchase_option)}</b></div>
         <div class="row"><span class="muted">החזרה מוקדמת</span><b>${dash(c.recall_clause)}</b></div>
         <div class="row"><span class="muted">אופציה להארכת ההשאלה</span><b>${dash(c.extension_option)}</b></div>
         <div class="row"><span class="muted">תשלומים / פיצויים</span><b>${dash(c.release_clause)}</b></div>`
         : type === 'club' ? `<div class="row"><span class="muted">התחייבות לדקות משחק</span><b>${c.minutes_commitment_pct != null ? c.minutes_commitment_pct + '%' : '-'}</b></div>
+        <div class="row"><span class="muted">סעיף דקות / ביצועים</span><b>${dash(c.performance_clause)}</b></div>
         <div class="row"><span class="muted">הנחות</span><b>${dash(c.discounts)}</b></div>
         <div class="row"><span class="muted">דמי נסיעות</span><b>${dash(c.travel_allowance)}</b></div>
         <div class="row"><span class="muted">שכר</span><b>${dash(c.salary)}</b></div>
@@ -648,6 +650,7 @@ actions.editContract = async (el) => {
   const loan = el.dataset.t === 'loan', club = el.dataset.t === 'club' || loan;
   const f = (name, label, type = 'text') => `<label class="lbl">${label}<input class="field" type="${type}" name="${name}" value="${esc(c[name] ?? '')}"></label>`;
   const m = modal(`<div class="num" style="font-size:30px">${loan ? 'הסכם השאלה' : club ? 'חוזה עם המועדון' : 'חוזה עם הסוכן'}</div>
+    ${el.prefill?.warnings?.length ? `<div style="background:rgba(255,181,71,.14);color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px">⚠️ לא נמצא בקובץ או לא ודאי – בדוק במיוחד: ${esc(el.prefill.warnings.join(', '))}</div>` : el.prefill ? '<div style="background:rgba(163,230,53,.12);color:var(--lime);border-radius:12px;padding:10px 12px;font-size:13px">✓ נמצאו כל השדות המרכזיים: תקופה, אופציה, דקות ופיצוי (אם קיימים בחוזה).</div>' : ''}
     ${el.prefill ? `<div class="card" style="padding:10px 12px;font-size:13px">הנתונים חולצו מהחוזה על ידי העוזר. בדוק, תקן אם צריך, ואשר. שדה ריק יוצג כ"-".${c.file_path ? ' הקובץ כבר מצורף.' : ''}</div>` : ''}
     ${el.prefill && c.file_path
       ? `<div class="card" style="padding:10px 12px;font-size:13px;color:var(--lime)">📄 הקובץ צורף ונקרא – השדות מולאו ממנו. אין צורך להעלות או לקרוא אותו שוב.</div>
@@ -657,8 +660,8 @@ actions.editContract = async (el) => {
          <div class="muted" style="font-size:12px" data-readst>${c.file_path ? '' : 'אחרי בחירת הקובץ השדות יתמלאו אוטומטית מתוך החוזה – בדוק ואשר.'}</div>`}
     ${f('start_date', 'מועד תחילה', 'date')}${f('end_date', 'מועד סיום', 'date')}
     <label class="lbl">תאריך לידה של השחקן<input class="field" type="date" name="player_birth_date" value="${esc(c.player_birth_date || (playerById(el.dataset.p) || {}).birth_date || '')}"><span class="muted" style="font-size:11px">נשמר גם בדף האישי של השחקן</span></label>
-    ${loan ? f('loan_from_club', 'מושאל מקבוצה') + f('loan_to_club', 'מושאל לקבוצה') + f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('salary', 'שכר / חלוקת שכר') + f('purchase_option', 'אופציית רכישה') + f('recall_clause', 'החזרה מוקדמת') + f('extension_option', 'אופציה להארכת ההשאלה') + f('release_clause', 'תשלומים / פיצויים')
-      : club ? f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('discounts', 'הנחות') + f('travel_allowance', 'דמי נסיעות') + f('salary', 'שכר') + f('release_clause', 'סעיף שחרור') + f('extension_option', 'אופציה להארכה') : f('agent_fee', 'עמלת סוכן')}
+    ${loan ? f('loan_from_club', 'מושאל מקבוצה') + f('loan_to_club', 'מושאל לקבוצה') + f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('performance_clause', 'סעיף דקות / ביצועים') + f('salary', 'שכר / חלוקת שכר') + f('purchase_option', 'אופציית רכישה') + f('recall_clause', 'החזרה מוקדמת') + f('extension_option', 'אופציה להארכת ההשאלה') + f('release_clause', 'תשלומים / פיצויים')
+      : club ? f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('performance_clause', 'סעיף דקות / ביצועים') + f('discounts', 'הנחות') + f('travel_allowance', 'דמי נסיעות') + f('salary', 'שכר') + f('release_clause', 'סעיף שחרור') + f('extension_option', 'אופציה להארכה') : f('agent_fee', 'עמלת סוכן')}
     <button class="btn" data-save>שמירה ואישור</button><button class="btn2" data-close>ביטול</button>`);
   // read the chosen file and let the assistant fill the fields (validity, birth date, clauses)
   let readText = null, readFor = null;
@@ -688,7 +691,8 @@ actions.editContract = async (el) => {
         const inp = m.querySelector(`input[name="${k}"]:not([type=file])`);
         if (inp && v != null && v !== '' && (!saved || inp.value !== String(v))) { inp.value = v; inp.style.borderColor = 'var(--lime)'; n++; }
       }
-      st.textContent = n ? `מולאו ${n} שדות מתוך החוזה (מסומנים בירוק). בדוק ואשר.` : 'לא נמצאו בחוזה נתונים למילוי אוטומטי. אפשר למלא ידנית.';
+      const warn = data?.warnings || [];
+      st.textContent = (n ? `מולאו ${n} שדות מתוך החוזה (מסומנים בירוק).` : 'לא נמצאו בחוזה נתונים למילוי אוטומטי. אפשר למלא ידנית.') + (warn.length ? ` ⚠️ לא נמצא או לא ודאי: ${warn.join(', ')}.` : '');
     } catch (e) { console.error(e); st.textContent = 'הקריאה האוטומטית נכשלה. אפשר למלא ידנית.'; }
     finally { save.disabled = false; }
   };
