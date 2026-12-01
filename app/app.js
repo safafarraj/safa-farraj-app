@@ -623,8 +623,8 @@ async function tabContracts(p) {
         <div class="row"><span class="muted">שכר / חלוקת שכר</span><b>${dash(c.salary)}</b></div>
         <div class="row"><span class="muted">אופציית רכישה</span><b>${dash(c.purchase_option)}</b></div>
         <div class="row"><span class="muted">החזרה מוקדמת</span><b>${dash(c.recall_clause)}</b></div>
-        <div class="row"><span class="muted">אופציה להארכה</span><b>${dash(c.extension_option)}</b></div>
-        <div class="row"><span class="muted">דמי השאלה / תשלומים</span><b>${dash(c.release_clause)}</b></div>`
+        <div class="row"><span class="muted">אופציה להארכת ההשאלה</span><b>${dash(c.extension_option)}</b></div>
+        <div class="row"><span class="muted">תשלומים / פיצויים</span><b>${dash(c.release_clause)}</b></div>`
         : type === 'club' ? `<div class="row"><span class="muted">התחייבות לדקות משחק</span><b>${c.minutes_commitment_pct != null ? c.minutes_commitment_pct + '%' : '-'}</b></div>
         <div class="row"><span class="muted">הנחות</span><b>${dash(c.discounts)}</b></div>
         <div class="row"><span class="muted">דמי נסיעות</span><b>${dash(c.travel_allowance)}</b></div>
@@ -649,17 +649,21 @@ actions.editContract = async (el) => {
   const f = (name, label, type = 'text') => `<label class="lbl">${label}<input class="field" type="${type}" name="${name}" value="${esc(c[name] ?? '')}"></label>`;
   const m = modal(`<div class="num" style="font-size:30px">${loan ? 'הסכם השאלה' : club ? 'חוזה עם המועדון' : 'חוזה עם הסוכן'}</div>
     ${el.prefill ? `<div class="card" style="padding:10px 12px;font-size:13px">הנתונים חולצו מהחוזה על ידי העוזר. בדוק, תקן אם צריך, ואשר. שדה ריק יוצג כ"-".${c.file_path ? ' הקובץ כבר מצורף.' : ''}</div>` : ''}
-    <label class="lbl">קובץ החוזה (PDF / Word / תמונה / סריקה)<input class="field" type="file" name="file" accept=".pdf,.docx,image/*" style="padding-top:10px"></label>
-    ${c.file_path ? '<button class="btn2" style="height:38px;font-size:13px" data-readagain type="button">📄 קריאה מחדש של הקובץ השמור</button>' : ''}
-    <div class="muted" style="font-size:12px" data-readst>אחרי בחירת הקובץ השדות יתמלאו אוטומטית מתוך החוזה – בדוק ואשר.</div>
+    ${el.prefill && c.file_path
+      ? `<div class="card" style="padding:10px 12px;font-size:13px;color:var(--lime)">📄 הקובץ צורף ונקרא – השדות מולאו ממנו. אין צורך להעלות או לקרוא אותו שוב.</div>
+         <div class="muted" style="font-size:12px" data-readst></div>`
+      : `<label class="lbl">${c.file_path ? 'החלפת הקובץ (לא חובה)' : 'קובץ החוזה (PDF / Word / תמונה / סריקה)'}<input class="field" type="file" name="file" accept=".pdf,.docx,image/*" style="padding-top:10px"></label>
+         ${c.file_path ? '<button class="btn2" style="height:38px;font-size:13px" data-readagain type="button">📄 מילוי השדות מהקובץ השמור (לא חובה)</button>' : ''}
+         <div class="muted" style="font-size:12px" data-readst>${c.file_path ? '' : 'אחרי בחירת הקובץ השדות יתמלאו אוטומטית מתוך החוזה – בדוק ואשר.'}</div>`}
     ${f('start_date', 'מועד תחילה', 'date')}${f('end_date', 'מועד סיום', 'date')}
     <label class="lbl">תאריך לידה של השחקן<input class="field" type="date" name="player_birth_date" value="${esc(c.player_birth_date || (playerById(el.dataset.p) || {}).birth_date || '')}"><span class="muted" style="font-size:11px">נשמר גם בדף האישי של השחקן</span></label>
-    ${loan ? f('loan_from_club', 'מושאל מקבוצה') + f('loan_to_club', 'מושאל לקבוצה') + f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('salary', 'שכר / חלוקת שכר') + f('purchase_option', 'אופציית רכישה') + f('recall_clause', 'החזרה מוקדמת') + f('extension_option', 'אופציה להארכה') + f('release_clause', 'דמי השאלה / תשלומים')
+    ${loan ? f('loan_from_club', 'מושאל מקבוצה') + f('loan_to_club', 'מושאל לקבוצה') + f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('salary', 'שכר / חלוקת שכר') + f('purchase_option', 'אופציית רכישה') + f('recall_clause', 'החזרה מוקדמת') + f('extension_option', 'אופציה להארכת ההשאלה') + f('release_clause', 'תשלומים / פיצויים')
       : club ? f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('discounts', 'הנחות') + f('travel_allowance', 'דמי נסיעות') + f('salary', 'שכר') + f('release_clause', 'סעיף שחרור') + f('extension_option', 'אופציה להארכה') : f('agent_fee', 'עמלת סוכן')}
     <button class="btn" data-save>שמירה ואישור</button><button class="btn2" data-close>ביטול</button>`);
   // read the chosen file and let the assistant fill the fields (validity, birth date, clauses)
   let readText = null, readFor = null;
-  m.querySelector('[name=file]').onchange = (ev) => { const file = ev.target.files[0]; if (file) readAndFill(file, false); };
+  const fileInp = m.querySelector('[name=file]');
+  if (fileInp) fileInp.onchange = (ev) => { const file = ev.target.files[0]; if (file) readAndFill(file, false); };
   const again = m.querySelector('[data-readagain]');
   if (again) again.onclick = async () => {
     const st = m.querySelector('[data-readst]'); st.textContent = 'מוריד את הקובץ השמור…';
@@ -721,7 +725,7 @@ actions.editContract = async (el) => {
     if (vals.contract_type === 'loan') {  // the loan agreement also updates the player's status
       await sb.from('players').update({ transfer_status: 'loan', ...(vals.loan_from_club ? { loan_from: vals.loan_from_club } : {}), ...(vals.loan_to_club ? { loan_to: vals.loan_to_club } : {}), ...(vals.end_date ? { loan_until: vals.end_date } : {}) }).eq('id', +el.dataset.p);
     }
-    const file = m.querySelector('[name=file]').files[0];
+    const file = m.querySelector('[name=file]')?.files[0];
     if (file) {
       const path = `${el.dataset.p}/${el.dataset.t}-${Date.now()}-${file.name.replace(/[^\w.]+/g, '_')}`;
       const up = await sb.storage.from('contracts').upload(path, file);
