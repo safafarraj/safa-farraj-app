@@ -1190,13 +1190,14 @@ function confirmWin(title, html, yes, run) {
   m.querySelector('[data-close]').addEventListener('click', () => { S.chat.push({ role: 'assistant', text: 'בוטל – לא שיניתי כלום.' }); render(); });
 }
 function confirmDelete(d) {
+  const ids = d.ids || [d.id];
   confirmWin('מחיקה', `למחוק את <b>${esc(d.label)}</b>?<br><span class="muted" style="font-size:12px">אי אפשר לשחזר אחרי המחיקה.</span>`, 'כן, למחוק', async () => {
-    const { data: it } = d.bucket ? await sb.from(d.table).select('file_path').eq('id', d.id).maybeSingle() : { data: null };
-    const { error } = await sb.from(d.table).delete().eq('id', d.id);
+    const { data: rows } = d.bucket ? await sb.from(d.table).select('file_path').in('id', ids) : { data: null };
+    const { error } = await sb.from(d.table).delete().in('id', ids);
     if (error) return null;
-    if (it?.file_path) await sb.storage.from(d.bucket).remove([it.file_path]);
+    const files = (rows || []).map((x) => x.file_path).filter(Boolean); if (files.length) await sb.storage.from(d.bucket).remove(files);
     if (d.table === 'contracts' && d.contract_type === 'loan') await sb.from('players').update({ loan_until: null }).eq('id', d.player_id);
-    return `${d.label} נמחק.`;
+    return `${ids.length > 1 ? 'נמחקו' : 'נמחק'}: ${d.label}.`;
   });
 }
 function confirmMove(d) {
