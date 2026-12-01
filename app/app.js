@@ -597,7 +597,7 @@ async function tabStats(p) {
 
 async function tabContracts(p) {
   const { data } = await sb.from('contracts').select('*').eq('player_id', p.id).order('created_at', { ascending: false });
-  const hasLoan = p.transfer_status === 'loan' || (data || []).some((x) => x.contract_type === 'loan');
+  const hasLoan = p.transfer_status === 'loan';  // the loan-agreement tab only for players currently on loan
   const type = S.ui.ctype === 'loan' && !hasLoan ? 'club' : S.ui.ctype || (p.transfer_status === 'loan' ? 'loan' : 'club');
   const c = (data || []).find((x) => x.contract_type === type);
   const tname = { agent: 'חוזה עם הסוכן', club: 'חוזה עם המועדון', loan: 'הסכם השאלה' }[type];
