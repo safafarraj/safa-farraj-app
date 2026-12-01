@@ -667,6 +667,7 @@ actions.editContract = async (el) => {
   const f = (name, label, type = 'text') => `<label class="lbl">${label}<input class="field" type="${type}" name="${name}" value="${esc(c[name] ?? '')}"></label>`;
   const m = modal(`<div class="num" style="font-size:30px">${loan ? 'הסכם השאלה' : club ? 'חוזה עם המועדון' : 'חוזה עם הסוכן'}</div>
     ${el.prefill?.warnings?.length ? `<div style="background:rgba(255,181,71,.14);color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px">⚠️ לא נמצא בקובץ או לא ודאי – בדוק במיוחד: ${esc(el.prefill.warnings.join(' · '))}</div>` : el.prefill ? '<div style="background:rgba(163,230,53,.12);color:var(--lime);border-radius:12px;padding:10px 12px;font-size:13px">✓ נמצאו כל השדות המרכזיים: תקופה, אופציה, דקות ופיצוי (אם קיימים בחוזה).</div>' : ''}
+    ${c.replace_id ? `<div style="background:rgba(255,181,71,.14);color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px">🔁 בשמירה ההסכם הזה יחליף את ${esc(c.replace_label || 'החוזה הקיים')} (הקודם יימחק).</div>` : ''}
     ${el.prefill ? `<div class="card" style="padding:10px 12px;font-size:13px">הנתונים חולצו מהחוזה על ידי העוזר. בדוק, תקן אם צריך, ואשר. שדה ריק יוצג כ"-".${c.file_path ? ' הקובץ כבר מצורף.' : ''}</div>` : ''}
     ${el.prefill && c.file_path
       ? `<div class="card" style="padding:10px 12px;font-size:13px;color:var(--lime)">📄 הקובץ צורף ונקרא – השדות מולאו ממנו. אין צורך להעלות או לקרוא אותו שוב.</div>
@@ -773,7 +774,7 @@ actions.editContract = async (el) => {
     }
     // a new contract of the same type for the same player whose period overlaps an existing one (or that one is empty)
     // replaces it instead of adding a duplicate; a renewal that starts after the old one ends stays a separate contract
-    let targetId = c.id;
+    let targetId = c.id || c.replace_id;  // "replace the existing contract with the attached one"
     if (!targetId) {
       const { data: same } = await sb.from('contracts').select('id,start_date,end_date').eq('player_id', vals.player_id).eq('contract_type', vals.contract_type).order('created_at', { ascending: false });
       const hit = (same || []).find((x) => !x.end_date || !vals.start_date || x.end_date >= vals.start_date);
@@ -1175,6 +1176,22 @@ route(/^\/bot$/, () => {
   document.getElementById('botfile').onchange = (e) => { S.chatFiles.push(...e.target.files); render(); };
   window.scrollTo(0, document.body.scrollHeight);
 });
+// deleting a contract the agent asked the assistant to delete: always confirmed in a window first
+function confirmDeleteContract(d) {
+  const m = modal(`<div class="num" style="font-size:26px">מחיקת חוזה</div>
+    <div class="card" style="padding:12px 14px;font-size:14px;line-height:1.5">למחוק את <b>${esc(d.label)}</b>?<br><span class="muted" style="font-size:12px">הנתונים והקובץ שלו יימחקו מהאפליקציה ואי אפשר לשחזר אותם.</span></div>
+    <button class="btn" data-del style="background:var(--red);color:#fff">כן, למחוק</button><button class="btn2" data-close>ביטול</button>`);
+  m.querySelector('[data-del]').onclick = async (ev) => {
+    ev.target.disabled = true;
+    const { data: c } = await sb.from('contracts').select('file_path').eq('id', d.id).maybeSingle();
+    const { error } = await sb.from('contracts').delete().eq('id', d.id);
+    if (error) { ev.target.disabled = false; return toast('המחיקה נכשלה'); }
+    if (c?.file_path) await sb.storage.from('contracts').remove([c.file_path]);
+    if (d.contract_type === 'loan') await sb.from('players').update({ loan_until: null }).eq('id', d.player_id);
+    m.remove(); S.chat.push({ role: 'assistant', text: `${d.label} נמחק.` }); chatSave(); toast('החוזה נמחק'); await loadCore(); render();
+  };
+  m.querySelector('[data-close]').addEventListener('click', () => { S.chat.push({ role: 'assistant', text: 'המחיקה בוטלה – החוזה נשאר.' }); render(); });
+}
 actions.botRm = (el) => { S.chatFiles.splice(+el.dataset.i, 1); render(); };
 actions.botClear = () => { S.chat = []; S.chatKeep = null; chatSave(); render(); };
 actions.botContract = (el) => {
@@ -1210,6 +1227,8 @@ actions.botSend = async () => {
     if (error) throw error;
     if (data.keep_attachments) S.chatKeep = atts;
     const contract = (data.actions || []).find((a) => a.type === 'contract');
+    const del = (data.actions || []).find((a) => a.type === 'delete_contract');
+    if (del) S.pendingDelete = del;
     S.chat.push({ role: 'assistant', text: data.reply || 'בוצע.', contract: contract ? contract.fields : undefined });
     if (data.changed) await loadCore();
   } catch (e) {
@@ -1219,6 +1238,7 @@ actions.botSend = async () => {
   S.chatBusy = false; chatSave();
   if ((location.hash || '').startsWith('#/bot')) render();
   const last = S.chat[S.chat.length - 1]; if (last.contract) actions.botContract({ dataset: { i: String(S.chat.length - 1) } });
+  if (S.pendingDelete) { const d = S.pendingDelete; S.pendingDelete = null; confirmDeleteContract(d); }
 };
 
 // ---------------------------------------------------------------- alerts

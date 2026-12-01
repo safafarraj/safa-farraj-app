@@ -38,8 +38,12 @@ const TOOLS = [
     input_schema: { type: "object", properties: { player_id: { type: "integer" } }, required: ["player_id"] } },
   { name: "read_contract_text", description: "קריאת הטקסט המלא של קובץ חוזה שמור, לשאלות על סעיפים שלא מופיעים בשדות. contract_id מתוך get_contracts.",
     input_schema: { type: "object", properties: { contract_id: { type: "integer" } }, required: ["contract_id"] } },
+  { name: "edit_contract", description: "תיקון שדות בחוזה שמור (למשל מועד סיום, אחוז דקות, אופציה, תנאים מיוחדים). נשמר מיד. contract_type לפי מה שהסוכן אמר (agent=סוכן/ייצוג, club=מועדון, loan=השאלה); contract_id רק אם ידוע מ-get_contracts. לשלוח רק שדות שצריך לשנות; תאריכים YYYY-MM-DD.",
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"] }, contract_id: { type: "integer" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, performance_clause: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, agent_fee: { type: "string" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, special_terms: { type: "string", description: "טקסט התנאים המיוחדים" }, notes: { type: "string" } }, required: ["player_id", "contract_type"] } },
+  { name: "delete_contract", description: "מחיקת חוזה שמור כשהסוכן מבקש למחוק אותו. האפליקציה תציג לסוכן חלון אישור לפני המחיקה בפועל. contract_type לפי מה שהסוכן אמר.",
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"] }, contract_id: { type: "integer" } }, required: ["player_id", "contract_type"] } },
   { name: "propose_contract", description: "הצעת נתוני חוזה שחולצו מקובץ שצורף. לא נשמר! הסוכן יראה טופס ויאשר בעצמו. שדה שלא מופיע בחוזה – להשמיט.",
-    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"], description: "loan = הסכם השאלה" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, performance_clause: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" }, special_terms_ref: { type: "string", description: "תנאים מיוחדים: הסעיף/ים שהסוכן ציין, למשל 'סעיף 6'" } }, required: ["player_id", "contract_type"] } },
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"], description: "loan = הסכם השאלה" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, performance_clause: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" }, special_terms_ref: { type: "string", description: "תנאים מיוחדים: הסעיף/ים שהסוכן ציין, למשל 'סעיף 6'" }, replace_existing: { type: "boolean", description: "true כשהסוכן ביקש להחליף את החוזה הקיים מאותו סוג בקובץ המצורף" } }, required: ["player_id", "contract_type"] } },
 ];
 
 const SYSTEM = (today: string) => `אתה העוזר באפליקציה SAFA FARRAJ של ספא פראג', סוכן שחקני כדורגל בישראל. היום ${today}.
@@ -50,6 +54,7 @@ const SYSTEM = (today: string) => `אתה העוזר באפליקציה SAFA FAR
 - הסכם השאלה → propose_contract עם contract_type="loan" (מאיזו קבוצה לאיזו קבוצה, תקופה, אופציית רכישה, דקות, שכר, החזרה מוקדמת).
 - שאלות מידע על שחקן: player_details; על משחקים, דקות ונתוני עונה: find_games.
 - שאלות על חוזה קיים: get_contracts, ואם התשובה לא בשדות – read_contract_text.
+- "תתקן / תשנה בחוזה של X…" → edit_contract עם השדות שצריך לשנות בלבד. "תמחק את החוזה/ההסכם של X" → delete_contract (הסוכן יאשר בחלון). סוגי חוזה: סוכן/ייצוג = agent, מועדון = club, השאלה = loan. אם לא ברור איזה חוזה – שאל.
 - הסרת שחקן רק אחרי אישור מפורש בשיחה.
 - אל תמציא נתונים. נתוני משחקים, דקות, שערים וכרטיסים מגיעים אוטומטית מאתר ההתאחדות ולא מתעדכנים ידנית (חוץ מבישולים וסימון 'לא נספר').
 - כתוב בעברית תקנית וטבעית, כמו דובר עברית. העונה הנוכחית היא 2026/2027 – לעולם אל תכתוב את המספר שלה; כתוב "העונה" או "בעונה הנוכחית" (למשל: "אליא שיחק העונה 281 דקות"). לעונה קודמת: "בעונה שעברה" (2025/2026) או "בעונת 2024/2025".
@@ -484,10 +489,15 @@ Deno.serve(async (req) => {
         await addBirth(f as Record<string, any>, warn, doc, { groqKey, player: pfull, blob: fileBlob, type: att.type });
         const other = otherName(doc, pl, players || []);
         if (other) warn.unshift(`במסמך כתוב השם "${other}" – ודא שזה הקובץ של ${pl.name}`);
+        // "תחליף את ההסכם הקיים של X בהסכם המצורף": the saved contract of that type is replaced, not duplicated
+        if (/החלפ|תחליף|להחליף|יחליף|במקום ה(?:חוזה|הסכם)/.test(text)) {
+          const { data: ex } = await sb.from("contracts").select("id,start_date,end_date").eq("player_id", pl.id).eq("contract_type", type).order("created_at", { ascending: false }).limit(1);
+          if (ex?.length) { f.replace_id = ex[0].id; f.replace_label = `${label}${ex[0].end_date ? ` שהיה עד ${String(ex[0].end_date).split("-").reverse().join("/")}` : ""}`; }
+        }
         const ref = text.match(/תנאים\s*מיוחדים[^\n]{0,40}?(סעי(?:ף|פים|פי)\s*[\d.]+(?:\s*(?:,|ו-?|-)\s*[\d.]+)*)/);
         if (ref) f.special_terms_ref = ref[1].trim();
         f.warnings = warn;
-        return json({ reply: `פתחתי את ${label} של ${pl.name} עם הנתונים מהקובץ.${warn.length ? ` שים לב – לא נמצא או לא ודאי: ${warn.join("; ")}.` : " כל השדות המרכזיים נמצאו (תקופה, אופציה, דקות, פיצוי, תאריך לידה)."}`, actions: [{ type: "contract", fields: f }], changed: false });
+        return json({ reply: `${f.replace_id ? `ההסכם המצורף יחליף את ${label} הקיים של ${pl.name} ברגע שתאשר בטופס. ` : ""}פתחתי את ${label} של ${pl.name} עם הנתונים מהקובץ.${warn.length ? ` שים לב – לא נמצא או לא ודאי: ${warn.join("; ")}.` : " כל השדות המרכזיים נמצאו (תקופה, אופציה, דקות, פיצוי, תאריך לידה)."}`, actions: [{ type: "contract", fields: f }], changed: false });
       }
     }
   }
@@ -585,8 +595,29 @@ Deno.serve(async (req) => {
         if (!error) changed = true;
         return error ? { error: error.message } : { ok: true };
       }
+      case "edit_contract":
+      case "delete_contract": {
+        let q = sb.from("contracts").select("id,contract_type,start_date,end_date").eq("player_id", i.player_id);
+        q = i.contract_id ? q.eq("id", i.contract_id) : q.eq("contract_type", i.contract_type);
+        const { data: list } = await q.order("created_at", { ascending: false });
+        if (!list?.length) return { error: "לא נמצא חוזה כזה לשחקן" };
+        const c = list[0];
+        const { data: pl } = await sb.from("players").select("name").eq("id", i.player_id).maybeSingle();
+        const label = `${{ agent: "החוזה עם הסוכן", club: "החוזה עם המועדון", loan: "הסכם ההשאלה" }[c.contract_type as string]} של ${pl?.name || ""}${c.end_date ? ` (עד ${String(c.end_date).split("-").reverse().join("/")})` : ""}`;
+        if (name === "delete_contract") {
+          actions.push({ type: "delete_contract", id: c.id, label, player_id: i.player_id, contract_type: c.contract_type });
+          return { ok: true, note: `לסוכן מוצג חלון לאישור מחיקת ${label}. אמור לו שיאשר בחלון.` };
+        }
+        const { player_id, contract_type, contract_id, ...v } = i;
+        if (!Object.keys(v).length) return { error: "לא צוין מה לתקן" };
+        const { error } = await sb.from("contracts").update({ ...v, updated_at: new Date().toISOString() }).eq("id", c.id);
+        if (error) return { error: error.message };
+        if (c.contract_type === "loan" && v.end_date) await sb.from("players").update({ loan_until: v.end_date }).eq("id", i.player_id);
+        changed = true;
+        return { ok: true, contract: label, changed_fields: v };
+      }
       case "get_contracts": {
-        const { data } = await sb.from("contracts").select("id,contract_type,start_date,end_date,loan_from_club,loan_to_club,purchase_option,recall_clause,minutes_commitment_pct,discounts,travel_allowance,salary,release_clause,extension_option,agent_fee,notes,confirmed,file_path").eq("player_id", i.player_id).order("end_date", { ascending: false });
+        const { data } = await sb.from("contracts").select("id,contract_type,start_date,end_date,loan_from_club,loan_to_club,purchase_option,recall_clause,minutes_commitment_pct,discounts,travel_allowance,salary,release_clause,extension_option,agent_fee,performance_clause,special_terms,notes,confirmed,file_path").eq("player_id", i.player_id).order("end_date", { ascending: false });
         return (data || []).map(({ file_path, ...c }: any) => ({ ...c, has_file: !!file_path }));
       }
       case "read_contract_text": {
@@ -621,6 +652,11 @@ Deno.serve(async (req) => {
           const w: string[] = []; await addBirth(i, w, cleanOcr(att.text), { groqKey, player: pfull, blob: fb, type: att.type });
           if (w.length) i.warnings = [...(i.warnings || []), ...w];
         }
+        if (i.replace_existing) {
+          const { data: ex } = await sb.from("contracts").select("id,end_date").eq("player_id", i.player_id).eq("contract_type", i.contract_type).order("created_at", { ascending: false }).limit(1);
+          if (ex?.length) { i.replace_id = ex[0].id; i.replace_label = "החוזה הקיים" + (ex[0].end_date ? ` שהיה עד ${String(ex[0].end_date).split("-").reverse().join("/")}` : ""); }
+        }
+        delete i.replace_existing;
         actions.push({ type: "contract", fields: i });
         return { ok: true, note: "הטופס מוצג לסוכן לאישור" };
       }
