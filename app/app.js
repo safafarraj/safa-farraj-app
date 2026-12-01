@@ -567,8 +567,9 @@ async function tabStats(p) {
     if (cx.row.yellow_cards != null) s.yellow = cx.row.yellow_cards;
     if (cx.row.red_cards != null) s.red = cx.row.red_cards;
   }
-  const { data: cs } = await sb.from('contracts').select('*').eq('player_id', p.id).eq('contract_type', 'club').order('end_date', { ascending: false }).limit(1);
-  const c = cx.current && cs && cs[0]; const commit = c && c.minutes_commitment_pct != null ? +c.minutes_commitment_pct : null;
+  const { data: cs } = await sb.from('contracts').select('*').eq('player_id', p.id).in('contract_type', ['club', 'loan']).order('end_date', { ascending: false });
+  const loanC = p.transfer_status === 'loan' && (cs || []).find((x) => x.contract_type === 'loan' && x.minutes_commitment_pct != null);
+  const c = cx.current && (loanC || (cs || []).find((x) => x.contract_type === 'club')); const commit = c && c.minutes_commitment_pct != null ? +c.minutes_commitment_pct : null;
   const ok = commit == null ? null : s.pct >= commit;
   const color = ok == null ? 'var(--ink)' : ok ? 'var(--green)' : 'var(--red)';
   const gap = commit == null ? '' : ok ? `עוד ${Math.floor(s.played - commit / 100 * s.possible)} דק׳ עד אדום` : `חסרות ${Math.ceil(commit / 100 * s.possible - s.played)} דק׳ לירוק`;
@@ -596,17 +597,19 @@ async function tabStats(p) {
 
 async function tabContracts(p) {
   const { data } = await sb.from('contracts').select('*').eq('player_id', p.id).order('created_at', { ascending: false });
-  const type = S.ui.ctype || 'club';
+  const hasLoan = p.transfer_status === 'loan' || (data || []).some((x) => x.contract_type === 'loan');
+  const type = S.ui.ctype === 'loan' && !hasLoan ? 'club' : S.ui.ctype || (p.transfer_status === 'loan' ? 'loan' : 'club');
   const c = (data || []).find((x) => x.contract_type === type);
+  const tname = { agent: 'חוזה עם הסוכן', club: 'חוזה עם המועדון', loan: 'הסכם השאלה' }[type];
   const dash = (v) => (v == null || v === '' ? '-' : esc(v));
   const days = c && c.end_date ? Math.round((new Date(c.end_date) - new Date(todayIso())) / 864e5) : null;
   const sched = type === 'agent' ? '4 חודשים · חודשיים · חודש · שבוע · יום לפני' : 'חצי שנה · 3 חודשים · חודש · שבוע · יום לפני';
   // the file link is prepared now: an iPhone blocks a window opened after waiting for the server
   const fileUrl = c && c.file_path ? (await sb.storage.from('contracts').createSignedUrl(c.file_path, 3600)).data?.signedUrl : null;
   return `<div class="stack">
-    <div class="seg"><button class="${type === 'agent' ? 'on' : ''}" data-act="ctype" data-t="agent">חוזה עם הסוכן</button><button class="${type === 'club' ? 'on' : ''}" data-act="ctype" data-t="club">חוזה עם המועדון</button></div>
+    <div class="seg"><button class="${type === 'agent' ? 'on' : ''}" data-act="ctype" data-t="agent">חוזה עם הסוכן</button><button class="${type === 'club' ? 'on' : ''}" data-act="ctype" data-t="club">חוזה עם המועדון</button>${hasLoan ? `<button class="${type === 'loan' ? 'on' : ''}" data-act="ctype" data-t="loan">הסכם השאלה</button>` : ''}</div>
     ${c ? `
-      ${!c.confirmed ? '<div style="background:rgba(255,181,71,.12);color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px">הנתונים ממתינים לאישורך</div>' : ''}
+      ${!c.confirmed ? `<div style="background:rgba(255,181,71,.12);color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px">${type === 'loan' && !c.file_path ? 'ההשאלה זוהתה באתר ההתאחדות. העלה את הסכם ההשאלה והפרטים יתמלאו ממנו.' : 'הנתונים ממתינים לאישורך'}</div>` : ''}
       <div class="card pitch" style="padding:18px;display:flex;align-items:center;gap:14px">
         <div style="text-align:center"><div class="num" style="font-size:64px;color:var(--lime)">${days ?? '–'}</div><div class="muted" style="font-size:12px">ימים לסיום</div></div>
         <div class="muted" style="font-size:13px">התראות: ${sched}</div></div>
@@ -614,15 +617,23 @@ async function tabContracts(p) {
       <div class="card">
         <div class="row"><span class="muted">מועד תחילה</span><b>${dash(c.start_date && c.start_date.split('-').reverse().join('/'))}</b></div>
         <div class="row"><span class="muted">מועד סיום</span><b>${dash(c.end_date && c.end_date.split('-').reverse().join('/'))}</b></div>
-        ${type === 'club' ? `<div class="row"><span class="muted">התחייבות לדקות משחק</span><b>${c.minutes_commitment_pct != null ? c.minutes_commitment_pct + '%' : '-'}</b></div>
+        ${type === 'loan' ? `<div class="row"><span class="muted">מושאל מ</span><b>${dash(c.loan_from_club || p.loan_from)}</b></div>
+        <div class="row"><span class="muted">מושאל ל</span><b>${dash(c.loan_to_club || p.loan_to)}</b></div>` : ''}
+        ${type === 'loan' ? `<div class="row"><span class="muted">התחייבות לדקות משחק</span><b>${c.minutes_commitment_pct != null ? c.minutes_commitment_pct + '%' : '-'}</b></div>
+        <div class="row"><span class="muted">שכר / חלוקת שכר</span><b>${dash(c.salary)}</b></div>
+        <div class="row"><span class="muted">אופציית רכישה</span><b>${dash(c.purchase_option)}</b></div>
+        <div class="row"><span class="muted">החזרה מוקדמת</span><b>${dash(c.recall_clause)}</b></div>
+        <div class="row"><span class="muted">אופציה להארכה</span><b>${dash(c.extension_option)}</b></div>
+        <div class="row"><span class="muted">דמי השאלה / תשלומים</span><b>${dash(c.release_clause)}</b></div>`
+        : type === 'club' ? `<div class="row"><span class="muted">התחייבות לדקות משחק</span><b>${c.minutes_commitment_pct != null ? c.minutes_commitment_pct + '%' : '-'}</b></div>
         <div class="row"><span class="muted">הנחות</span><b>${dash(c.discounts)}</b></div>
         <div class="row"><span class="muted">דמי נסיעות</span><b>${dash(c.travel_allowance)}</b></div>
         <div class="row"><span class="muted">שכר</span><b>${dash(c.salary)}</b></div>
         <div class="row"><span class="muted">סעיף שחרור</span><b>${dash(c.release_clause)}</b></div>
         <div class="row"><span class="muted">אופציה להארכה</span><b>${dash(c.extension_option)}</b></div>` : `<div class="row"><span class="muted">עמלת סוכן</span><b>${dash(c.agent_fee)}</b></div>`}
       </div>
-      <button class="btn2" data-act="editContract" data-p="${p.id}" data-t="${type}" data-id="${c.id}">עריכה ${!c.confirmed ? 'ואישור' : ''}</button>`
-    : `<div class="card muted" style="padding:14px;font-size:14px">אין עדיין ${type === 'agent' ? 'חוזה עם הסוכן' : 'חוזה עם המועדון'}. אפשר להעלות את הקובץ כאן, או לשלוח אותו ל-Claude בשיחה והוא ימלא את הפרטים בשבילך לאישורך.</div>`}
+      <button class="btn2" data-act="editContract" data-p="${p.id}" data-t="${type}" data-id="${c.id}">${type === 'loan' && !c.file_path ? 'העלאת הסכם ההשאלה' : `עריכה ${!c.confirmed ? 'ואישור' : ''}`}</button>`
+    : `<div class="card muted" style="padding:14px;font-size:14px">אין עדיין ${tname}. אפשר להעלות את הקובץ כאן, או לשלוח אותו ל-Claude בשיחה והוא ימלא את הפרטים בשבילך לאישורך.</div>`}
     <button class="btn" data-act="editContract" data-p="${p.id}" data-t="${type}">העלאת חוזה חדש</button>
   </div>`;
 }
@@ -634,16 +645,17 @@ actions.openFile = async (el) => {
 actions.editContract = async (el) => {
   let c = el.prefill ? { ...el.prefill, id: undefined } : {};
   if (el.dataset.id) c = (await sb.from('contracts').select('*').eq('id', el.dataset.id).single()).data || {};
-  const club = el.dataset.t === 'club';
+  const loan = el.dataset.t === 'loan', club = el.dataset.t === 'club' || loan;
   const f = (name, label, type = 'text') => `<label class="lbl">${label}<input class="field" type="${type}" name="${name}" value="${esc(c[name] ?? '')}"></label>`;
-  const m = modal(`<div class="num" style="font-size:30px">${club ? 'חוזה עם המועדון' : 'חוזה עם הסוכן'}</div>
+  const m = modal(`<div class="num" style="font-size:30px">${loan ? 'הסכם השאלה' : club ? 'חוזה עם המועדון' : 'חוזה עם הסוכן'}</div>
     ${el.prefill ? `<div class="card" style="padding:10px 12px;font-size:13px">הנתונים חולצו מהחוזה על ידי העוזר. בדוק, תקן אם צריך, ואשר. שדה ריק יוצג כ"-".${c.file_path ? ' הקובץ כבר מצורף.' : ''}</div>` : ''}
     <label class="lbl">קובץ החוזה (PDF / Word / תמונה / סריקה)<input class="field" type="file" name="file" accept=".pdf,.docx,image/*" style="padding-top:10px"></label>
     ${c.file_path ? '<button class="btn2" style="height:38px;font-size:13px" data-readagain type="button">📄 קריאה מחדש של הקובץ השמור</button>' : ''}
     <div class="muted" style="font-size:12px" data-readst>אחרי בחירת הקובץ השדות יתמלאו אוטומטית מתוך החוזה – בדוק ואשר.</div>
     ${f('start_date', 'מועד תחילה', 'date')}${f('end_date', 'מועד סיום', 'date')}
     <label class="lbl">תאריך לידה של השחקן<input class="field" type="date" name="player_birth_date" value="${esc(c.player_birth_date || (playerById(el.dataset.p) || {}).birth_date || '')}"><span class="muted" style="font-size:11px">נשמר גם בדף האישי של השחקן</span></label>
-    ${club ? f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('discounts', 'הנחות') + f('travel_allowance', 'דמי נסיעות') + f('salary', 'שכר') + f('release_clause', 'סעיף שחרור') + f('extension_option', 'אופציה להארכה') : f('agent_fee', 'עמלת סוכן')}
+    ${loan ? f('loan_from_club', 'מושאל מקבוצה') + f('loan_to_club', 'מושאל לקבוצה') + f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('salary', 'שכר / חלוקת שכר') + f('purchase_option', 'אופציית רכישה') + f('recall_clause', 'החזרה מוקדמת') + f('extension_option', 'אופציה להארכה') + f('release_clause', 'דמי השאלה / תשלומים')
+      : club ? f('minutes_commitment_pct', 'התחייבות לדקות משחק (%)', 'number') + f('discounts', 'הנחות') + f('travel_allowance', 'דמי נסיעות') + f('salary', 'שכר') + f('release_clause', 'סעיף שחרור') + f('extension_option', 'אופציה להארכה') : f('agent_fee', 'עמלת סוכן')}
     <button class="btn" data-save>שמירה ואישור</button><button class="btn2" data-close>ביטול</button>`);
   // read the chosen file and let the assistant fill the fields (validity, birth date, clauses)
   let readText = null, readFor = null;
@@ -664,7 +676,7 @@ actions.editContract = async (el) => {
       readText = await readDocText(file, (msg) => { st.textContent = msg; }); readFor = saved ? 'saved' : file;
       if (!readText || readText.replace(/\s+/g, '').length < 40) { st.textContent = 'לא הצלחתי לקרוא טקסט מהקובץ. אפשר למלא ידנית.'; return; }
       st.textContent = 'מחלץ את נתוני החוזה…';
-      const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: club ? 'club' : 'agent', doc_text: readText.slice(0, 50000) } });
+      const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: loan ? 'loan' : club ? 'club' : 'agent', doc_text: readText.slice(0, 50000) } });
       if (data?.error === 'busy') { st.textContent = 'השירות החינמי עמוס כרגע. נסה שוב בעוד דקה (כפתור "קריאה מחדש").'; return; }
       const fields = data?.fields || {};
       let n = 0;
@@ -684,7 +696,7 @@ actions.editContract = async (el) => {
         const st = m.querySelector('[data-readst]'); const save = m.querySelector('[data-save]');
         st.textContent = 'משלים נתונים מהחוזה…'; save.disabled = true;
         try {
-          const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: club ? 'club' : 'agent', doc_text: c.file_text } });
+          const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: loan ? 'loan' : club ? 'club' : 'agent', doc_text: c.file_text } });
           let n = 0;
           for (const [k, v] of Object.entries(data?.fields || {})) {
             const inp = m.querySelector(`input[name="${k}"]:not([type=file])`);
@@ -706,6 +718,9 @@ actions.editContract = async (el) => {
     // the player's birth date goes to his profile, not to the contract
     const bd = vals.player_birth_date; delete vals.player_birth_date;
     if (bd && bd !== (playerById(el.dataset.p) || {}).birth_date) { await sb.from('players').update({ birth_date: bd }).eq('id', +el.dataset.p); }
+    if (vals.contract_type === 'loan') {  // the loan agreement also updates the player's status
+      await sb.from('players').update({ transfer_status: 'loan', ...(vals.loan_from_club ? { loan_from: vals.loan_from_club } : {}), ...(vals.loan_to_club ? { loan_to: vals.loan_to_club } : {}), ...(vals.end_date ? { loan_until: vals.end_date } : {}) }).eq('id', +el.dataset.p);
+    }
     const file = m.querySelector('[name=file]').files[0];
     if (file) {
       const path = `${el.dataset.p}/${el.dataset.t}-${Date.now()}-${file.name.replace(/[^\w.]+/g, '_')}`;
@@ -728,7 +743,7 @@ actions.editContract = async (el) => {
     }
     const r = targetId ? await sb.from('contracts').update(vals).eq('id', targetId) : await sb.from('contracts').insert(vals);
     if (r.error) { ev.target.disabled = false; return toast('שגיאה בשמירה'); }
-    m.remove(); toast('החוזה נשמר'); if (bd) await loadCore(); render();
+    m.remove(); toast('החוזה נשמר'); if (bd || vals.contract_type === 'loan') await loadCore(); render();
   };
 };
 
@@ -1166,7 +1181,7 @@ actions.botSend = async () => {
 
 // ---------------------------------------------------------------- alerts
 function alertCard(n) {
-  const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)' }[n.kind] || 'var(--lime)';
+  const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)' }[n.kind] || 'var(--lime)';
   const when = new Date(n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   return `<button class="card" data-go="#${esc(n.url || '/')}" style="width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;${n.read_at ? 'opacity:.75' : ''}">
     <span class="dot" style="background:${color}"></span>

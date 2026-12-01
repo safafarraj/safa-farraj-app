@@ -402,6 +402,12 @@ class Sync:
             self.full = True  # a player was just added (e.g. from the in-app bot)
         if self.full:
             self.sync_profiles()
+        if self.full or any(not p.get("ifa_transfer_checked_at") for p in self.players):
+            try:  # loans from the club's "השאלות / החלפות / שחרורים" page
+                from .transfers import Transfers
+                Transfers(self, SEASON_ID, log).run()
+            except Exception as e:
+                log(f"transfers failed: {e}")
         game_day = bool(self.db.select("games", f"game_date=eq.{self.today}&select=id&limit=1"))
         if self.full or self._older_than("last_schedule", timedelta(hours=1 if game_day else 6)):
             teams = {(p["ifa_team_id"], p.get("ifa_league_id")) for p in self.players if p.get("ifa_team_id")}

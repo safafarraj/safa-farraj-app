@@ -77,6 +77,10 @@ class IFAClient:
         return self.get(f"/Components.asmx/LeagueTable?league_id={league_id}&season_id={season_id}"
                         f"&box={box}&round_id={round_id}&componentTitle=%D7%98%D7%91%D7%9C%D7%94")
 
+    def team_transfers(self, team_id: int, season_id: int) -> str:
+        """The club's "השאלות / החלפות / שחרורים" page."""
+        return self.get(f"/?catid=%7BB7CF1EB7-8750-442B-8DF8-32EB572B0F0E%7D&season_id={season_id}&team_id={team_id}")
+
     def game_page(self, game_id: int, season_id: int) -> str:
         return self.get(f"/leagues/games/game/?season_id={season_id}&game_id={game_id}")
 
@@ -301,6 +305,28 @@ def parse_league_table_xml(xml: str) -> list[dict]:
     import html as _h
     m = re.search(r"<HtmlData>(.*?)</HtmlData>", xml, re.S)
     return parse_standings(_h.unescape(m.group(1))) if m else []
+
+
+def parse_transfers(html: str) -> list[dict]:
+    """Rows of the transfers page: action (השאלה / העברה / שחקן חדש / שחרור …), player, mother / releasing /
+    receiving club and the effective date."""
+    keys = {"פעולה": "action", "שם שחקן": "name", "קבוצה אם": "mother", "קבוצה משחררת": "releasing",
+            "קבוצה קולטת": "receiving", "תאריך תוקף": "date"}
+    out = []
+    for a in _soup(html).select("a.table_row"):
+        pid = _qs(a.get("href", ""), "player_id")
+        if not pid:
+            continue
+        row = {"ifa_player_id": pid}
+        for col in a.select(".table_col"):
+            lab = col.select_one(".sr-only")
+            k = keys.get(_text(lab, strip_sr=False)) if lab else None
+            if k:
+                lab.extract()
+                row[k] = _text(col)
+        row["date"] = _date(row.get("date", ""))
+        out.append(row)
+    return out
 
 
 def parse_game_length(html: str) -> Optional[int]:

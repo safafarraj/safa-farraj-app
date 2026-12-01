@@ -39,7 +39,7 @@ const TOOLS = [
   { name: "read_contract_text", description: "קריאת הטקסט המלא של קובץ חוזה שמור, לשאלות על סעיפים שלא מופיעים בשדות. contract_id מתוך get_contracts.",
     input_schema: { type: "object", properties: { contract_id: { type: "integer" } }, required: ["contract_id"] } },
   { name: "propose_contract", description: "הצעת נתוני חוזה שחולצו מקובץ שצורף. לא נשמר! הסוכן יראה טופס ויאשר בעצמו. שדה שלא מופיע בחוזה – להשמיט.",
-    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club"] }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" } }, required: ["player_id", "contract_type"] } },
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"], description: "loan = הסכם השאלה" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" } }, required: ["player_id", "contract_type"] } },
 ];
 
 const SYSTEM = (today: string) => `אתה העוזר באפליקציה SAFA FARRAJ של ספא פראג', סוכן שחקני כדורגל בישראל. היום ${today}.
@@ -47,6 +47,7 @@ const SYSTEM = (today: string) => `אתה העוזר באפליקציה SAFA FAR
 - כשמוזכר שחקן בשם, השתמש ב-list_players כדי למצוא את ה-id. אם יש ספק לאיזה שחקן הכוונה – שאל.
 - כשמוזכר משחק ("המשחק נגד X", "שבת שעברה") – מצא אותו עם find_games לפני עדכון.
 - קבצים מצורפים: סרטון/תמונה → attach_media (שאל לאיזה שחקן אם לא ברור; את מהות הפעולה והמשחק אפשר להשמיט אם לא נאמרו). חוזה (PDF, Word, סריקה או צילום של מסמך) → קרא את התוכן וקרא ל-propose_contract עם השדות שמופיעים בו, ובמיוחד: מועד תחילה ומועד סיום (תוקף החוזה) ותאריך הלידה של השחקן (player_birth_date). תאריכים תמיד בפורמט YYYY-MM-DD. הסוכן יאשר בטופס. טקסט מצילום עלול להכיל שגיאות זיהוי – אם משהו לא ברור, אמור זאת.
+- הסכם השאלה → propose_contract עם contract_type="loan" (מאיזו קבוצה לאיזו קבוצה, תקופה, אופציית רכישה, דקות, שכר, החזרה מוקדמת).
 - שאלות מידע על שחקן: player_details; על משחקים, דקות ונתוני עונה: find_games.
 - שאלות על חוזה קיים: get_contracts, ואם התשובה לא בשדות – read_contract_text.
 - הסרת שחקן רק אחרי אישור מפורש בשיחה.
@@ -110,9 +111,12 @@ function applySeasonRule(f: Record<string, any>, doc: string): Record<string, an
 }
 
 // contract fields from the document text, in one small request (no tools, no chat history)
-async function extractContract(doc: string, club: boolean, groqKey?: string, key?: string) {
+async function extractContract(doc: string, kind: boolean | string, groqKey?: string, key?: string) {
+  const loan = kind === "loan", club = kind === true || kind === "club" || loan;
   if (doc.replace(/\s+/g, "").length < 40) return { fields: {}, error: "no_text" };
-  const want = club
+  const want = loan
+    ? "start_date, end_date, loan_from_club (הקבוצה המשאילה), loan_to_club (הקבוצה שאליה מושאל), minutes_commitment_pct (מספר), salary (שכר וחלוקת שכר בין הקבוצות), purchase_option (אופציית רכישה וסכום), recall_clause (החזרה מוקדמת), extension_option, release_clause (דמי השאלה / תשלומים), player_birth_date"
+    : club
     ? "start_date, end_date, minutes_commitment_pct (מספר), salary, release_clause, extension_option, discounts, travel_allowance, agent_fee, player_birth_date"
     : "start_date, end_date, agent_fee, player_birth_date";
   const sys = `אתה מחלץ נתונים מחוזה כדורגל בעברית (הטקסט מסריקה ועלול להכיל שגיאות). החזר JSON בלבד עם השדות: ${want}.
@@ -147,7 +151,7 @@ Deno.serve(async (req) => {
   const body = await req.json() as { history: { role: string; text: string }[]; text: string; attachments: Att[]; mode?: string; contract_type?: string; doc_text?: string };
   const { history = [], text = "", attachments = [] } = body;
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
-  if (body.mode === "extract_contract") return json(await extractContract(cleanOcr(body.doc_text || ""), body.contract_type === "club", groqKey, key));
+  if (body.mode === "extract_contract") return json(await extractContract(cleanOcr(body.doc_text || ""), body.contract_type || "agent", groqKey, key));
 
   // current user turn: text + attachments
   const content: unknown[] = [];
@@ -158,7 +162,7 @@ Deno.serve(async (req) => {
       if (clean.length <= 40) { content.push({ type: "text", text: `לא נמצא טקסט קריא בקובץ ${a.name}.` }); continue; }
       // a contract: extract its data first in a small request, give the chat the result + a short excerpt (keeps it within the free limit)
       if (/חוזה|הסכם|contract/i.test(text + " " + a.name + " " + clean.slice(0, 3000))) {
-        const ex = await extractContract(clean, !/ייצוג|סוכן|agent/i.test(text), groqKey, key);
+        const ex = await extractContract(clean, /השאל|מושאל|loan/i.test(text) || /הסכם (ה)?השאלה/.test(clean.slice(0, 800)) ? "loan" : !/ייצוג|סוכן|agent/i.test(text), groqKey, key);
         if (Object.keys(ex.fields || {}).length) extracted.set(a.name, ex.fields);
         content.push({ type: "text", text: `קובץ ${a.name} – נתונים שחולצו מהחוזה: ${JSON.stringify(ex.fields || {})}\nקטע מהחוזה:\n${clean.slice(0, 1500)}` });
         continue;
@@ -198,14 +202,15 @@ Deno.serve(async (req) => {
       const full = hits.filter((p: any) => msg.includes(norm(p.name)));
       const pl = full.length === 1 ? full[0] : hits.length === 1 ? hits[0] : null;
       const doc = cleanOcr(att.text || "");
-      const type = /ייצוג|סוכן|agent/i.test(text) ? "agent" : /מועדון|club/i.test(text) ? "club"
+      const type = /השאל|מושאל|loan/i.test(text) ? "loan" : /ייצוג|סוכן|agent/i.test(text) ? "agent" : /מועדון|club/i.test(text) ? "club"
+        : /הסכם (ה)?השאלה/.test(doc.slice(0, 800)) ? "loan"
         : /הסוכן|ייצוג|שירותי הסוכן/.test(doc.slice(0, 3000)) ? "agent" : "club";
       if (pl) {
-        const fields = extracted.get(att.name) || (await extractContract(doc, true, groqKey, key)).fields || {};
+        const fields = extracted.get(att.name) || (await extractContract(doc, type === "agent" ? false : type, groqKey, key)).fields || {};
         const f: Record<string, unknown> = { player_id: pl.id, contract_type: type, file_path: att.path, file_text: (att.text || "").slice(0, 50000) };
         for (const [k, v] of Object.entries(fields)) if (v != null && v !== "") f[k] = v;
-        if (type === "agent") for (const k of ["minutes_commitment_pct", "salary", "release_clause", "extension_option", "discounts", "travel_allowance"]) delete f[k];
-        const label = type === "agent" ? "חוזה הייצוג" : "החוזה עם המועדון";
+        if (type === "agent") for (const k of ["purchase_option", "recall_clause", "loan_from_club", "loan_to_club", "minutes_commitment_pct", "salary", "release_clause", "extension_option", "discounts", "travel_allowance"]) delete f[k];
+        const label = type === "agent" ? "חוזה הייצוג" : type === "loan" ? "הסכם ההשאלה" : "החוזה עם המועדון";
         const missing = ["start_date", "end_date", "player_birth_date"].filter((k) => !f[k]).map((k) => ({ start_date: "מועד תחילה", end_date: "מועד סיום", player_birth_date: "תאריך לידה" } as any)[k]);
         return json({ reply: `פתחתי את ${label} של ${pl.name} עם הנתונים מהקובץ. בדוק ואשר.${missing.length ? ` לא מצאתי בחוזה: ${missing.join(", ")}.` : ""}`, actions: [{ type: "contract", fields: f }], changed: false });
       }
@@ -306,7 +311,7 @@ Deno.serve(async (req) => {
         return error ? { error: error.message } : { ok: true };
       }
       case "get_contracts": {
-        const { data } = await sb.from("contracts").select("id,contract_type,start_date,end_date,minutes_commitment_pct,discounts,travel_allowance,salary,release_clause,extension_option,agent_fee,notes,confirmed,file_path").eq("player_id", i.player_id).order("end_date", { ascending: false });
+        const { data } = await sb.from("contracts").select("id,contract_type,start_date,end_date,loan_from_club,loan_to_club,purchase_option,recall_clause,minutes_commitment_pct,discounts,travel_allowance,salary,release_clause,extension_option,agent_fee,notes,confirmed,file_path").eq("player_id", i.player_id).order("end_date", { ascending: false });
         return (data || []).map(({ file_path, ...c }: any) => ({ ...c, has_file: !!file_path }));
       }
       case "read_contract_text": {
@@ -334,7 +339,7 @@ Deno.serve(async (req) => {
           i.file_text = att.text.slice(0, 50000);
           // fill anything the chat left out from the dedicated extraction (done once per file)
           let ex = extracted.get(att.name);
-          if (!ex && (!i.start_date || !i.end_date || !i.player_birth_date)) ex = (await extractContract(cleanOcr(att.text), i.contract_type === "club", groqKey, key)).fields;
+          if (!ex && (!i.start_date || !i.end_date || !i.player_birth_date)) ex = (await extractContract(cleanOcr(att.text), i.contract_type || "agent", groqKey, key)).fields;
           for (const [k, v] of Object.entries(ex || {})) if (i[k] == null || i[k] === "") i[k] = v;
         }
         actions.push({ type: "contract", fields: i });
