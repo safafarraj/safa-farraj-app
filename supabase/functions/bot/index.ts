@@ -189,6 +189,15 @@ function applyOptionRule(f: Record<string, any>, doc: string): Record<string, an
   return f;
 }
 
+// minutes % is always a plain number ("60%", "60 אחוז" → 60), and taken from the minutes clause when only the clause has it
+function normMinutes(f: Record<string, any>) {
+  const n = String(f.minutes_commitment_pct ?? "").match(/\d{1,3}(?:\.\d+)?/)?.[0];
+  if (n && +n > 0 && +n <= 100) f.minutes_commitment_pct = +n; else delete f.minutes_commitment_pct;
+  if (f.minutes_commitment_pct == null && typeof f.performance_clause === "string" && /דק/.test(f.performance_clause)) {
+    const m = f.performance_clause.match(/(\d{1,3})\s*%/); if (m && +m[1] > 0 && +m[1] <= 100) f.minutes_commitment_pct = +m[1];
+  }
+  return f;
+}
 // minutes commitment: the percentage next to "דקות" (not a discount), when the model missed it
 function applyMinutesRule(f: Record<string, any>, doc: string): Record<string, any> {
   if (f.minutes_commitment_pct != null && f.minutes_commitment_pct !== "") return f;
@@ -315,14 +324,15 @@ async function minutesFromImages(groqKey: string, imgs: string[]): Promise<numbe
   return null;
 }
 async function visionFix(f: Record<string, any>, warn: string[], doc: string, ctx: { groqKey?: string; player?: any; blob?: Blob | null; type?: string; kind?: string }) {
-  if (ctx.kind !== "agent" && ctx.groqKey && ctx.blob && minutesGap(doc) && (f.minutes_commitment_pct == null || f.minutes_commitment_pct === "")) {
+  normMinutes(f);
+  if (ctx.kind !== "agent" && ctx.groqKey && ctx.blob && (minutesGap(doc) || !/דקות/.test(doc)) && f.minutes_commitment_pct == null) {
     const imgs = await fileImages(ctx.blob, ctx.type || "");
     const n = imgs.length ? await minutesFromImages(ctx.groqKey, imgs) : null;
     if (n) {
       f.minutes_commitment_pct = n;
       if (typeof f.performance_clause === "string") f.performance_clause = f.performance_clause.replace(/(^|[^\d])\s?%/, `$1 ${n}%`).replace(/\s{2,}/g, " ");
       const i = warn.indexOf("התחייבות לדקות"); if (i >= 0) warn.splice(i, 1);
-    } else if (!warn.includes("התחייבות לדקות")) warn.push("התחייבות לדקות (האחוז לא נקרא מהסריקה)");
+    } else if (minutesGap(doc) && !warn.includes("התחייבות לדקות")) warn.push("התחייבות לדקות (האחוז לא נקרא מהסריקה)");
   }
   await addBirth(f, warn, doc, ctx);
 }
@@ -393,7 +403,7 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
   let res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500, response_format: { type: "json_object" } }, GROQ_MODELS);
   if (!res.ok && res.status === 400) res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500 }, GROQ_MODELS);
   // the fixed rules run even when the model fails, so the term, options and minutes are never lost
-  const rules = (f: Record<string, any>) => { applySeasonRule(f, doc); if (club && !loan) applyOptionRule(f, doc); if (club) applyMinutesRule(f, doc); return f; };
+  const rules = (f: Record<string, any>) => { applySeasonRule(f, doc); if (club && !loan) applyOptionRule(f, doc); if (club) applyMinutesRule(f, doc); normMinutes(f); return f; };
   if (!res.ok) { const g = rules({}); return { fields: g, warnings: checkFields(g, doc, kind), error: res.status === 429 ? "busy" : "model" }; }
   try {
     const f = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
@@ -550,6 +560,7 @@ Deno.serve(async (req) => {
         }
         const ref = text.match(/תנאים\s*מיוחדים[^\n]{0,40}?(סעי(?:ף|פים|פי)\s*[\d.]+(?:\s*(?:,|ו-?|-)\s*[\d.]+)*)/);
         if (ref) f.special_terms_ref = ref[1].trim();
+        normMinutes(f as Record<string, any>);
         f.warnings = warn;
         return json({ reply: `${f.replace_id ? `ההסכם המצורף יחליף את ${label} הקיים של ${pl.name} ברגע שתאשר בטופס. ` : ""}פתחתי את ${label} של ${pl.name} עם הנתונים מהקובץ.${warn.length ? ` שים לב – לא נמצא או לא ודאי: ${warn.join("; ")}.` : " כל השדות המרכזיים נמצאו (תקופה, אופציה, דקות, פיצוי, תאריך לידה)."}`, actions: [{ type: "contract", fields: f }], changed: false });
       }
@@ -737,7 +748,7 @@ Deno.serve(async (req) => {
         for (const [k, x] of Object.entries(i.values || {})) if (d.edit.includes(k)) v[k] = x === "" ? null : x;
         const bad = Object.keys(i.values || {}).filter((k) => !d.edit!.includes(k));
         if (!Object.keys(v).length) return { error: `אי אפשר לשנות: ${bad.join(", ")}` };
-        if (i.table === "contracts") v.updated_at = new Date().toISOString();
+        if (i.table === "contracts") { v.updated_at = new Date().toISOString(); if ("minutes_commitment_pct" in v && v.minutes_commitment_pct != null) { const n = String(v.minutes_commitment_pct).match(/\d{1,3}(?:\.\d+)?/)?.[0]; v.minutes_commitment_pct = n ? +n : null; } }
         if (i.table === "notes" && !i.id && !v.note_date) v.note_date = today;
         const r = i.id ? await sb.from(i.table).update(v).eq("id", i.id).select("id") : d.insert ? await sb.from(i.table).insert(v).select("id") : { data: null, error: { message: "כאן אפשר רק לתקן, לא להוסיף" } };
         if (r.error) return { error: r.error.message };
@@ -804,6 +815,7 @@ Deno.serve(async (req) => {
           if (ex?.length) { i.replace_id = ex[0].id; i.replace_label = "החוזה הקיים" + (ex[0].end_date ? ` שהיה עד ${String(ex[0].end_date).split("-").reverse().join("/")}` : ""); }
         }
         delete i.replace_existing;
+        normMinutes(i);
         actions.push({ type: "contract", fields: i });
         return { ok: true, note: "הטופס מוצג לסוכן לאישור" };
       }

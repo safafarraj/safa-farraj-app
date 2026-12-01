@@ -664,7 +664,8 @@ actions.editContract = async (el) => {
   let c = el.prefill ? { ...el.prefill, id: undefined } : {};
   if (el.dataset.id) c = (await sb.from('contracts').select('*').eq('id', el.dataset.id).single()).data || {};
   const loan = el.dataset.t === 'loan', club = el.dataset.t === 'club' || loan;
-  const f = (name, label, type = 'text') => `<label class="lbl">${label}<input class="field" type="${type}" name="${name}" value="${esc(c[name] ?? '')}"></label>`;
+  const num = (v) => { const n = String(v ?? '').match(/\d+(?:\.\d+)?/); return n ? n[0] : ''; };  // "60%" → 60 (a number field drops text)
+  const f = (name, label, type = 'text') => `<label class="lbl">${label}<input class="field" type="${type}" name="${name}" value="${esc(type === 'number' ? num(c[name]) : (c[name] ?? ''))}"></label>`;
   const m = modal(`<div class="num" style="font-size:30px">${loan ? 'הסכם השאלה' : club ? 'חוזה עם המועדון' : 'חוזה עם הסוכן'}</div>
     ${el.prefill?.warnings?.length ? `<div style="background:rgba(255,181,71,.14);color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px">⚠️ לא נמצא בקובץ או לא ודאי – בדוק במיוחד: ${esc(el.prefill.warnings.join(' · '))}</div>` : el.prefill ? '<div style="background:rgba(163,230,53,.12);color:var(--lime);border-radius:12px;padding:10px 12px;font-size:13px">✓ נמצאו כל השדות המרכזיים: תקופה, אופציה, דקות ופיצוי (אם קיימים בחוזה).</div>' : ''}
     ${c.replace_id ? `<div style="background:rgba(255,181,71,.14);color:var(--amber);border-radius:12px;padding:10px 12px;font-size:13px">🔁 בשמירה ההסכם הזה יחליף את ${esc(c.replace_label || 'החוזה הקיים')} (הקודם יימחק).</div>` : ''}
@@ -709,7 +710,8 @@ actions.editContract = async (el) => {
       let n = 0;
       for (const [k, v] of Object.entries(fields)) {
         const inp = m.querySelector(`input[name="${k}"]:not([type=file])`);
-        if (inp && v != null && v !== '' && (!saved || inp.value !== String(v))) { inp.value = v; inp.style.borderColor = 'var(--lime)'; n++; }
+        const val = inp && inp.type === 'number' ? (String(v).match(/\d+(?:\.\d+)?/) || [''])[0] : v;
+        if (inp && val != null && val !== '' && (!saved || inp.value !== String(val))) { inp.value = val; inp.style.borderColor = 'var(--lime)'; n++; }
       }
       const warn = data?.warnings || [];
       st.textContent = (n ? `מולאו ${n} שדות מתוך החוזה (מסומנים בירוק).` : 'לא נמצאו בחוזה נתונים למילוי אוטומטי. אפשר למלא ידנית.') + (warn.length ? ` ⚠️ לא נמצא או לא ודאי: ${warn.join(' · ')}.` : '');
@@ -728,7 +730,8 @@ actions.editContract = async (el) => {
           let n = 0;
           for (const [k, v] of Object.entries(data?.fields || {})) {
             const inp = m.querySelector(`input[name="${k}"]:not([type=file])`);
-            if (inp && !inp.value && v != null && v !== '') { inp.value = v; inp.style.borderColor = 'var(--lime)'; n++; }
+            const val = inp && inp.type === 'number' ? (String(v).match(/\d+(?:\.\d+)?/) || [''])[0] : v;
+            if (inp && !inp.value && val != null && val !== '') { inp.value = val; inp.style.borderColor = 'var(--lime)'; n++; }
           }
           st.textContent = n ? `הושלמו ${n} שדות נוספים מהחוזה (בירוק). בדוק ואשר.` : 'כל מה שנמצא בחוזה כבר מולא. שדות ריקים – אפשר למלא ידנית.';
         } catch (e) { st.textContent = 'אפשר למלא ידנית את השדות הריקים.'; }
@@ -761,6 +764,8 @@ actions.editContract = async (el) => {
     if (file && readFor === file && readText) vals.file_text = readText;
     else if (file && (isWord(file) || isPdf(file) || file.type.startsWith('image/'))) { ev.target.textContent = 'קורא את הקובץ…'; vals.file_text = await readDocText(file, (msg) => { ev.target.textContent = msg; }); }
     else if (!file && !vals.file_text && c.file_text) vals.file_text = c.file_text;
+    // the minutes % is never left empty when the minutes clause states it
+    if (vals.minutes_commitment_pct == null && vals.performance_clause && /דק/.test(vals.performance_clause)) { const mm = vals.performance_clause.match(/(\d{1,3})\s*%/); if (mm && +mm[1] <= 100) vals.minutes_commitment_pct = mm[1]; }
     // special terms: the agent names the clause, the assistant reads it from the contract and summarises it
     if (!vals.special_terms_ref) vals.special_terms = null;
     else if (vals.special_terms_ref !== (c.special_terms_ref || null) || !c.special_terms || file) {
