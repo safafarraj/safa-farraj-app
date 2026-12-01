@@ -612,7 +612,7 @@ async function tabStats(p) {
 
 async function tabContracts(p) {
   const { data } = await sb.from('contracts').select('*').eq('player_id', p.id).order('created_at', { ascending: false });
-  const hasLoan = p.transfer_status === 'loan';  // the loan-agreement tab only for players currently on loan
+  const hasLoan = p.transfer_status === 'loan' || (data || []).some((x) => x.contract_type === 'loan');  // loan tab: players on loan, or with a saved loan agreement
   const type = S.ui.ctype === 'loan' && !hasLoan ? 'club' : S.ui.ctype || (p.transfer_status === 'loan' ? 'loan' : 'club');
   const c = (data || []).find((x) => x.contract_type === type);
   const tname = { agent: 'חוזה עם הסוכן', club: 'חוזה עם המועדון', loan: 'הסכם השאלה' }[type];
@@ -1176,21 +1176,38 @@ route(/^\/bot$/, () => {
   document.getElementById('botfile').onchange = (e) => { S.chatFiles.push(...e.target.files); render(); };
   window.scrollTo(0, document.body.scrollHeight);
 });
-// deleting a contract the agent asked the assistant to delete: always confirmed in a window first
-function confirmDeleteContract(d) {
-  const m = modal(`<div class="num" style="font-size:26px">מחיקת חוזה</div>
-    <div class="card" style="padding:12px 14px;font-size:14px;line-height:1.5">למחוק את <b>${esc(d.label)}</b>?<br><span class="muted" style="font-size:12px">הנתונים והקובץ שלו יימחקו מהאפליקציה ואי אפשר לשחזר אותם.</span></div>
-    <button class="btn" data-del style="background:var(--red);color:#fff">כן, למחוק</button><button class="btn2" data-close>ביטול</button>`);
-  m.querySelector('[data-del]').onclick = async (ev) => {
+// anything the agent asked the assistant to delete is confirmed in a window first
+function confirmWin(title, html, yes, run) {
+  const m = modal(`<div class="num" style="font-size:26px">${title}</div>
+    <div class="card" style="padding:12px 14px;font-size:14px;line-height:1.5">${html}</div>
+    <button class="btn" data-yes style="background:var(--red);color:#fff">${yes}</button><button class="btn2" data-close>ביטול</button>`);
+  m.querySelector('[data-yes]').onclick = async (ev) => {
     ev.target.disabled = true;
-    const { data: c } = await sb.from('contracts').select('file_path').eq('id', d.id).maybeSingle();
-    const { error } = await sb.from('contracts').delete().eq('id', d.id);
-    if (error) { ev.target.disabled = false; return toast('המחיקה נכשלה'); }
-    if (c?.file_path) await sb.storage.from('contracts').remove([c.file_path]);
-    if (d.contract_type === 'loan') await sb.from('players').update({ loan_until: null }).eq('id', d.player_id);
-    m.remove(); S.chat.push({ role: 'assistant', text: `${d.label} נמחק.` }); chatSave(); toast('החוזה נמחק'); await loadCore(); render();
+    const msg = await run().catch(() => null);
+    if (!msg) { ev.target.disabled = false; return toast('הפעולה נכשלה'); }
+    m.remove(); S.chat.push({ role: 'assistant', text: msg }); chatSave(); toast(msg); await loadCore(); render();
   };
-  m.querySelector('[data-close]').addEventListener('click', () => { S.chat.push({ role: 'assistant', text: 'המחיקה בוטלה – החוזה נשאר.' }); render(); });
+  m.querySelector('[data-close]').addEventListener('click', () => { S.chat.push({ role: 'assistant', text: 'בוטל – לא שיניתי כלום.' }); render(); });
+}
+function confirmDelete(d) {
+  confirmWin('מחיקה', `למחוק את <b>${esc(d.label)}</b>?<br><span class="muted" style="font-size:12px">אי אפשר לשחזר אחרי המחיקה.</span>`, 'כן, למחוק', async () => {
+    const { data: it } = d.bucket ? await sb.from(d.table).select('file_path').eq('id', d.id).maybeSingle() : { data: null };
+    const { error } = await sb.from(d.table).delete().eq('id', d.id);
+    if (error) return null;
+    if (it?.file_path) await sb.storage.from(d.bucket).remove([it.file_path]);
+    if (d.table === 'contracts' && d.contract_type === 'loan') await sb.from('players').update({ loan_until: null }).eq('id', d.player_id);
+    return `${d.label} נמחק.`;
+  });
+}
+function confirmMove(d) {
+  confirmWin('העברת חוזה', `${esc(d.label)}<br><span class="muted" style="font-size:12px">החוזה שכבר נמצא ביעד יימחק ואי אפשר לשחזר אותו.</span>`, 'כן, להעביר ולהחליף', async () => {
+    const { data: old } = await sb.from('contracts').select('id,file_path').in('id', d.delete_ids);
+    const del = await sb.from('contracts').delete().in('id', d.delete_ids);
+    if (del.error) return null;
+    const files = (old || []).map((x) => x.file_path).filter(Boolean); if (files.length) await sb.storage.from('contracts').remove(files);
+    const { error } = await sb.from('contracts').update({ contract_type: d.to_type, player_id: d.to_player_id, updated_at: new Date().toISOString() }).eq('id', d.id);
+    return error ? null : `הועבר: ${d.label}.`;
+  });
 }
 actions.botRm = (el) => { S.chatFiles.splice(+el.dataset.i, 1); render(); };
 actions.botClear = () => { S.chat = []; S.chatKeep = null; chatSave(); render(); };
@@ -1227,8 +1244,7 @@ actions.botSend = async () => {
     if (error) throw error;
     if (data.keep_attachments) S.chatKeep = atts;
     const contract = (data.actions || []).find((a) => a.type === 'contract');
-    const del = (data.actions || []).find((a) => a.type === 'delete_contract');
-    if (del) S.pendingDelete = del;
+    S.pendingConfirm = (data.actions || []).find((a) => a.type === 'confirm_delete' || a.type === 'confirm_move') || null;
     S.chat.push({ role: 'assistant', text: data.reply || 'בוצע.', contract: contract ? contract.fields : undefined });
     if (data.changed) await loadCore();
   } catch (e) {
@@ -1238,7 +1254,7 @@ actions.botSend = async () => {
   S.chatBusy = false; chatSave();
   if ((location.hash || '').startsWith('#/bot')) render();
   const last = S.chat[S.chat.length - 1]; if (last.contract) actions.botContract({ dataset: { i: String(S.chat.length - 1) } });
-  if (S.pendingDelete) { const d = S.pendingDelete; S.pendingDelete = null; confirmDeleteContract(d); }
+  if (S.pendingConfirm) { const d = S.pendingConfirm; S.pendingConfirm = null; d.type === 'confirm_move' ? confirmMove(d) : confirmDelete(d); }
 };
 
 // ---------------------------------------------------------------- alerts

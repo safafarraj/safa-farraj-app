@@ -42,6 +42,12 @@ const TOOLS = [
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"] }, contract_id: { type: "integer" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, performance_clause: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, agent_fee: { type: "string" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, special_terms: { type: "string", description: "טקסט התנאים המיוחדים" }, notes: { type: "string" } }, required: ["player_id", "contract_type"] } },
   { name: "delete_contract", description: "מחיקת חוזה שמור כשהסוכן מבקש למחוק אותו. האפליקציה תציג לסוכן חלון אישור לפני המחיקה בפועל. contract_type לפי מה שהסוכן אמר.",
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"] }, contract_id: { type: "integer" } }, required: ["player_id", "contract_type"] } },
+  { name: "move_contract", description: "העברת חוזה שהוכנס במקום הלא נכון: לסוג אחר (agent=סוכן, club=מועדון, loan=השאלה) ו/או לשחקן אחר. אם ביעד כבר יש חוזה – replace_target=true רק אחרי שהסוכן אמר להחליף אותו.",
+    input_schema: { type: "object", properties: { player_id: { type: "integer", description: "השחקן שאצלו החוזה עכשיו" }, from_type: { type: "string", enum: ["agent", "club", "loan"] }, to_type: { type: "string", enum: ["agent", "club", "loan"] }, to_player_id: { type: "integer", description: "רק אם מעבירים לשחקן אחר" }, contract_id: { type: "integer" }, replace_target: { type: "boolean" } }, required: ["player_id", "from_type", "to_type"] } },
+  { name: "update_item", description: "תיקון הערה (note), איש קשר (contact) או סרטון/תמונה (media) קיימים – כולל העברה לשחקן אחר (player_id). id מתוך player_details. לשלוח רק שדות לשינוי.",
+    input_schema: { type: "object", properties: { kind: { type: "string", enum: ["note", "contact", "media"] }, id: { type: "integer" }, player_id: { type: "integer" }, body: { type: "string" }, from_who: { type: "string" }, to_who: { type: "string" }, note_date: { type: "string" }, role: { type: "string" }, name: { type: "string" }, phone: { type: "string" }, game_description: { type: "string" }, action_type: { type: "string" }, taken_on: { type: "string" }, media_type: { type: "string", enum: ["video", "photo"] } }, required: ["kind", "id"] } },
+  { name: "delete_item", description: "מחיקת הערה (note), איש קשר (contact) או סרטון/תמונה (media) כשהסוכן מבקש. id מתוך player_details. האפליקציה תציג חלון אישור.",
+    input_schema: { type: "object", properties: { kind: { type: "string", enum: ["note", "contact", "media"] }, id: { type: "integer" } }, required: ["kind", "id"] } },
   { name: "propose_contract", description: "הצעת נתוני חוזה שחולצו מקובץ שצורף. לא נשמר! הסוכן יראה טופס ויאשר בעצמו. שדה שלא מופיע בחוזה – להשמיט.",
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, contract_type: { type: "string", enum: ["agent", "club", "loan"], description: "loan = הסכם השאלה" }, loan_from_club: { type: "string" }, loan_to_club: { type: "string" }, purchase_option: { type: "string" }, recall_clause: { type: "string" }, file_path: { type: "string" }, start_date: { type: "string" }, end_date: { type: "string" }, minutes_commitment_pct: { type: "number" }, discounts: { type: "string" }, travel_allowance: { type: "string" }, salary: { type: "string" }, release_clause: { type: "string" }, extension_option: { type: "string" }, agent_fee: { type: "string" }, performance_clause: { type: "string" }, player_birth_date: { type: "string", description: "תאריך הלידה של השחקן כפי שמופיע בחוזה, YYYY-MM-DD" }, special_terms_ref: { type: "string", description: "תנאים מיוחדים: הסעיף/ים שהסוכן ציין, למשל 'סעיף 6'" }, replace_existing: { type: "boolean", description: "true כשהסוכן ביקש להחליף את החוזה הקיים מאותו סוג בקובץ המצורף" } }, required: ["player_id", "contract_type"] } },
 ];
@@ -54,6 +60,9 @@ const SYSTEM = (today: string) => `אתה העוזר באפליקציה SAFA FAR
 - הסכם השאלה → propose_contract עם contract_type="loan" (מאיזו קבוצה לאיזו קבוצה, תקופה, אופציית רכישה, דקות, שכר, החזרה מוקדמת).
 - שאלות מידע על שחקן: player_details; על משחקים, דקות ונתוני עונה: find_games.
 - שאלות על חוזה קיים: get_contracts, ואם התשובה לא בשדות – read_contract_text.
+- חוזה שהוכנס במקום הלא נכון ("תעביר את הסכם ההשאלה לחוזה מול המועדון", "זה החוזה של Y ולא של X") → move_contract.
+- תיקון, העברה או מחיקה של הערה, איש קשר, סרטון או תמונה → player_details כדי למצוא את ה-id, ואז update_item / delete_item.
+- כל פעולה שהסוכן מבקש באפליקציה – בצע בעזרת הכלים. אם אין כלי שמתאים, אמור בפשטות מה אי אפשר לעשות מכאן.
 - "תתקן / תשנה בחוזה של X…" → edit_contract עם השדות שצריך לשנות בלבד. "תמחק את החוזה/ההסכם של X" → delete_contract (הסוכן יאשר בחלון). סוגי חוזה: סוכן/ייצוג = agent, מועדון = club, השאלה = loan. אם לא ברור איזה חוזה – שאל.
 - הסרת שחקן רק אחרי אישור מפורש בשיחה.
 - אל תמציא נתונים. נתוני משחקים, דקות, שערים וכרטיסים מגיעים אוטומטית מאתר ההתאחדות ולא מתעדכנים ידנית (חוץ מבישולים וסימון 'לא נספר').
@@ -520,10 +529,10 @@ Deno.serve(async (req) => {
         const [p, seasons, contacts, notes, media, contracts] = await Promise.all([
           sb.from("players").select("name,kind,team_name,league_name,age_group,position,strong_foot,birth_date,birth_month_year,citizenship,coach_name,coach_birth_date,shirt_number,transfer_status,loan_from,loan_until").eq("id", id).maybeSingle(),
           sb.from("player_seasons").select("season_label,team_name,league_name,goals,yellow_cards,red_cards").eq("player_id", id).order("season_id", { ascending: false }),
-          sb.from("contacts").select("role,name,phone").eq("player_id", id),
-          sb.from("notes").select("note_date,from_who,to_who,body").eq("player_id", id).order("note_date", { ascending: false }).limit(20),
-          sb.from("media").select("media_type,game_description,action_type,taken_on").eq("player_id", id).order("taken_on", { ascending: false }).limit(20),
-          sb.from("contracts").select("contract_type,start_date,end_date,minutes_commitment_pct").eq("player_id", id),
+          sb.from("contacts").select("id,role,name,phone").eq("player_id", id),
+          sb.from("notes").select("id,note_date,from_who,to_who,body").eq("player_id", id).order("note_date", { ascending: false }).limit(20),
+          sb.from("media").select("id,media_type,game_description,action_type,taken_on").eq("player_id", id).order("taken_on", { ascending: false }).limit(20),
+          sb.from("contracts").select("id,contract_type,start_date,end_date,minutes_commitment_pct").eq("player_id", id),
         ]);
         return { player: p.data, seasons: seasons.data, contacts: contacts.data, notes: notes.data, media: media.data, contracts: contracts.data };
       }
@@ -605,7 +614,7 @@ Deno.serve(async (req) => {
         const { data: pl } = await sb.from("players").select("name").eq("id", i.player_id).maybeSingle();
         const label = `${{ agent: "החוזה עם הסוכן", club: "החוזה עם המועדון", loan: "הסכם ההשאלה" }[c.contract_type as string]} של ${pl?.name || ""}${c.end_date ? ` (עד ${String(c.end_date).split("-").reverse().join("/")})` : ""}`;
         if (name === "delete_contract") {
-          actions.push({ type: "delete_contract", id: c.id, label, player_id: i.player_id, contract_type: c.contract_type });
+          actions.push({ type: "confirm_delete", table: "contracts", id: c.id, label, bucket: "contracts", player_id: i.player_id, contract_type: c.contract_type });
           return { ok: true, note: `לסוכן מוצג חלון לאישור מחיקת ${label}. אמור לו שיאשר בחלון.` };
         }
         const { player_id, contract_type, contract_id, ...v } = i;
@@ -615,6 +624,48 @@ Deno.serve(async (req) => {
         if (c.contract_type === "loan" && v.end_date) await sb.from("players").update({ loan_until: v.end_date }).eq("id", i.player_id);
         changed = true;
         return { ok: true, contract: label, changed_fields: v };
+      }
+      case "move_contract": {
+        const TN: Record<string, string> = { agent: "החוזה עם הסוכן", club: "החוזה עם המועדון", loan: "הסכם ההשאלה" };
+        let q = sb.from("contracts").select("id,contract_type,end_date").eq("player_id", i.player_id);
+        q = i.contract_id ? q.eq("id", i.contract_id) : q.eq("contract_type", i.from_type);
+        const { data: src } = await q.order("created_at", { ascending: false }).limit(1);
+        if (!src?.length) return { error: `לא נמצא ${TN[i.from_type]} אצל השחקן` };
+        const toP = i.to_player_id || i.player_id;
+        if (toP === i.player_id && i.to_type === src[0].contract_type) return { error: "החוזה כבר נמצא שם" };
+        const { data: names } = await sb.from("players").select("id,name").in("id", [i.player_id, toP]);
+        const nm = (id: number) => names?.find((x: any) => x.id === id)?.name || "";
+        const { data: tgt } = await sb.from("contracts").select("id,end_date").eq("player_id", toP).eq("contract_type", i.to_type).neq("id", src[0].id);
+        if (tgt?.length && !i.replace_target) return { conflict: true, note: `אצל ${nm(toP)} כבר יש ${TN[i.to_type]}. שאל את הסוכן אם להחליף אותו (replace_target=true) – הקיים יימחק.` };
+        const label = `${TN[src[0].contract_type]} של ${nm(i.player_id)} → ${TN[i.to_type]}${toP !== i.player_id ? ` של ${nm(toP)}` : ""}`;
+        if (tgt?.length) {  // replacing an existing contract deletes it: confirmed in a window in the app
+          actions.push({ type: "confirm_move", id: src[0].id, to_type: i.to_type, to_player_id: toP, delete_ids: tgt.map((x: any) => x.id), label, from_player_id: i.player_id });
+          return { ok: true, note: `לסוכן מוצג חלון אישור: ${label}, במקום החוזה הקיים שם. אמור לו שיאשר בחלון.` };
+        }
+        const { error } = await sb.from("contracts").update({ contract_type: i.to_type, player_id: toP, updated_at: new Date().toISOString() }).eq("id", src[0].id);
+        if (error) return { error: error.message };
+        changed = true;
+        return { ok: true, moved: label };
+      }
+      case "update_item": {
+        const T: Record<string, string> = { note: "notes", contact: "contacts", media: "media" };
+        const { kind, id, ...v } = i;
+        if (!T[kind] || !Object.keys(v).length) return { error: "חסר מה לשנות" };
+        const { data, error } = await sb.from(T[kind]).update(v).eq("id", id).select("id");
+        if (error) return { error: error.message };
+        if (!data?.length) return { error: "הפריט לא נמצא" };
+        changed = true;
+        return { ok: true };
+      }
+      case "delete_item": {
+        const T: Record<string, string> = { note: "notes", contact: "contacts", media: "media" };
+        if (!T[i.kind]) return { error: "סוג לא מוכר" };
+        const { data: it } = await sb.from(T[i.kind]).select("*").eq("id", i.id).maybeSingle();
+        if (!it) return { error: "הפריט לא נמצא" };
+        const { data: pl } = await sb.from("players").select("name").eq("id", it.player_id).maybeSingle();
+        const label = i.kind === "note" ? `ההערה של ${pl?.name} ("${String(it.body || "").slice(0, 40)}")` : i.kind === "contact" ? `איש הקשר ${it.name || it.role || ""} של ${pl?.name}` : `${it.media_type === "video" ? "הסרטון" : "התמונה"} של ${pl?.name}${it.action_type ? ` (${it.action_type})` : ""}`;
+        actions.push({ type: "confirm_delete", table: T[i.kind], id: i.id, label, bucket: i.kind === "media" ? "media" : null, file_path: it.file_path || null });
+        return { ok: true, note: `לסוכן מוצג חלון לאישור מחיקת ${label}.` };
       }
       case "get_contracts": {
         const { data } = await sb.from("contracts").select("id,contract_type,start_date,end_date,loan_from_club,loan_to_club,purchase_option,recall_clause,minutes_commitment_pct,discounts,travel_allowance,salary,release_clause,extension_option,agent_fee,performance_clause,special_terms,notes,confirmed,file_path").eq("player_id", i.player_id).order("end_date", { ascending: false });
