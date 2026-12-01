@@ -95,18 +95,28 @@ async function groqCall(groqKey: string, payload: Record<string, unknown>, model
   return last;
 }
 
-// Hard rule, not left to the model: "לעונת המשחקים 2026-2027" (2026/27, עונות 2026-2028 …) means the contract
-// ends on 30 June of the last season's end year and starts on 1 July of the first season (when no start is given).
+// Hard rule, not left to the model. The term of the document, by priority:
+//  1. "עד לתום עונת המשחקים 2026/27" (loans) -> ends 30/06/2027
+//  2. "לעונת / לעונות המשחקים 2026-2027" (the contract's own seasons) -> ends 30 June of the last one, starts 1 July
+// Seasons mentioned for options / extensions / "בתום עונת…" are not the term. Bare mentions leave the model's dates.
 function applySeasonRule(f: Record<string, any>, doc: string): Record<string, any> {
-  const years: [number, number][] = [];
-  for (const m of doc.matchAll(/עונ(?:ת|ות)\s*(?:ה?משחקים\s*)?(?:ה?כדורגל\s*)?(20\d\d)\s*[-–/]\s*(20\d\d|\d\d)\b/g)) {
+  const re = /עונ(?:ת|ות)\s*(?:ה?משחקים\s*)?(?:ה?כדורגל\s*)?\[?\s*(20\d\d)\s*[-–/.]\s*(20\d\d|\d\d)\b/g;
+  const until: [number, number][] = [], term: [number, number][] = [];
+  for (const m of doc.matchAll(re)) {
     const a = +m[1], b = m[2].length === 2 ? 2000 + +m[2] : +m[2];
-    if (b === a + 1 || (b > a && b - a <= 5)) years.push([a, b]);
+    if (!(b === a + 1 || (b > a && b - a <= 5))) continue;
+    const idx = m.index ?? 0;
+    const before = doc.slice(Math.max(0, idx - 25), idx);
+    const option = /אופצי|נוספ|להארי|הארכ|בתום\s*$|לאחר\s*$/.test(doc.slice(Math.max(0, idx - 60), idx));
+    if (/עד\s*(?:ל)?(?:תום|סוף|סיום)\s*$/.test(before)) until.push([a, b]);
+    else if (doc.slice(idx - 1, idx) === "ל" && !option) term.push([a, b]);
   }
-  if (!years.length) return f;
-  const startY = Math.min(...years.map((y) => y[0])), endY = Math.max(...years.map((y) => y[1]));
-  f.end_date = `${endY}-06-30`;  // always: a season contract ends with the season
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.start_date || ""))) f.start_date = `${startY}-07-01`;
+  let endY: number | null = null, startY: number | null = null;
+  if (until.length) endY = until[0][1];
+  else if (term.length) { endY = Math.max(...term.map((y) => y[1])); startY = Math.min(...term.map((y) => y[0])); }
+  if (endY == null) return f;
+  f.end_date = `${endY}-06-30`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.start_date || "")) && startY) f.start_date = `${startY}-07-01`;
   return f;
 }
 
@@ -120,7 +130,7 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
     ? "start_date, end_date, minutes_commitment_pct (מספר), salary, release_clause, extension_option, discounts, travel_allowance, agent_fee, player_birth_date"
     : "start_date, end_date, agent_fee, player_birth_date";
   const sys = `אתה מחלץ נתונים מחוזה כדורגל בעברית (הטקסט מסריקה ועלול להכיל שגיאות). החזר JSON בלבד עם השדות: ${want}.
-תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה). שדה שלא מופיע – השמט. אל תמציא.`;
+תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה). בהסכם השאלה: start_date = תחילת ההשאלה (אם לא כתוב – תאריך כריתת ההסכם), end_date = סוף תקופת ההשאלה בלבד (\"עד לתום עונת 2026/27\" → 2027-06-30), לא תקופת החוזה המקורי ולא אופציות. כל ערך טקסט – בעברית בלבד, קצר. שדה שלא מופיע – השמט. אל תמציא.`;
   const user = doc.slice(0, 7000);
   if (key) {
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -211,11 +221,21 @@ Deno.serve(async (req) => {
         const sc = nw.reduce((s, w) => s + (words.some((m) => like(m, w)) ? (common.has(w) ? 1 : 3) : 0), 0);
         return { p, sc };
       }).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc);
-      const pl = scored.length && (scored.length === 1 || scored[0].sc > scored[1].sc) ? scored[0].p : null;
-      if (!pl && scored.length > 1) {
-        return json({ reply: `לאיזה שחקן שייך הקובץ: ${scored.slice(0, 4).map((x) => x.p.name).join(" / ")}? שלח שוב את הקובץ עם השם המלא.`, actions: [], changed: false });
-      }
       const doc = cleanOcr(att.text || "");
+      let pl = scored.length && (scored.length === 1 || scored[0].sc > scored[1].sc) ? scored[0].p : null;
+      if (!pl) {  // the name in the document itself ("לבין: עבד טואפרה")
+        const dw = norm(doc.slice(0, 4000)).split(/[\s,.:;()\[\]]+/).filter((w) => w.length > 2);
+        const pool = scored.length ? scored.map((x) => x.p) : (players || []);
+        const ds = pool.map((p: any) => ({ p, sc: norm(p.name).split(" ").filter((w) => w.length > 1).reduce((s, w) => s + (dw.some((m) => like(m, w)) ? (common.has(w) ? 1 : 3) : 0), 0) }))
+          .filter((x) => x.sc >= 3).sort((a, b) => b.sc - a.sc);
+        if (ds.length && (ds.length === 1 || ds[0].sc > ds[1].sc)) pl = ds[0].p;
+      }
+      if (!pl && scored.length > 1) {
+        return json({ reply: `לאיזה שחקן שייך הקובץ: ${scored.slice(0, 4).map((x) => x.p.name).join(" / ")}? כתוב רק את השם – הקובץ כבר אצלי.`, actions: [], changed: false, keep_attachments: true });
+      }
+      if (!pl) {
+        return json({ reply: "לאיזה שחקן שייך הקובץ? כתוב רק את השם – הקובץ כבר אצלי.", actions: [], changed: false, keep_attachments: true });
+      }
       const type = /השאל|מושאל|loan/i.test(text) ? "loan" : /ייצוג|סוכן|agent/i.test(text) ? "agent" : /מועדון|club/i.test(text) ? "club"
         : /הסכם (ה)?השאלה/.test(doc.slice(0, 800)) ? "loan"
         : /הסוכן|ייצוג|שירותי הסוכן/.test(doc.slice(0, 3000)) ? "agent" : "club";

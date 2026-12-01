@@ -690,7 +690,7 @@ actions.editContract = async (el) => {
   };
   // opened from the assistant: if key fields are still empty, finish the reading by itself (no button needed)
   if (el.prefill) {
-    const empty = ['start_date', 'end_date', 'player_birth_date'].some((k) => { const i = m.querySelector(`input[name="${k}"]`); return i && !i.value; });
+    const empty = ['start_date', 'end_date'].some((k) => { const i = m.querySelector(`input[name="${k}"]`); return i && !i.value; });
     if (empty && c.file_text) {
       (async () => {
         const st = m.querySelector('[data-readst]'); const save = m.querySelector('[data-save]');
@@ -1137,7 +1137,7 @@ route(/^\/bot$/, () => {
   window.scrollTo(0, document.body.scrollHeight);
 });
 actions.botRm = (el) => { S.chatFiles.splice(+el.dataset.i, 1); render(); };
-actions.botClear = () => { S.chat = []; chatSave(); render(); };
+actions.botClear = () => { S.chat = []; S.chatKeep = null; chatSave(); render(); };
 actions.botContract = (el) => {
   const m = S.chat[+el.dataset.i]; const f = m.contract;
   const { player_id, contract_type, ...rest } = f;
@@ -1149,7 +1149,9 @@ actions.botSend = async () => {
   S.chatBusy = true; S.chatDraft = ''; S.chatFiles = [];
   S.chat.push({ role: 'user', text: text || '(קובץ מצורף)', atts: files.map((f) => f.name) }); chatSave(); render();
   try {
-    const atts = [];
+    // a file the assistant already has (it only asked which player): send it again with the answer, no re-upload / re-read
+    const atts = !files.length && S.chatKeep ? S.chatKeep : [];
+    S.chatKeep = null;
     for (const f of files) {
       const doc = f.type === 'application/pdf' || isWord(f);
       const bucket = doc ? 'contracts' : 'media';
@@ -1167,6 +1169,7 @@ actions.botSend = async () => {
     const history = S.chat.slice(0, -1).slice(-12).map((m) => ({ role: m.role, text: m.text }));
     const { data, error } = await sb.functions.invoke('bot', { body: { history, text, attachments: atts } });
     if (error) throw error;
+    if (data.keep_attachments) S.chatKeep = atts;
     const contract = (data.actions || []).find((a) => a.type === 'contract');
     S.chat.push({ role: 'assistant', text: data.reply || 'בוצע.', contract: contract ? contract.fields : undefined });
     if (data.changed) await loadCore();
