@@ -394,7 +394,7 @@ Deno.serve(async (req) => {
       messages.push({ role: "user", content: res.map((x) => ({ type: "tool_result", tool_use_id: x.id, content: x.content })) });
     }
   } else {  // ---- Groq (free, OpenAI-compatible)
-    const loose = (sc: any): any => sc && typeof sc === "object" ? (sc.type === "string" && !sc.enum ? { description: sc.description || "טקסט" } : Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, loose(v)]))) : sc;
+    const loose = (sc: any): any => Array.isArray(sc) ? sc : sc && typeof sc === "object" ? (sc.type === "string" && !sc.enum ? { description: sc.description || "טקסט" } : Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, loose(v)]))) : sc;
     const oaTools = TOOLS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: loose(t.input_schema) } }));
     const flat = (c: any) => typeof c === "string" ? c : (c as any[]).filter((x) => x.type === "text").map((x) => x.text).join("\n");
     const msgs: any[] = [{ role: "system", content: SYSTEM(today) }, ...messages.map((m) => ({ role: m.role, content: flat(m.content) }))];
