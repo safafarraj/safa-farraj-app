@@ -119,3 +119,6 @@ nav.bottom button.on{color:var(--lime)}
 .wlbl{font-size:12px;font-weight:700;color:var(--lime);margin-bottom:6px}
 .wchip{display:inline-block;color:inherit;text-decoration:none;font-size:13px;border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:4px 10px;margin:0 0 6px 6px}
 .wfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;border-top:1px solid rgba(255,255,255,.06);padding-top:12px}
+
+.wtile{width:100%;display:flex;align-items:center;gap:14px;text-align:right;border:0;border-radius:22px;padding:18px 16px;color:#0b130f;background:linear-gradient(90deg,var(--lime) 0%,#F5C542 100%);box-shadow:0 6px 20px rgba(212,240,67,.22);cursor:pointer}
+.wtile-ic{width:58px;height:58px;border-radius:18px;background:#0b130f;color:var(--lime);display:grid;place-items:center;flex-shrink:0}

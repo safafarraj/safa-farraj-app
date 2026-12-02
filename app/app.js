@@ -72,6 +72,8 @@ function clubCrest(club, size = 36) {
 }
 
 const ICON = {
+  // two opposite arrows – the transfers icon
+  transfer: '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15"/><path d="M15 4l4 4-4 4"/><path d="M20 16H5"/><path d="M9 12l-4 4 4 4"/></svg>',
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   bell: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
   home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -271,8 +273,10 @@ route(/^\/?$/, () => {
       <button data-go="#/tracked" class="pitch" style="text-align:right;border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:16px;height:168px;display:flex;flex-direction:column;justify-content:space-between">
         <span style="font-size:13px;font-weight:700">שחקנים במעקב</span><span class="num" style="font-size:88px;color:var(--lime)">${tracked.length}</span><span class="muted" style="font-size:12px;font-weight:600">כל השחקנים ←</span></button>
     </div>
-    <button data-go="#/windows" class="card" style="width:100%;text-align:right;display:flex;align-items:center;gap:12px;padding:14px 16px;border-color:rgba(245,197,66,.35)">
-      <span style="font-size:26px">🪟</span><span style="flex:1;min-width:0"><b style="display:block">חלונות העברות</b><span id="winNext" class="muted" style="font-size:12px">מועדים לפי ליגה ושנתון</span></span><span style="color:var(--lime)">←</span></button>
+    <button data-go="#/windows" class="wtile">
+      <span class="wtile-ic">${ICON.transfer}</span>
+      <span style="flex:1;min-width:0"><span class="num" style="display:block;font-size:26px;line-height:1.05;white-space:nowrap">חלונות העברות</span><span id="winNext" style="display:block;font-size:12px;font-weight:700;margin-top:4px">מועדים לפי ליגה ושנתון</span></span>
+      <span style="font-size:22px;font-weight:900">←</span></button>
     <p class="sec">היום</p>
     <div id="today" class="stack"><div class="spinner"></div></div>
   </div>`);
@@ -1362,7 +1366,7 @@ async function loadWindowsHint() {
   const open = mains.find((o) => o.x.s.open);
   const nxt = mains.filter((o) => !o.x.s.open).sort((a, b) => a.x.w.opens.localeCompare(b.x.w.opens))[0];
   if (open) el.textContent = `פתוח עכשיו · ${open.r}`;
-  else if (nxt) el.textContent = `החלון הבא נפתח ב־${fmtDateFull(nxt.x.w.opens)} · בעוד ${nxt.x.s.next} ימים`;
+  else if (nxt) el.textContent = `נפתח ב־${fmtDateFull(nxt.x.w.opens)} · בעוד ${nxt.x.s.next} ימים`;
 }
 function windowLeagueRow(lg, cats, wins) {
   const code = windowCategory(lg), cat = cats.find((c) => c.code === code) || {};
@@ -1443,7 +1447,7 @@ const POLICY_IMP = [
   ['👔 החלפת מאמן', 'כשבאתר ההתאחדות מתחלף המאמן של הקבוצה של אחד השחקנים. המשמעות: כדאי ליצור קשר עם המאמן החדש.', 'coach_change'],
   ['🔁 החלפת קבוצה', 'כשהשחקן רשום באתר ההתאחדות בקבוצה אחרת מזו שהייתה שמורה אצלך.', 'team_change'],
   ['🔑 מפתח החיבור ל-GitHub עומד לפוג', 'חודש ושבוע לפני שפג תוקף המפתח שמפעיל את עדכוני הנתונים מאתר ההתאחדות (פג ב־28/02/2027). המשמעות: צריך ליצור מפתח חדש, אחרת העדכונים יפסיקו לרוץ.', 'token'],
-  ['🪟 חלון העברות', 'ב־09:00 בבוקר ביום שהחלון נפתח, שבועיים, שבוע, 3 ימים ויום לפני שהוא נסגר, וביום האחרון. לכל ליגה ושנתון המועדים שלהם, עם רשימת השחקנים שלך באותה ליגה (בנפרד לשחקנים שלי ולשחקנים במעקב). את ההתראות של כל ליגה בנפרד אפשר להדליק או לכבות בעמוד "חלונות העברות".', 'window'],
+  ['⇄ חלון העברות', 'ב־09:00 בבוקר ביום שהחלון נפתח, שבועיים, שבוע, 3 ימים ויום לפני שהוא נסגר, וביום האחרון. לכל ליגה ושנתון המועדים שלהם, עם רשימת השחקנים שלך באותה ליגה (בנפרד לשחקנים שלי ולשחקנים במעקב). את ההתראות של כל ליגה בנפרד אפשר להדליק או לכבות בעמוד "חלונות העברות".', 'window'],
   ['🔄 השאלה חדשה', 'כשמופיעה השאלה של השחקן בדף "השאלות / החלפות / שחרורים" של הקבוצה באתר ההתאחדות (נבדק פעם ביום). השחקן מסומן "מושאל", ונפתח לו כרטיס "הסכם השאלה" בלשונית החוזים כדי להעלות את ההסכם.', 'loan'],
 ];
 
