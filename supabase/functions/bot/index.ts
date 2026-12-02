@@ -889,7 +889,17 @@ Deno.serve(async (req) => {
     const oaTools = TOOLS.filter((t) => attachments.length || !["propose_contract", "attach_media"].includes(t.name)).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: loose(t.input_schema) } }));
     const flat = (c: any) => typeof c === "string" ? c : (c as any[]).filter((x) => x.type === "text").map((x) => x.text).join("\n");
     const msgs: any[] = [{ role: "system", content: SYSTEM(today) }, ...messages.map((m) => ({ role: m.role, content: flat(m.content) }))];
-    let mi = 0, nudged = false, checkedMissing = false; const trace: string[] = [];
+    let mi = 0, nudged = false, checkedMissing = false, verified = false, seenText = ""; const trace: string[] = []; const lookedUp = new Set<number>();
+    // players named in the question (by a distinctive word of their name) – each must be looked up before answering
+    const COMMON = new Set(["עבד", "אל", "מוחמד", "אחמד", "אבו", "בן", "דין", "אלדין"]);
+    const { data: allPl } = await sb.from("players").select("id,name,kind").eq("active", true);
+    const qText = String(body.text || "");
+    const named = new Map<string, number[]>();  // word in the question → players it may mean
+    for (const p of allPl || []) for (const w of String(p.name).split(/\s+/)) if (w.length >= 3 && qText.includes(w)) {
+      const key = COMMON.has(w) ? String(p.name).split(/\s+/).slice(0, 2).join(" ") : w;
+      if (COMMON.has(w) && !qText.includes(key) && !qText.match(new RegExp(`(^|\\s)${w}(\\s|$|[?,.])`))) continue;
+      named.set(w, [...(named.get(w) || []), p.id]);
+    }
     for (let step = 0; step < 8; step++) {
       let r: Response | null = null, t = "";
       for (let attempt = 0; attempt < 4; attempt++) {
@@ -924,9 +934,20 @@ Deno.serve(async (req) => {
         msgs.push({ role: "user", content: "כתבת שמשהו לא נמצא. לפני שאתה עונה כך – חפש אותו בנתונים (list_players ואז player_details / find_games / query_data לכל שחקן או פריט שבשאלה). רק אם גם אחרי החיפוש הוא באמת לא קיים – אמור זאת." });
         continue;
       }
+      // grounding check (once): every player named in the question was looked up, every number in the answer is in the data
+      if (!calls.length && !verified) {
+        verified = true;
+        const notLooked = [...named.entries()].filter(([, ids]) => !ids.some((id) => lookedUp.has(id))).map(([w]) => w);
+        const nums = [...new Set((String(msg.content || "").match(/\d+(?:[.,:]\d+)*/g) || []))].filter((n) => n.length > 0 && !seenText.includes(n.replace(",", ".")) && !seenText.includes(n) && !/^20\d\d$/.test(n) && !qText.includes(n));
+        if (notLooked.length || nums.length) {
+          msgs.push({ role: "user", content: `בדיקה לפני שליחה: ${notLooked.length ? `לא בדקת בנתונים את: ${notLooked.join(", ")} – בדוק כל אחד (find_games לדקות/שערים/משחקים, player_details לפרטים, מאמן וחוזים). ` : ""}${nums.length ? `המספרים ${nums.join(", ")} לא מופיעים בנתונים שקיבלת – אל תכתוב מספר שלא קיבלת מהכלים. ` : ""}תקן ואז ענה.` });
+          continue;
+        }
+      }
       if (!calls.length) return json({ reply: clean(msg.content || "בוצע."), actions, changed, ...(selfTest ? { trace, finish: out.choices?.[0]?.finish_reason, reasoning: String(msg.reasoning || "").slice(0, 800) } : {}) });
       const res = await execTools(calls.map((c: any) => { let input = {}; try { input = JSON.parse(c.function.arguments || "{}"); } catch { /* bad json */ } return { id: c.id, name: c.function.name, input }; }));
-      for (const x of res) msgs.push({ role: "tool", tool_call_id: x.id, content: x.content });
+      for (const x of res) { msgs.push({ role: "tool", tool_call_id: x.id, content: x.content }); seenText += " " + x.content; }
+      for (const c of calls) { try { const a = JSON.parse(c.function.arguments || "{}"); for (const v of [a.player_id, a.to_player_id, a.filters?.player_id]) if (v) lookedUp.add(+v); } catch { /* bad json */ } }
       if (selfTest) trace.push(...calls.map((c: any, k: number) => `${c.function.name}(${c.function.arguments}) → ${res[k]?.content.slice(0, 300)}`));
     }
   }
