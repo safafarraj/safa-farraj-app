@@ -31,7 +31,7 @@ def norm_line(line):
     return None
 def parse(code, path):
     pages = subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, text=True).stdout.split('\f')
-    chunks, cur, chapter = [], None, ''
+    chunks, cur, chapter, appendix = [], None, '', ''
     def new(sec, head, page):
         return {'reg': code, 'reg_name': NAMES[code], 'chapter': chapter, 'section': sec, 'title': head, 'page': page, 'text': ''}
     for pno, page in enumerate(pages, 1):
@@ -39,12 +39,16 @@ def parse(code, path):
             line = BIDI.sub('', raw).rstrip(); s = line.strip()
             if not s or re.fullmatch(r'\d+', s): continue
             if re.match(r'^תקנון .*(גרסת|עדכון).*\d+$', s) or re.match(r'^\d+\s*תיקון מס', s) or re.search(r"תיקון מס'.*20\d\d\.?$", s) and len(s) < 60: continue
-            m = re.match(r'^(פרק\s*:?\s*\d+\s*:?.*|נספח\s+\S+.*)$', s)
+            m = re.match(r'^(פרק\s*:?\s*\d+\s*:?.*|נספח\s+\S+.*|(ה)?תוספת\s+\S+.*)$', s)
             if m and len(s) < 90:
-                chapter = re.sub(r'\s+', ' ', s); cur = new('', '', pno); chunks.append(cur); cur['text'] = chapter; continue
+                chapter = re.sub(r'\s+', ' ', re.sub(r'\s*\d+$', '', s))
+                if re.match(r'^(נספח|(ה)?תוספת)', chapter):  # appendices number their own paragraphs: never call them sections
+                    appendix = re.split(r'\s+[–-]\s+|\(', chapter)[0].strip()
+                cur = new('', '', pno); chunks.append(cur); cur['text'] = chapter; continue
             n = norm_line(line)
             if n:
                 sec, head, body = n[1:].split('|', 2)
+                if appendix: sec = f'{appendix}, פסקה {sec}'
                 cur = new(sec, head, pno); chunks.append(cur); cur['text'] = body; continue
             if cur is None: cur = new('', '', pno); chunks.append(cur)
             cur['text'] += '\n' + re.sub(r'\s{2,}', '  ', s)

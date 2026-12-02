@@ -1413,7 +1413,7 @@ actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
 // regulations assistant: answers only from the four regulations, with the regulation and section of each point
 const regMsg = (m) => m.role === 'user'
   ? `<div class="bubble me">${esc(m.text)}</div>`
-  : `<div class="bubble bot">${m.wait ? '<span class="muted">מחפש בתקנונים…</span>' : `<div style="white-space:pre-line">${esc(m.text)}</div>${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · סעיף ${esc(x.section)}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
+  : `<div class="bubble bot">${m.wait ? '<span class="muted">מחפש בתקנונים…</span>' : `<div style="white-space:pre-line">${esc(m.text)}</div>${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · ${/פסקה/.test(x.section) ? '' : 'סעיף '}${esc(x.section)}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
 function drawRegChat() {
   const el = document.getElementById('rchat'); if (!el) return;
   el.innerHTML = (S.regChat || []).map(regMsg).join('');
