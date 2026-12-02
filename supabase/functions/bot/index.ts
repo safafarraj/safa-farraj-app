@@ -475,13 +475,15 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
 - מספרים, גילים, מועדים, אחוזים וסכומים – בדיוק כפי שכתובים בקטעים. בלי להמציא ובלי ידע חיצוני.
 - אם הקטעים לא עונים על השאלה במלואה – אמור זאת במפורש וציין איזה תקנון כנראה עוסק בזה.
 - אל תתן ייעוץ משפטי אישי; זו הסבר של לשון התקנון.
-- אם השאלה בכלל לא עוסקת בתקנונים (תוצאות, שחקנים, חדשות וכד') – ענה במשפט אחד שעוזר התקנונים עונה רק על שאלות לפי התקנונים, ולשאר השאלות יש את העוזר הכללי של האפליקציה; used ריק.
+- אם השאלה בכלל לא עוסקת בתקנונים (תוצאות, שחקנים, חדשות וכד') – החזר בדיוק: "עוזר התקנונים עונה רק על שאלות לפי תקנוני ההתאחדות. לשאלות אחרות – העוזר הכללי של האפליקציה." ו-used ריק.
+- תמיד בעברית בלבד.
 - בתוך התשובה אל תכתוב את מספרי הקטעים (#).
 החזר JSON בלבד: {"answer":"...","used":[מספרי הקטעים (#) שעליהם התשובה נשענת]}` },
     { role: "user", content: `${hist ? `השיחה עד עכשיו:\n${hist}\n\n` : ""}השאלה: ${q}\n\nקטעי התקנונים:\n${passages}` }] }, GROQ_MODELS);
   if (!res.ok) return { error: res.status === 429 || res.status === 413 ? "busy" : "model", answer: "", sources: [] };
   let answer = "", used: number[] = [];
   try { const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); answer = String(o.answer || "").replace(/\s+•\s*/g, "\n• ").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* empty */ }
+  if (answer && !/[\u05D0-\u05EA]/.test(answer)) answer = "עוזר התקנונים עונה רק על שאלות לפי תקנוני ההתאחדות. לשאלות אחרות – העוזר הכללי של האפליקציה.";
   const urls: Record<string, string> = {};
   const { data: u } = await admin.from("reg_chunks").select("reg_name,url").in("id", pick.map((h) => h.id));
   for (const r of u || []) urls[r.reg_name] = r.url;
