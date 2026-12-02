@@ -888,7 +888,7 @@ Deno.serve(async (req) => {
         r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
           headers: { Authorization: `Bearer ${groqKey}`, "content-type": "application/json" },
-          body: JSON.stringify({ model: GROQ_MODELS[mi], messages: msgs, tools: oaTools, tool_choice: "auto", temperature: 0.2, max_tokens: 2500, ...(GROQ_MODELS[mi].startsWith("openai/") ? { reasoning_effort: "low" } : {}) }),
+          body: JSON.stringify({ model: GROQ_MODELS[mi], messages: msgs, tools: oaTools, tool_choice: step === 0 ? "required" : "auto", temperature: 0.2, max_tokens: 2500, ...(GROQ_MODELS[mi].startsWith("openai/") ? { reasoning_effort: "low" } : {}) }),
         });
         if (r.ok) break;
         t = await r.text();
