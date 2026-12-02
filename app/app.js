@@ -277,6 +277,10 @@ route(/^\/?$/, () => {
       <span class="wtile-ic">${ICON.transfer}</span>
       <span style="flex:1;min-width:0"><span class="num" style="display:block;font-size:26px;line-height:1.05;white-space:nowrap">חלונות העברות</span><span id="winNext" style="display:block;font-size:12px;font-weight:700;margin-top:4px">מועדים לפי ליגה ושנתון</span></span>
       <span style="font-size:22px;font-weight:900">←</span></button>
+    <button data-go="#/regs" class="rtile">
+      <span class="rtile-ic">📚</span>
+      <span style="flex:1;min-width:0"><b style="display:block;font-size:16px">תקנונים</b><span class="muted" style="font-size:12px">רישום, קטינים, העברת זכויות, סוכנים</span></span>
+      <span style="color:var(--lime);font-size:20px;font-weight:900">←</span></button>
     <p class="sec">היום</p>
     <div id="today" class="stack"><div class="spinner"></div></div>
   </div>`);
@@ -1401,13 +1405,13 @@ async function renderWindows() {
   el.innerHTML = `${used.length ? `<p class="sec" style="margin:0">הליגות של השחקנים שלך</p>${used.map((r) => windowLeagueRow(r, cats, wins)).join('')}` : ''}
     <button class="btn2" data-act="winMore">${S.ui.winMore ? 'הסתרת שאר הליגות ▴' : `שאר הליגות (${rest.length}) ▾`}</button>
     ${S.ui.winMore ? rest.map((r) => windowLeagueRow(r, cats, wins)).join('') : ''}
-    <p class="sec" style="margin:8px 0 0">📚 תקנונים</p>
-    <div class="muted" style="font-size:12px">תקנוני ההתאחדות לכדורגל שנוגעים להעברות. לחיצה פותחת את הקובץ הרשמי.</div>
-    ${regsList()}
     ${S.alertOff && !alertOn('window') ? '<div class="card muted" style="padding:12px;font-size:13px">🔕 ההתראות על חלונות העברות כבויות בעמוד המדיניות.</div>' : ''}`;
 }
 actions.winOpen = (el) => { S.ui.winOpen = S.ui.winOpen === el.dataset.lg ? null : el.dataset.lg; renderWindows(); };
 actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
+route(/^\/regs$/, () => {
+  shell('תקנונים', `<div class="stack"><div class="muted" style="font-size:12px">תקנוני ההתאחדות לכדורגל שנוגעים להעברות. לחיצה פותחת את הקובץ הרשמי.</div>${regsList()}</div>`, { back: true });
+});
 route(/^\/windows$/, async () => {
   shell('חלונות העברות', `<div class="stack"><div class="muted" style="font-size:12px">עונת 2026/27 · לחיצה על ליגה פותחת את המועדים והשחקנים</div><div id="wlist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
   if (!S.alertOff) await loadAlertSwitches();
