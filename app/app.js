@@ -283,7 +283,8 @@ function greeting() {
 }
 
 async function loadToday() {
-  const { data } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(5);
+  // the latest alerts that were actually sent (not ones scheduled for later, e.g. contract reminders months ahead)
+  const { data } = await sb.from('notifications').select('*').or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`).order('created_at', { ascending: false }).limit(5);
   const el = document.getElementById('today'); if (!el) return;
   el.innerHTML = (data || []).map(alertCard).join('') || '<div class="card muted" style="padding:14px;font-size:14px">אין התראות חדשות.</div>';
 }
@@ -369,8 +370,8 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
     <div id="tab"><div class="spinner"></div></div>
   </div>`, { back: p.kind === 'tracked' ? '#/tracked' : '#/mine' });
   fitText();
-  const el = document.getElementById('tab');
-  el.innerHTML = await ({ info: tabInfo, games: tabGames, stats: tabStats, contracts: tabContracts, media: tabMedia, notes: tabNotes }[tab] || tabInfo)(p);
+  const html = await ({ info: tabInfo, games: tabGames, stats: tabStats, contracts: tabContracts, media: tabMedia, notes: tabNotes }[tab] || tabInfo)(p);
+  const el = document.getElementById('tab'); if (el) el.innerHTML = html;  // the user may have moved on meanwhile
 });
 
 function seasonSelect(p) {
@@ -1322,7 +1323,8 @@ route(/^\/alerts$/, async () => {
   q = t === 'imp' ? q.in('kind', IMPORTANT) : q.not('kind', 'in', imp);
   const { data } = await q.order('created_at', { ascending: false }).limit(200);
   const list = (data || []).sort((x, y) => new Date(y.scheduled_for || y.created_at) - new Date(x.scheduled_for || x.created_at));
-  document.getElementById('alist').innerHTML = list.map(alertCard).join('') || `<div class="card muted" style="padding:14px;font-size:14px">${t === 'imp' ? 'אין כרגע התראות חשובות.' : 'אין התראות במחזור הנוכחי.'}</div>`;
+  const al = document.getElementById('alist'); if (!al) return;
+  al.innerHTML = list.map(alertCard).join('') || `<div class="card muted" style="padding:14px;font-size:14px">${t === 'imp' ? 'אין כרגע התראות חשובות.' : 'אין התראות במחזור הנוכחי.'}</div>`;
   if (S.unread) { await sb.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`); S.unread = 0; }
 });
 actions.alertsTab = (el) => { S.ui.alertsTab = el.dataset.t; render(); };
