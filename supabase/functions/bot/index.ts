@@ -5,7 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const CLAUDE_MODEL = "claude-sonnet-5-5";
 // free option: Groq (no training on data, no retention by default). Separate per-model limits -> fallback model.
-const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -946,6 +946,8 @@ Deno.serve(async (req) => {
       }
       if (!calls.length) return json({ reply: clean(msg.content || "בוצע."), actions, changed, ...(selfTest ? { trace, finish: out.choices?.[0]?.finish_reason, reasoning: String(msg.reasoning || "").slice(0, 800) } : {}) });
       const res = await execTools(calls.map((c: any) => { let input = {}; try { input = JSON.parse(c.function.arguments || "{}"); } catch { /* bad json */ } return { id: c.id, name: c.function.name, input }; }));
+      // older tool results were already used: keep only their start, so each new request stays small (free tier: 8000 tokens a minute)
+      for (const m of msgs) if (m.role === "tool" && m.content.length > 1800) m.content = m.content.slice(0, 1800) + "…";
       for (const x of res) { msgs.push({ role: "tool", tool_call_id: x.id, content: x.content }); seenText += " " + x.content; }
       for (const c of calls) { try { const a = JSON.parse(c.function.arguments || "{}"); for (const v of [a.player_id, a.to_player_id, a.filters?.player_id]) if (v) lookedUp.add(+v); } catch { /* bad json */ } }
       if (selfTest) trace.push(...calls.map((c: any, k: number) => `${c.function.name}(${c.function.arguments}) → ${res[k]?.content.slice(0, 300)}`));
