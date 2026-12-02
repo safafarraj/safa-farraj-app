@@ -6,7 +6,7 @@ const SUPABASE_KEY = 'sb_publishable_L6cOYyrPJLlkVc045WG6Bg_wFXjEYoh'; // publis
 // opened from the "reset password" email: ?reset=1 (and the sign-in token in the address, read by the client)
 const RECOVERY = new URLSearchParams(location.search).has('reset') || /type=recovery/.test(location.hash);
 // a used or expired email link comes back with an error in the address: say so on the sign-in screen
-const LINK_ERROR = /error_code=|error=/.test(location.hash) ? (/expired|not.?found|invalid/i.test(decodeURIComponent(location.hash)) ? 'expired' : 'error') : '';
+let LINK_ERROR = /error_code=|error=/.test(location.hash) ? (/expired|not.?found|invalid/i.test(decodeURIComponent(location.hash)) ? 'expired' : 'error') : '';
 // while this is on, the only screen is "new password" (nothing else may draw over it)
 let recoveryMode = RECOVERY && !LINK_ERROR;
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -1406,7 +1406,7 @@ function loginView() {
   if (LINK_ERROR) {
     msg(LINK_ERROR === 'expired' ? '⚠️ הקישור מהמייל כבר שומש או שפג תוקפו. כתוב את המייל ולחץ שוב על "שכחתי סיסמה" כדי לקבל קישור חדש (תמיד להשתמש בקישור מהמייל האחרון).' : '⚠️ הקישור מהמייל לא עבד. כתוב את המייל ולחץ שוב על "שכחתי סיסמה".');
     document.getElementById('msg').style.color = 'var(--amber)';
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/'); LINK_ERROR = '';  // shown once
   }
   document.getElementById('signin').onclick = async () => {
     const { error } = await sb.auth.signInWithPassword({ email: em(), password: pw() });
