@@ -458,6 +458,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     { role: "user", content: `השאלה: ${q}\n${parts.length > 1 ? `חלקי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}\n` : ""}\nתוכן העניינים:\n${tocText}\n\nתוצאות חיפוש:\n${hitsText}` }] }, ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
   let chosenSecs: { reg: string; section: string }[] = [];
   try { chosenSecs = (jsonIn(rr.data.choices[0].message.content).pick || []).filter((x: any) => REGS[x.reg] && x.section).slice(0, 10).map((x: any) => ({ reg: x.reg, section: String(x.section).trim() })); } catch { /* search order only */ }
+  console.log("regs plan", JSON.stringify({ parts: parts.map((p) => p.q), picked: chosenSecs }));
   const chosenRows: any[] = [];
   for (const c of chosenSecs) {
     const q2 = admin.from("reg_chunks").select("id,reg_name,chapter,section,title,page,text").eq("reg", c.reg);
