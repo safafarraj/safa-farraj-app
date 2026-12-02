@@ -1330,39 +1330,81 @@ function windowState(w) {
   const d = w.closes ? dayDiff(w.closes) : null;
   return { cls: 'W', txt: d === 0 ? 'פתוח · היום האחרון' : d != null ? `פתוח · נסגר בעוד ${d === 1 ? 'יום' : d + ' ימים'}` : 'פתוח', open: true, next: d };
 }
-async function loadWindowsHint() {
-  const { cats, wins } = await loadWindows(); const el = document.getElementById('winNext'); if (!el) return;
-  const used = new Set(S.players.map((p) => windowCategory(p.league_name)));
-  const live = wins.filter((w) => used.has(w.category)).map((w) => ({ w, s: windowState(w) })).filter((x) => !x.s.past);
-  const open = live.find((x) => x.s.open);
-  const nxt = live.filter((x) => !x.s.open).sort((a, b) => a.w.opens.localeCompare(b.w.opens))[0];
-  if (open) el.textContent = `${open.s.txt} · ${(cats.find((c) => c.code === open.w.category) || {}).title || ''}`;
-  else if (nxt) el.textContent = `החלון הבא נפתח ב־${fmtDateFull(nxt.w.opens)} (בעוד ${nxt.s.next} ימים)`;
+// a league "row": age group + level without the district (same rules as league_row() in the database)
+function leagueRow(league) {
+  if (!league) return null;
+  if (/ילדים|טרום/.test(league)) { const m = league.match(/(ילדים|טרום) ?([אבג])'/); return m ? `${m[1]} ${m[2]}'` : league.match(/ילדים|טרום/)[0]; }
+  if (/נוער|נערים/.test(league)) {
+    const m = league.match(/נערים ?([אבג])'/);
+    const age = /נערים/.test(league) ? `נערים${m ? ` ${m[1]}'` : ''}` : 'נוער';
+    const lvl = /(^|\s)(ה)?על(\s|$)/.test(league) ? 'על' : /לאומית/.test(league) ? 'לאומית' : /ארצית/.test(league) ? 'ארצית' : 'מחוזית';
+    return `${age} ${lvl}`;
+  }
+  if (/ליגת העל/.test(league)) return 'ליגת העל';
+  if (/לאומית/.test(league)) return 'הליגה הלאומית';
+  if (/ליגה א'/.test(league)) return "ליגה א'";
+  return null;
 }
+const ALL_LEAGUES = ['ליגת העל', 'הליגה הלאומית', "ליגה א'", 'נוער על', 'נוער לאומית', 'נוער ארצית', 'נוער מחוזית',
+  ...['על', 'לאומית', 'ארצית', 'מחוזית'].flatMap((l) => ['א', 'ב', 'ג'].map((a) => `נערים ${a}' ${l}`)),
+  "ילדים א'", "ילדים ב'", "ילדים ג'", "טרום א'", "טרום ב'", "טרום ג'"];
+// the window that matters now for a league: the open one, else the next one, else the last one
+function mainWindow(wins) {
+  const live = wins.map((w) => ({ w, s: windowState(w) }));
+  return live.find((x) => x.s.open) || live.find((x) => !x.s.past) || live[live.length - 1];
+}
+const shortPill = (x) => !x ? '' : x.s.open ? `<span class="pill W">פתוח${x.s.next != null ? ` · עוד ${x.s.next === 0 ? 'היום' : x.s.next === 1 ? 'יום' : x.s.next + ' ימים'}` : ''}</span>`
+  : x.s.past ? '<span class="pill D">סגור</span>' : `<span class="pill up">נפתח ${fmtDate(x.w.opens)}</span>`;
+async function loadWindowsHint() {
+  const { wins } = await loadWindows(); const el = document.getElementById('winNext'); if (!el) return;
+  const rows = [...new Set(S.players.map((p) => leagueRow(p.league_name)).filter(Boolean))];
+  const mains = rows.map((r) => ({ r, x: mainWindow(wins.filter((w) => w.category === windowCategory(r))) })).filter((o) => o.x && !o.x.s.past);
+  const open = mains.find((o) => o.x.s.open);
+  const nxt = mains.filter((o) => !o.x.s.open).sort((a, b) => a.x.w.opens.localeCompare(b.x.w.opens))[0];
+  if (open) el.textContent = `פתוח עכשיו · ${open.r}`;
+  else if (nxt) el.textContent = `החלון הבא נפתח ב־${fmtDateFull(nxt.x.w.opens)} · בעוד ${nxt.x.s.next} ימים`;
+}
+function windowLeagueRow(lg, cats, wins) {
+  const code = windowCategory(lg), cat = cats.find((c) => c.code === code) || {};
+  const ws = wins.filter((w) => w.category === code), main = mainWindow(ws);
+  const pl = S.players.filter((p) => leagueRow(p.league_name) === lg);
+  const mine = pl.filter((p) => p.kind === 'mine'), tr = pl.filter((p) => p.kind === 'tracked');
+  const open = S.ui.winOpen === lg;
+  const sub = [mine.length ? `${mine.length} שלי` : '', tr.length ? `${tr.length} במעקב` : ''].filter(Boolean).join(' · ');
+  const chips = (list) => list.map((p) => `<a class="wchip" href="#/player/${p.id}">${esc(p.name)}</a>`).join('');
+  const dates = (w) => w.opens && w.closes ? `${fmtDateFull(w.opens)} – ${fmtDateFull(w.closes)}` : w.closes ? `נסגר ${fmtDateFull(w.closes)}` : `נפתח ${fmtDateFull(w.opens)}`;
+  const others = ws.filter((w) => main && w !== main.w);
+  return `<div class="card wrow ${open ? 'open' : ''}">
+    <button class="whead" data-act="winOpen" data-lg="${esc(lg)}">
+      <span style="flex:1;min-width:0"><b>${esc(lg)}</b>${sub ? `<span class="muted">${sub}</span>` : ''}</span>
+      ${shortPill(main)}<span class="wchev">‹</span></button>
+    ${open ? `<div class="wbody">
+      ${main ? `<div class="wmain"><div class="muted" style="font-size:12px">${esc(main.w.label)}</div><div class="num" style="font-size:24px">${dates(main.w)}</div>${main.w.close_note && !main.s.past ? `<div class="muted" style="font-size:12px">${esc(main.w.close_note)}</div>` : ''}</div>` : ''}
+      ${others.map((w) => `<div class="muted" style="font-size:12px">${esc(w.label)}: ${windowState(w).past ? (w.closes ? `נסגר ב־${fmtDateFull(w.closes)}` : esc(w.close_note || 'נסגר')) : dates(w)}</div>`).join('')}
+      ${cat.description ? `<div style="font-size:13px">${esc(cat.description)}</div>` : ''}
+      ${mine.length ? `<div><div class="wlbl">השחקנים שלי</div>${chips(mine)}</div>` : ''}
+      ${tr.length ? `<div><div class="wlbl">במעקב</div>${chips(tr)}</div>` : ''}
+      ${pl.length ? `<div class="wfoot"><span>התראות על החלון של הליגה הזו</span>${bellSwitch('window_' + lg)}</div>` : '<div class="muted" style="font-size:12px">אין לך שחקנים בליגה הזו.</div>'}
+    </div>` : ''}</div>`;
+}
+async function renderWindows() {
+  const { cats, wins } = await loadWindows();
+  const el = document.getElementById('wlist'); if (!el) return;
+  const used = [...new Set(S.players.map((p) => leagueRow(p.league_name)).filter(Boolean))];
+  const order = (r) => { const i = ALL_LEAGUES.indexOf(r); return i < 0 ? 99 : i; };
+  used.sort((a, b) => order(a) - order(b));
+  const rest = ALL_LEAGUES.filter((r) => !used.includes(r));
+  el.innerHTML = `${used.length ? `<p class="sec" style="margin:0">הליגות של השחקנים שלך</p>${used.map((r) => windowLeagueRow(r, cats, wins)).join('')}` : ''}
+    <button class="btn2" data-act="winMore">${S.ui.winMore ? 'הסתרת שאר הליגות ▴' : `שאר הליגות (${rest.length}) ▾`}</button>
+    ${S.ui.winMore ? rest.map((r) => windowLeagueRow(r, cats, wins)).join('') : ''}
+    ${S.alertOff && !alertOn('window') ? '<div class="card muted" style="padding:12px;font-size:13px">🔕 ההתראות על חלונות העברות כבויות בעמוד המדיניות.</div>' : ''}`;
+}
+actions.winOpen = (el) => { S.ui.winOpen = S.ui.winOpen === el.dataset.lg ? null : el.dataset.lg; renderWindows(); };
+actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
 route(/^\/windows$/, async () => {
-  shell('חלונות העברות', '<div class="spinner"></div>', { back: true });
-  const [{ cats, wins }] = await Promise.all([loadWindows(), S.alertOff ? null : loadAlertSwitches()]);
-  const byCat = (code, kind) => S.players.filter((p) => p.kind === kind && windowCategory(p.league_name) === code);
-  const chips = (list, label) => list.length ? `<div style="font-size:12px;line-height:1.7"><span class="muted">${label}: </span>${list.map((p) => `<a href="#/player/${p.id}" style="color:inherit;text-decoration:none;white-space:nowrap;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:1px 8px;margin-inline-end:4px;display:inline-block">${esc(p.name)}</a>`).join('')}</div>` : '';
-  const winRow = (w) => { const st = windowState(w);
-    const dates = w.opens && w.closes ? `${fmtDateFull(w.opens)} – ${fmtDateFull(w.closes)}` : w.closes ? `עד ${fmtDateFull(w.closes)}` : w.opens ? `נפתח ${fmtDateFull(w.opens)}` : '';
-    return `<div class="row" style="align-items:flex-start;gap:8px;${st.past ? 'opacity:.6' : ''}"><span style="flex:1;min-width:0"><b style="display:block">${esc(w.label)}</b><span class="muted" style="font-size:12px;line-height:1.5">${dates}${w.open_note ? ` · נפתח ${esc(w.open_note)}` : ''}${w.close_note ? `<br>${esc(w.close_note)}` : ''}</span></span><span class="pill ${st.cls}" style="flex-shrink:0;white-space:nowrap">${st.txt}</span></div>`; };
-  const cards = cats.map((c) => {
-    const mine = byCat(c.code, 'mine'), tr = byCat(c.code, 'tracked'), has = mine.length + tr.length;
-    return { has, html: `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px;${has ? 'border-color:rgba(200,240,60,.35)' : ''}">
-      <div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:16px">${esc(c.title)}</div><div class="muted" style="font-size:12px">${esc(c.leagues)}</div></div>${bellSwitch('window_' + c.code)}</div>
-      <div style="font-size:13px;line-height:1.5">${esc(c.description || '')}</div>
-      <div>${wins.filter((w) => w.category === c.code).map(winRow).join('')}</div>
-      ${chips(mine, 'השחקנים שלי')}${chips(tr, 'במעקב')}
-      ${has ? '' : '<div class="muted" style="font-size:12px">אין לך כרגע שחקנים בליגות האלה – לא יישלחו התראות.</div>'}</div>` };
-  });
-  cards.sort((a, b) => (b.has > 0) - (a.has > 0));
-  const el = document.querySelector('main'); if (!el || location.hash !== '#/windows') return;
-  el.innerHTML = `<div class="stack">
-    <div class="muted" style="font-size:12px;line-height:1.5">עונת 2026/27 · המועדים לפי ההתאחדות לכדורגל ומנהלת הליגות. כל שחקן משויך אוטומטית לחלון של הליגה שבה הוא רשום. 🔔 צהוב – יישלחו התראות לליגה הזו; לחיצה מכבה.</div>
-    ${cards.map((x) => x.html).join('')}
-    ${!S.alertOff || alertOn('window') ? '' : '<div class="card muted" style="padding:12px;font-size:13px">ההתראות על חלונות העברות כבויות כרגע בעמוד המדיניות.</div>'}
-  </div>`;
+  shell('חלונות העברות', `<div class="stack"><div class="muted" style="font-size:12px">עונת 2026/27 · לחיצה על ליגה פותחת את המועדים והשחקנים</div><div id="wlist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
+  if (!S.alertOff) await loadAlertSwitches();
+  renderWindows();
 });
 
 // ---------------------------------------------------------------- alerts

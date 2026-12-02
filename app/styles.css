@@ -106,3 +106,16 @@ nav.bottom button.on{color:var(--lime)}
 
 .abell{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--muted);display:grid;place-items:center;flex-shrink:0;padding:0;cursor:pointer;transition:all .15s}
 .abell.on{color:#F5C542;border-color:rgba(245,197,66,.5);background:rgba(245,197,66,.12);box-shadow:0 0 12px rgba(245,197,66,.25)}
+
+.wrow{padding:0;overflow:hidden}
+.whead{width:100%;display:flex;align-items:center;gap:10px;padding:14px 16px;background:none;border:0;color:inherit;text-align:right;font:inherit;cursor:pointer}
+.whead b{display:block;font-size:15px}
+.whead .muted{font-size:12px}
+.wchev{color:var(--muted);font-size:20px;transition:transform .15s;display:inline-block}
+.wrow.open .wchev{transform:rotate(-90deg)}
+.wrow.open{border-color:rgba(200,240,60,.4)}
+.wbody{display:flex;flex-direction:column;gap:12px;padding:2px 16px 16px;border-top:1px solid rgba(255,255,255,.06);padding-top:14px}
+.wmain{background:rgba(200,240,60,.07);border-radius:14px;padding:10px 12px}
+.wlbl{font-size:12px;font-weight:700;color:var(--lime);margin-bottom:6px}
+.wchip{display:inline-block;color:inherit;text-decoration:none;font-size:13px;border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:4px 10px;margin:0 0 6px 6px}
+.wfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;border-top:1px solid rgba(255,255,255,.06);padding-top:12px}
