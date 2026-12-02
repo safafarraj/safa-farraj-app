@@ -5,6 +5,8 @@ const SUPABASE_URL = 'https://pwrtyfpvzhafkwtjxcji.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_L6cOYyrPJLlkVc045WG6Bg_wFXjEYoh'; // publishable (safe in the browser)
 // opened from the "reset password" email: ?reset=1 (and the sign-in token in the address, read by the client)
 const RECOVERY = new URLSearchParams(location.search).has('reset') || /type=recovery/.test(location.hash);
+// a used or expired email link comes back with an error in the address: say so on the sign-in screen
+const LINK_ERROR = /error_code=|error=/.test(location.hash) ? (/expired|not.?found|invalid/i.test(decodeURIComponent(location.hash)) ? 'expired' : 'error') : '';
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
 const $app = document.getElementById('app');
@@ -1398,6 +1400,11 @@ function loginView() {
     <div id="msg" class="muted" style="font-size:13px;text-align:center"></div></div></main>`;
   const em = () => document.getElementById('em').value.trim(), pw = () => document.getElementById('pw').value;
   const msg = (t) => { document.getElementById('msg').textContent = t; };
+  if (LINK_ERROR) {
+    msg(LINK_ERROR === 'expired' ? '⚠️ הקישור מהמייל כבר שומש או שפג תוקפו. כתוב את המייל ולחץ שוב על "שכחתי סיסמה" כדי לקבל קישור חדש (תמיד להשתמש בקישור מהמייל האחרון).' : '⚠️ הקישור מהמייל לא עבד. כתוב את המייל ולחץ שוב על "שכחתי סיסמה".');
+    document.getElementById('msg').style.color = 'var(--amber)';
+    history.replaceState(null, '', '/');
+  }
   document.getElementById('signin').onclick = async () => {
     const { error } = await sb.auth.signInWithPassword({ email: em(), password: pw() });
     if (error) return msg('מייל או סיסמה שגויים'); boot();
@@ -1449,7 +1456,7 @@ async function render() {
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   const { data: { session } } = await sb.auth.getSession();
-  if (RECOVERY && session && !boot.recovered) { boot.recovered = true; return newPasswordView(); }
+  if (RECOVERY && !LINK_ERROR && session && !boot.recovered) { boot.recovered = true; return newPasswordView(); }
   if (RECOVERY && !session) history.replaceState(null, '', '/');  // an old or used link
   if (!session) return loginView();
   $app.innerHTML = '<div class="spinner"></div>';
