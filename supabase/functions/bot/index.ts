@@ -440,15 +440,26 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const { data: hits, error } = await admin.rpc("search_regs", { terms, lim: 14 });
   if (error) return { error: "search", answer: "", sources: [] };
   const pick: any[] = []; let size = 0;
-  for (const h of hits || []) { if (size + h.text.length > 8500) continue; pick.push(h); size += h.text.length; }
+  for (const h of (hits || []).slice(0, 8)) { if (size + h.text.length > 7000) continue; pick.push(h); size += h.text.length; }
+  // sections the picked text points to ("בכפוף להוראות סעיף 14") are pulled in too, from the same regulation
+  const refs = new Map<string, Set<string>>();
+  for (const h of pick) for (const m of h.text.matchAll(/סעיפים?\s*(?:קטן\s*)?\(?([0-9]{1,3})/g)) {
+    if (!refs.has(h.reg_name)) refs.set(h.reg_name, new Set()); refs.get(h.reg_name)!.add(m[1]);
+  }
+  for (const [reg, secs] of refs) {
+    const { data: more } = await admin.from("reg_chunks").select("id,reg_name,chapter,section,title,page,text").eq("reg_name", reg).in("section", [...secs]).limit(12);
+    for (const h of more || []) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 10500) continue; pick.push(h); size += h.text.length; }
+  }
+  for (const h of (hits || []).slice(8)) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 10500) continue; pick.push(h); size += h.text.length; }
   if (!pick.length) return { answer: "לא מצאתי בתקנונים סעיף שעוסק בזה. נסה לנסח את השאלה במילים אחרות, או לפתוח את התקנון הרלוונטי.", sources: [] };
-  const where = (h: any) => `${h.reg_name}${h.section ? ` · סעיף ${h.section}` : ""}${h.title ? ` (${h.title})` : ""} · עמ' ${h.page}`;
+  const where = (h: any) => `${h.reg_name}${h.section ? ` · סעיף ${h.section}` : ""}${h.title ? ` (${h.title})` : ""}`;
   const passages = pick.map((h) => `[#${h.id}] ${where(h)}${h.chapter ? ` · ${h.chapter}` : ""}\n${h.text}`).join("\n\n");
   const res = await groqCall(groqKey, { temperature: 0, max_tokens: 1800, response_format: { type: "json_object" }, messages: [
     { role: "system", content: `אתה עוזר תקנונים לסוכני כדורגל בישראל. ענה אך ורק לפי קטעי התקנונים של ההתאחדות לכדורגל שמצורפים (תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון העברת זכויות, תקנון סוכני כדורגל).
 כללים:
-- עברית פשוטה וברורה, תשובה ישירה בפתיחה ואחריה הפרטים בנקודות קצרות (כל נקודה בשורה, מתחילה ב-"• ").
-- אחרי כל קביעה ציין בסוגריים את המקור: (שם התקנון, סעיף X(תת-סעיף), עמ' Y) כפי שמופיע בכותרת הקטע. אם השאלה נוגעת לכמה תקנונים – שלב ביניהם וציין כל אחד.
+- עברית פשוטה וברורה: משפט או שניים של תשובה ישירה, ואחריהם הפרטים בנקודות קצרות. כל נקודה בשורה נפרדת (הפרד ב-\\n) ומתחילה ב-"• ".
+- אחרי כל קביעה ציין בסוגריים את המקור: (שם התקנון, סעיף X(תת-סעיף)) כפי שמופיע בכותרת הקטע ובתוכו. אם השאלה נוגעת לכמה תקנונים – שלב ביניהם וציין כל אחד.
+- שים לב לחריגים, תנאים והפניות בין סעיפים ("בכפוף ל…", "על אף האמור…") וכלול אותם כשהם רלוונטיים.
 - מספרים, גילים, מועדים, אחוזים וסכומים – בדיוק כפי שכתובים בקטעים. בלי להמציא ובלי ידע חיצוני.
 - אם הקטעים לא עונים על השאלה במלואה – אמור זאת במפורש וציין איזה תקנון כנראה עוסק בזה.
 - אל תתן ייעוץ משפטי אישי; זו הסבר של לשון התקנון.
