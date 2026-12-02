@@ -465,7 +465,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   if (!pick.length) return { answer: "לא מצאתי בתקנונים סעיף שעוסק בזה. נסה לנסח את השאלה במילים אחרות, או לפתוח את התקנון הרלוונטי.", sources: [] };
   const secName = (x: string) => /פסקה/.test(x) ? x : `סעיף ${x}`;
   const where = (h: any) => `${h.reg_name}${h.section ? ` · ${secName(h.section)}` : ""}`;
-  const passages = pick.map((h) => `[#${h.id}] ${where(h)}${h.chapter ? ` · ${h.chapter}` : ""}\n${h.text}`).join("\n\n");
+  const passages = pick.map((h) => `[#${h.id}] ${where(h)}\n${h.text}`).join("\n\n");
   const res = await groqCall(groqKey, { temperature: 0, max_tokens: 1800, response_format: { type: "json_object" }, messages: [
     { role: "system", content: `אתה עוזר תקנונים לסוכני כדורגל בישראל. ענה אך ורק לפי קטעי התקנונים של ההתאחדות לכדורגל שמצורפים (תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון העברת זכויות, תקנון סוכני כדורגל).
 כללים:
@@ -475,6 +475,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
 - מספרים, גילים, מועדים, אחוזים וסכומים – בדיוק כפי שכתובים בקטעים. בלי להמציא ובלי ידע חיצוני.
 - אם הקטעים לא עונים על השאלה במלואה – אמור זאת במפורש וציין איזה תקנון כנראה עוסק בזה.
 - אל תתן ייעוץ משפטי אישי; זו הסבר של לשון התקנון.
+- אם השאלה בכלל לא עוסקת בתקנונים (תוצאות, שחקנים, חדשות וכד') – ענה במשפט אחד שעוזר התקנונים עונה רק על שאלות לפי התקנונים, ולשאר השאלות יש את העוזר הכללי של האפליקציה; used ריק.
 - בתוך התשובה אל תכתוב את מספרי הקטעים (#).
 החזר JSON בלבד: {"answer":"...","used":[מספרי הקטעים (#) שעליהם התשובה נשענת]}` },
     { role: "user", content: `${hist ? `השיחה עד עכשיו:\n${hist}\n\n` : ""}השאלה: ${q}\n\nקטעי התקנונים:\n${passages}` }] }, GROQ_MODELS);
@@ -485,7 +486,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const { data: u } = await admin.from("reg_chunks").select("reg_name,url").in("id", pick.map((h) => h.id));
   for (const r of u || []) urls[r.reg_name] = r.url;
   const src = pick.filter((h) => used.includes(+h.id));
-  return { answer, sources: (src.length ? src : pick.slice(0, 3)).map((h) => ({ reg: h.reg_name, section: h.section, title: h.title, page: h.page, url: urls[h.reg_name] ? `${urls[h.reg_name]}#page=${h.page}` : null })) };
+  return { answer, sources: src.map((h) => ({ reg: h.reg_name, section: h.section, title: h.title, page: h.page, url: urls[h.reg_name] ? `${urls[h.reg_name]}#page=${h.page}` : null })) };
 }
 
 Deno.serve(async (req) => {
