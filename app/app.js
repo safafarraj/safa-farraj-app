@@ -271,10 +271,12 @@ route(/^\/?$/, () => {
       <button data-go="#/tracked" class="pitch" style="text-align:right;border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:16px;height:168px;display:flex;flex-direction:column;justify-content:space-between">
         <span style="font-size:13px;font-weight:700">שחקנים במעקב</span><span class="num" style="font-size:88px;color:var(--lime)">${tracked.length}</span><span class="muted" style="font-size:12px;font-weight:600">כל השחקנים ←</span></button>
     </div>
+    <button data-go="#/windows" class="card" style="width:100%;text-align:right;display:flex;align-items:center;gap:12px;padding:14px 16px;border-color:rgba(245,197,66,.35)">
+      <span style="font-size:26px">🪟</span><span style="flex:1;min-width:0"><b style="display:block">חלונות העברות</b><span id="winNext" class="muted" style="font-size:12px">מועדים לפי ליגה ושנתון</span></span><span style="color:var(--lime)">←</span></button>
     <p class="sec">היום</p>
     <div id="today" class="stack"><div class="spinner"></div></div>
   </div>`);
-  loadToday();
+  loadToday(); loadWindowsHint();
 });
 
 function greeting() {
@@ -1299,9 +1301,73 @@ actions.botSend = async () => {
   if (S.pendingConfirm) { const d = S.pendingConfirm; S.pendingConfirm = null; d.type === 'confirm_move' ? confirmMove(d) : confirmDelete(d); }
 };
 
+// ---------------------------------------------------------------- transfer windows
+// which window a league belongs to (same rules as window_category() in the database)
+function windowCategory(league) {
+  if (!league) return null;
+  if (/ילדים|טרום/.test(league)) return 'yeladim';
+  if (/נוער|נערים/.test(league)) {
+    if (/נוער על|העל לנוער|נוער לאומית|לאומית לנוער/.test(league)) return 'noar_al';
+    if (/נערים [אבג]'? ?על/.test(league)) return 'nearim_al';
+    if (/ארצית|לאומית/.test(league)) return 'artzit';
+    return 'mehozit';
+  }
+  if (/ליגת העל|לאומית/.test(league)) return 'premier';
+  if (/ליגה א'/.test(league)) return 'liga_a';
+  return null;
+}
+async function loadWindows() {
+  if (S.windows) return S.windows;
+  const [c, w] = await Promise.all([sb.from('window_categories').select('*').order('sort'), sb.from('transfer_windows').select('*').order('sort')]);
+  return (S.windows = { cats: c.data || [], wins: w.data || [] });
+}
+const dayDiff = (iso) => Math.round((new Date(iso + 'T00:00:00') - new Date(todayIso() + 'T00:00:00')) / 864e5);
+function windowState(w) {
+  const t = todayIso();
+  if (w.closes && w.closes < t) return { cls: 'D', txt: 'נסגר', past: true };
+  if (!w.closes && w.close_note && (!w.opens || w.opens <= t)) return { cls: 'D', txt: 'נסגר', past: true };
+  if (w.opens && w.opens > t) { const d = dayDiff(w.opens); return { cls: 'up', txt: `נפתח בעוד ${d === 1 ? 'יום' : d + ' ימים'}`, next: d }; }
+  const d = w.closes ? dayDiff(w.closes) : null;
+  return { cls: 'W', txt: d === 0 ? 'פתוח · היום האחרון' : d != null ? `פתוח · נסגר בעוד ${d === 1 ? 'יום' : d + ' ימים'}` : 'פתוח', open: true, next: d };
+}
+async function loadWindowsHint() {
+  const { cats, wins } = await loadWindows(); const el = document.getElementById('winNext'); if (!el) return;
+  const used = new Set(S.players.map((p) => windowCategory(p.league_name)));
+  const live = wins.filter((w) => used.has(w.category)).map((w) => ({ w, s: windowState(w) })).filter((x) => !x.s.past);
+  const open = live.find((x) => x.s.open);
+  const nxt = live.filter((x) => !x.s.open).sort((a, b) => a.w.opens.localeCompare(b.w.opens))[0];
+  if (open) el.textContent = `${open.s.txt} · ${(cats.find((c) => c.code === open.w.category) || {}).title || ''}`;
+  else if (nxt) el.textContent = `החלון הבא נפתח ב־${fmtDateFull(nxt.w.opens)} (בעוד ${nxt.s.next} ימים)`;
+}
+route(/^\/windows$/, async () => {
+  shell('חלונות העברות', '<div class="spinner"></div>', { back: true });
+  const [{ cats, wins }] = await Promise.all([loadWindows(), S.alertOff ? null : loadAlertSwitches()]);
+  const byCat = (code, kind) => S.players.filter((p) => p.kind === kind && windowCategory(p.league_name) === code);
+  const chips = (list, label) => list.length ? `<div style="font-size:12px;line-height:1.7"><span class="muted">${label}: </span>${list.map((p) => `<a href="#/player/${p.id}" style="color:inherit;text-decoration:none;white-space:nowrap;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:1px 8px;margin-inline-end:4px;display:inline-block">${esc(p.name)}</a>`).join('')}</div>` : '';
+  const winRow = (w) => { const st = windowState(w);
+    const dates = w.opens && w.closes ? `${fmtDateFull(w.opens)} – ${fmtDateFull(w.closes)}` : w.closes ? `עד ${fmtDateFull(w.closes)}` : w.opens ? `נפתח ${fmtDateFull(w.opens)}` : '';
+    return `<div class="row" style="align-items:flex-start;gap:8px;${st.past ? 'opacity:.6' : ''}"><span style="flex:1;min-width:0"><b style="display:block">${esc(w.label)}</b><span class="muted" style="font-size:12px;line-height:1.5">${dates}${w.open_note ? ` · נפתח ${esc(w.open_note)}` : ''}${w.close_note ? `<br>${esc(w.close_note)}` : ''}</span></span><span class="pill ${st.cls}" style="flex-shrink:0;white-space:nowrap">${st.txt}</span></div>`; };
+  const cards = cats.map((c) => {
+    const mine = byCat(c.code, 'mine'), tr = byCat(c.code, 'tracked'), has = mine.length + tr.length;
+    return { has, html: `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px;${has ? 'border-color:rgba(200,240,60,.35)' : ''}">
+      <div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:16px">${esc(c.title)}</div><div class="muted" style="font-size:12px">${esc(c.leagues)}</div></div>${bellSwitch('window_' + c.code)}</div>
+      <div style="font-size:13px;line-height:1.5">${esc(c.description || '')}</div>
+      <div>${wins.filter((w) => w.category === c.code).map(winRow).join('')}</div>
+      ${chips(mine, 'השחקנים שלי')}${chips(tr, 'במעקב')}
+      ${has ? '' : '<div class="muted" style="font-size:12px">אין לך כרגע שחקנים בליגות האלה – לא יישלחו התראות.</div>'}</div>` };
+  });
+  cards.sort((a, b) => (b.has > 0) - (a.has > 0));
+  const el = document.querySelector('main'); if (!el || location.hash !== '#/windows') return;
+  el.innerHTML = `<div class="stack">
+    <div class="muted" style="font-size:12px;line-height:1.5">עונת 2026/27 · המועדים לפי ההתאחדות לכדורגל ומנהלת הליגות. כל שחקן משויך אוטומטית לחלון של הליגה שבה הוא רשום. 🔔 צהוב – יישלחו התראות לליגה הזו; לחיצה מכבה.</div>
+    ${cards.map((x) => x.html).join('')}
+    ${!S.alertOff || alertOn('window') ? '' : '<div class="card muted" style="padding:12px;font-size:13px">ההתראות על חלונות העברות כבויות כרגע בעמוד המדיניות.</div>'}
+  </div>`;
+});
+
 // ---------------------------------------------------------------- alerts
 function alertCard(n) {
-  const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)', day_eve: 'var(--lime)', day_morning: 'var(--lime)' }[n.kind] || 'var(--lime)';
+  const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)', day_eve: 'var(--lime)', day_morning: 'var(--lime)', window: '#F5C542' }[n.kind] || 'var(--lime)';
   const when = new Date(n.scheduled_for || n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   return `<button class="card" data-go="#${esc(n.url || '/')}" style="width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;${n.read_at ? 'opacity:.75' : ''}">
     <span class="dot" style="background:${color}"></span>
@@ -1312,34 +1378,35 @@ function alertCard(n) {
 // routine alerts: shown under "כל ההתראות" and cleared at the end of each round (Monday–Sunday)
 const POLICY = [
   ['🔔 איפה רואים אותן', 'בלחיצה על הפעמון, בעמוד "כל ההתראות". מוצגות רק ההתראות של המחזור הנוכחי (שני עד ראשון – משחק ביום ראשון שייך למחזור של שישי-שבת). כשכל משחקי המחזור מסתיימים ההתראות שלו נמחקות; ההתראות החשובות נשמרות בעמוד נפרד.'],
-  ['📅 לוח משחקים לסוף השבוע', 'כל יום רביעי ב־20:00. שתי התראות נפרדות – לשחקנים שלי ולשחקנים במעקב – שלוח המשחקים של הסופ״ש הקרוב מוכן באפליקציה.'],
-  ['🌙 משחקים מחר', 'כל ערב ב־22:00, ורק אם למחרת יש משחקים. רשימת כל המשחקים של מחר: שעה, שתי הקבוצות ואילו מהשחקנים משחקים. בנפרד לשחקנים שלי ולשחקנים במעקב.'],
-  ['☀️ משחקים היום', 'כל בוקר ב־08:00, ורק אם באותו יום יש משחקים. אותה רשימה – המשחקים של היום, השעות והשחקנים. בנפרד לשחקנים שלי ולשחקנים במעקב.'],
-  ['⏰ לפני משחק', 'חצי שעה לפני שעת הפתיחה של כל משחק: השחקנים, שתי הקבוצות, השעה, המגרש והאם כל שחקן בהרכב.'],
-  ['📋 הרכב פורסם', 'אם בחצי השעה שלפני המשחק ההרכב עוד לא היה באתר ההתאחדות – התראה נוספת ברגע שהוא מתפרסם: בהרכב, על הספסל או לא בסגל.'],
-  ['⚽ במהלך המשחק', 'שער, חילוף, כרטיס צהוב או אדום של אחד השחקנים – ברגע שהאירוע מופיע באתר ההתאחדות (האתר נבדק כל 10 דקות בזמן משחק).'],
-  ['🏁 סיום משחק', 'שעתיים אחרי שעת הפתיחה של כל משחק: תזכורת שהמשחק הסתיים, עם השחקנים, שתי הקבוצות ושעת הפתיחה.'],
-  ['📊 דוח משחק', 'ברגע שכל פרטי המשחק עולים לאתר ההתאחדות: תוצאה (ניצחון בירוק, הפסד באדום), הרכב, דקות ושערים של השחקן.'],
-  ['📈 כל הדוחות מוכנים', 'בימי שישי ושבת ב־20:00, אם באותו יום היו משחקים: כמה דוחות משחק מחכים לך, בנפרד לשחקנים שלי ולשחקנים במעקב.'],
-  ['🗓️ סיכום שבועי', 'מיד אחרי שהמשחק האחרון של השבוע הסתיים וכל פרטיו באתר: לכל שחקן – תוצאה, דקות ושערים בכל משחק. אם לא היו משחקים – ביום ראשון ב־08:00. נשאר גלוי עד סוף המחזור הבא.'],
-  ['🎂 ימי הולדת', 'ב־08:00 בבוקר ביום ההולדת של שחקן או של המאמן שלו (כשתאריך הלידה המלא שמור באפליקציה).'],
+  ['📅 לוח משחקים לסוף השבוע', 'כל יום רביעי ב־20:00. שתי התראות נפרדות – לשחקנים שלי ולשחקנים במעקב – שלוח המשחקים של הסופ״ש הקרוב מוכן באפליקציה.', 'weekly_schedule'],
+  ['🌙 משחקים מחר', 'כל ערב ב־22:00, ורק אם למחרת יש משחקים. רשימת כל המשחקים של מחר: שעה, שתי הקבוצות ואילו מהשחקנים משחקים. בנפרד לשחקנים שלי ולשחקנים במעקב.', 'day_eve'],
+  ['☀️ משחקים היום', 'כל בוקר ב־08:00, ורק אם באותו יום יש משחקים. אותה רשימה – המשחקים של היום, השעות והשחקנים. בנפרד לשחקנים שלי ולשחקנים במעקב.', 'day_morning'],
+  ['⏰ לפני משחק', 'חצי שעה לפני שעת הפתיחה של כל משחק: השחקנים, שתי הקבוצות, השעה, המגרש והאם כל שחקן בהרכב.', 'pregame'],
+  ['📋 הרכב פורסם', 'אם בחצי השעה שלפני המשחק ההרכב עוד לא היה באתר ההתאחדות – התראה נוספת ברגע שהוא מתפרסם: בהרכב, על הספסל או לא בסגל.', 'lineup'],
+  ['⚽ במהלך המשחק', 'שער, חילוף, כרטיס צהוב או אדום של אחד השחקנים – ברגע שהאירוע מופיע באתר ההתאחדות (האתר נבדק כל 10 דקות בזמן משחק).', 'event'],
+  ['🏁 סיום משחק', 'שעתיים אחרי שעת הפתיחה של כל משחק: תזכורת שהמשחק הסתיים, עם השחקנים, שתי הקבוצות ושעת הפתיחה.', 'game_end'],
+  ['📊 דוח משחק', 'ברגע שכל פרטי המשחק עולים לאתר ההתאחדות: תוצאה (ניצחון בירוק, הפסד באדום), הרכב, דקות ושערים של השחקן.', 'report'],
+  ['📈 כל הדוחות מוכנים', 'בימי שישי ושבת ב־20:00, אם באותו יום היו משחקים: כמה דוחות משחק מחכים לך, בנפרד לשחקנים שלי ולשחקנים במעקב.', 'reports_ready'],
+  ['🗓️ סיכום שבועי', 'מיד אחרי שהמשחק האחרון של השבוע הסתיים וכל פרטיו באתר: לכל שחקן – תוצאה, דקות ושערים בכל משחק. אם לא היו משחקים – ביום ראשון ב־08:00. נשאר גלוי עד סוף המחזור הבא.', 'weekly_summary'],
+  ['🎂 ימי הולדת', 'ב־08:00 בבוקר ביום ההולדת של שחקן או של המאמן שלו (כשתאריך הלידה המלא שמור באפליקציה).', 'birthday'],
 ];
 // important alerts: kept forever under "התראות חשובות"
 const POLICY_IMP = [
   ['⭐ איפה רואים אותן', 'בלחיצה על הפעמון, בעמוד "התראות חשובות". ההתראות האלה לא נמחקות בסוף המחזור – הן נשמרות עד שתמחק אותן.'],
-  ['📄 חוזה עם המועדון מסתיים', 'ב־09:00 בבוקר, חצי שנה, 3 חודשים, חודש, שבוע ויום לפני תאריך הסיום של החוזה. המשמעות: הזמן להתחיל לטפל בהמשך – הארכה, אופציה או מעבר.'],
-  ['📄 הסכם השאלה מסתיים', 'ב־09:00 בבוקר, חצי שנה, 3 חודשים, חודש, שבוע ויום לפני סיום ההשאלה. המשמעות: השחקן עומד לחזור לקבוצת האם – כדאי להחליט מראש על הצעד הבא.'],
-  ['📄 הסכם ייצוג (עם הסוכן) מסתיים', 'ב־09:00 בבוקר, 4 חודשים, חודשיים, חודש, שבוע ויום לפני תום התוקף. המשמעות: הזמן לחדש את הסכם הייצוג עם השחקן.'],
-  ['❗ שחקן לא שותף', 'אחרי כל משחק שהסתיים שבו השחקן לא שיחק אף דקה (ישב על הספסל או לא היה בסגל). אם גם במשחקים הבאים הוא לא משחק, לא נפתחת התראה חדשה – אותה התראה מתעדכנת למספר המשחקים ברצף ("לא שותף 3 משחקים ברצף"), עוברת לראש הרשימה ונשלחת שוב. כשהשחקן חוזר לשחק והרצף נשבר – רצף חדש יקבל התראה חדשה. לא נשלחת בליגות ילדים, שבהן אין דקות באתר.'],
-  ['⏱️ דקות משחק לפי החוזה', 'כשאחוז הדקות של השחקן עובר מעל ההתחייבות בחוזה מול המועדון ("חזר לירוק") או יורד מתחתיה ("ירד לאדום"). המשמעות: באדום – המועדון לא עומד כרגע בהתחייבות הדקות שבחוזה.'],
-  ['👔 החלפת מאמן', 'כשבאתר ההתאחדות מתחלף המאמן של הקבוצה של אחד השחקנים. המשמעות: כדאי ליצור קשר עם המאמן החדש.'],
-  ['🔁 החלפת קבוצה', 'כשהשחקן רשום באתר ההתאחדות בקבוצה אחרת מזו שהייתה שמורה אצלך.'],
-  ['🔑 מפתח החיבור ל-GitHub עומד לפוג', 'חודש ושבוע לפני שפג תוקף המפתח שמפעיל את עדכוני הנתונים מאתר ההתאחדות (פג ב־28/02/2027). המשמעות: צריך ליצור מפתח חדש, אחרת העדכונים יפסיקו לרוץ.'],
-  ['🔄 השאלה חדשה', 'כשמופיעה השאלה של השחקן בדף "השאלות / החלפות / שחרורים" של הקבוצה באתר ההתאחדות (נבדק פעם ביום). השחקן מסומן "מושאל", ונפתח לו כרטיס "הסכם השאלה" בלשונית החוזים כדי להעלות את ההסכם.'],
+  ['📄 חוזה עם המועדון מסתיים', 'ב־09:00 בבוקר, חצי שנה, 3 חודשים, חודש, שבוע ויום לפני תאריך הסיום של החוזה. המשמעות: הזמן להתחיל לטפל בהמשך – הארכה, אופציה או מעבר.', 'contract_club'],
+  ['📄 הסכם השאלה מסתיים', 'ב־09:00 בבוקר, חצי שנה, 3 חודשים, חודש, שבוע ויום לפני סיום ההשאלה. המשמעות: השחקן עומד לחזור לקבוצת האם – כדאי להחליט מראש על הצעד הבא.', 'contract_loan'],
+  ['📄 הסכם ייצוג (עם הסוכן) מסתיים', 'ב־09:00 בבוקר, 4 חודשים, חודשיים, חודש, שבוע ויום לפני תום התוקף. המשמעות: הזמן לחדש את הסכם הייצוג עם השחקן.', 'contract_agent'],
+  ['❗ שחקן לא שותף', 'אחרי כל משחק שהסתיים שבו השחקן לא שיחק אף דקה (ישב על הספסל או לא היה בסגל). אם גם במשחקים הבאים הוא לא משחק, לא נפתחת התראה חדשה – אותה התראה מתעדכנת למספר המשחקים ברצף ("לא שותף 3 משחקים ברצף"), עוברת לראש הרשימה ונשלחת שוב. כשהשחקן חוזר לשחק והרצף נשבר – רצף חדש יקבל התראה חדשה. לא נשלחת בליגות ילדים, שבהן אין דקות באתר.', 'missed_two'],
+  ['⏱️ דקות משחק לפי החוזה', 'כשאחוז הדקות של השחקן עובר מעל ההתחייבות בחוזה מול המועדון ("חזר לירוק") או יורד מתחתיה ("ירד לאדום"). המשמעות: באדום – המועדון לא עומד כרגע בהתחייבות הדקות שבחוזה.', 'minutes_color'],
+  ['👔 החלפת מאמן', 'כשבאתר ההתאחדות מתחלף המאמן של הקבוצה של אחד השחקנים. המשמעות: כדאי ליצור קשר עם המאמן החדש.', 'coach_change'],
+  ['🔁 החלפת קבוצה', 'כשהשחקן רשום באתר ההתאחדות בקבוצה אחרת מזו שהייתה שמורה אצלך.', 'team_change'],
+  ['🔑 מפתח החיבור ל-GitHub עומד לפוג', 'חודש ושבוע לפני שפג תוקף המפתח שמפעיל את עדכוני הנתונים מאתר ההתאחדות (פג ב־28/02/2027). המשמעות: צריך ליצור מפתח חדש, אחרת העדכונים יפסיקו לרוץ.', 'token'],
+  ['🪟 חלון העברות', 'ב־09:00 בבוקר ביום שהחלון נפתח, שבועיים, שבוע, 3 ימים ויום לפני שהוא נסגר, וביום האחרון. לכל ליגה ושנתון המועדים שלהם, עם רשימת השחקנים שלך באותה ליגה (בנפרד לשחקנים שלי ולשחקנים במעקב). את ההתראות של כל ליגה בנפרד אפשר להדליק או לכבות בעמוד "חלונות העברות".', 'window'],
+  ['🔄 השאלה חדשה', 'כשמופיעה השאלה של השחקן בדף "השאלות / החלפות / שחרורים" של הקבוצה באתר ההתאחדות (נבדק פעם ביום). השחקן מסומן "מושאל", ונפתח לו כרטיס "הסכם השאלה" בלשונית החוזים כדי להעלות את ההסכם.', 'loan'],
 ];
 
 // two pages behind the bell: this round's alerts (cleared when the round is over) and the important ones (kept)
-const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'minutes_color', 'team_change', 'token'];
+const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'minutes_color', 'team_change', 'token', 'window'];
 route(/^\/alerts$/, async () => {
   const t = S.ui.alertsTab || 'all';
   shell('מרכז התראות', `<div class="stack">
@@ -1369,11 +1436,29 @@ const BOT_POLICY = [
   ['הסרת שחקן', 'רק אחרי אישור מפורש שלך בשיחה. הנתונים נשמרים.'],
   ['מה העוזר לא עושה', 'לא משנה נתונים שמגיעים מאתר ההתאחדות (משחקים, דקות, שערים, כרטיסים) – הם מתעדכנים אוטומטית.'],
 ];
-const policyList = (list) => `<div class="card">${list.map(([t, d], i) => `<div class="row" style="align-items:flex-start;justify-content:flex-start"><span class="num" style="width:28px;font-size:30px;color:var(--lime);text-align:center;flex-shrink:0">${i + 1}</span><div><div style="font-weight:700">${t}</div><div class="muted" style="font-size:13px;line-height:1.45">${d}</div></div></div>`).join('')}</div>`;
-route(/^\/policy$/, () => {
+// on/off switch for one kind of alert: a yellow bell when on, an empty bell when off
+const BELL = (on) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
+const alertOn = (k) => !(S.alertOff || new Set()).has(k);
+const bellSwitch = (k) => `<button class="abell ${alertOn(k) ? 'on' : ''}" data-act="alertToggle" data-k="${k}" aria-pressed="${alertOn(k)}" aria-label="${alertOn(k) ? 'כיבוי ההתראה' : 'הדלקת ההתראה'}">${BELL(alertOn(k))}</button>`;
+async function loadAlertSwitches() {
+  const { data } = await sb.from('alert_settings').select('key,enabled');
+  S.alertOff = new Set((data || []).filter((r) => !r.enabled).map((r) => r.key));
+}
+actions.alertToggle = async (el) => {
+  const k = el.dataset.k, on = !alertOn(k);
+  const { error } = await sb.rpc('set_alert_enabled', { k, on_: on });
+  if (error) return toast('השינוי לא נשמר');
+  on ? S.alertOff.delete(k) : S.alertOff.add(k);
+  el.outerHTML = bellSwitch(k);
+  toast(on ? '🔔 ההתראה הודלקה' : '🔕 ההתראה כובתה');
+};
+const policyList = (list) => `<div class="card">${list.map(([t, d, k], i) => `<div class="row" style="align-items:flex-start;justify-content:flex-start;gap:10px"><span class="num" style="width:28px;font-size:30px;color:var(--lime);text-align:center;flex-shrink:0">${i + 1}</span><div style="flex:1;min-width:0"><div style="font-weight:700">${t}</div><div class="muted" style="font-size:13px;line-height:1.45">${d}</div></div>${k ? bellSwitch(k) : ''}</div>`).join('')}</div>`;
+route(/^\/policy$/, async () => {
+  if (!S.alertOff) await loadAlertSwitches();
   const t = S.ui.policyTab || 'alerts';
   shell('מדיניות', `<div class="stack">
     <div class="seg"><button class="${t === 'alerts' ? 'on' : ''}" data-act="policyTab" data-t="alerts">התראות שוטפות</button><button class="${t === 'imp' ? 'on' : ''}" data-act="policyTab" data-t="imp">⭐ התראות חשובות</button><button class="${t === 'bot' ? 'on' : ''}" data-act="policyTab" data-t="bot">עוזר</button></div>
+    ${t === 'bot' ? '' : '<div class="muted" style="font-size:12px">🔔 צהוב – ההתראה פעילה. לחיצה על הפעמון מכבה או מדליקה אותה.</div>'}
     ${policyList(t === 'bot' ? BOT_POLICY : t === 'imp' ? POLICY_IMP : POLICY)}
   </div>`, { tab: 'policy' });
 });
