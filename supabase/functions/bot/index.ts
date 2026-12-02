@@ -40,7 +40,7 @@ const TOOLS = [
     input_schema: { type: "object", properties: { ifa: { type: "string" }, kind: { type: "string", enum: ["mine", "tracked"] } }, required: ["ifa", "kind"] } },
   { name: "remove_player", description: "Stop following a player (data kept). Only after the agent explicitly confirmed in chat.",
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, confirmed_by_user: { type: "boolean" } }, required: ["player_id", "confirmed_by_user"] } },
-  { name: "find_games", description: "The player's team games in a season (default current): game_id, date, teams, score, and the player's status, minutes, goals, assists. Filter by opponent or date.",
+  { name: "find_games", description: "A player's season: totals (minutes played/possible/%, starts, goals, assists), the next games and the latest results. With opponent or date (YYYY-MM-DD) – those games only.",
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, season_id: { type: "integer" }, opponent: { type: "string" }, date: { type: "string" } }, required: ["player_id"] } },
   { name: "attach_media", description: "Attach a video/photo the agent sent to a player (file_path from the attachment list).",
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, file_path: { type: "string" }, media_type: { type: "string", enum: ["video", "photo"] }, game_description: { type: "string" }, action_type: { type: "string" }, taken_on: { type: "string" } }, required: ["player_id", "file_path", "media_type"] } },
@@ -620,20 +620,37 @@ Deno.serve(async (req) => {
         return error ? { error: error.message } : { ok: true };
       }
       case "find_games": {
-        const { data: p } = await sb.from("players").select("id,ifa_team_id,current_season_id").eq("id", i.player_id).single();
+        const { data: p } = await sb.from("players").select("id,ifa_team_id,ifa_league_id,current_season_id,transfer_status,loan_start").eq("id", i.player_id).single();
         if (!p) return { error: "שחקן לא נמצא" };
         const sid = i.season_id || p.current_season_id || 28;
-        let teamId = p.ifa_team_id;
+        let teamId = p.ifa_team_id, leagueId = p.ifa_league_id;
         if (sid !== p.current_season_id) {
-          const { data: ps } = await sb.from("player_seasons").select("ifa_team_id").eq("player_id", p.id).eq("season_id", sid).maybeSingle();
-          teamId = ps?.ifa_team_id;
+          const { data: ps } = await sb.from("player_seasons").select("ifa_team_id,ifa_league_id").eq("player_id", p.id).eq("season_id", sid).maybeSingle();
+          teamId = ps?.ifa_team_id; leagueId = ps?.ifa_league_id;
         }
-        let q = sb.from("games").select("id,game_date,kickoff_time,competition,home_team,away_team,home_score,away_score,status,game_players(player_id,status,minutes,goals,assists,excluded_from_contract)").eq("season_id", sid).eq("ifa_team_id", teamId).order("game_date");
-        if (i.date) q = q.eq("game_date", i.date);
-        const { data } = await q;
-        let rows = (data || []).map((g: any) => ({ ...g, me: (g.game_players || []).find((x: any) => x.player_id === p.id) || null, game_players: undefined }));
-        if (i.opponent) rows = rows.filter((g: any) => (g.home_team + " " + g.away_team).includes(i.opponent));
-        return rows.slice(-25).map(({ id, ...g }: any) => ({ game_id: id, ...g }));
+        const { data: lg } = await sb.from("leagues").select("game_length_min").eq("ifa_league_id", leagueId).eq("season_id", sid).maybeSingle();
+        const L = lg?.game_length_min || 90;
+        const { data } = await sb.from("games").select("id,game_date,kickoff_time,competition,home_team,away_team,home_score,away_score,status,venue,game_players(player_id,status,minutes,goals,assists,excluded_from_contract)").eq("season_id", sid).eq("ifa_team_id", teamId).order("game_date");
+        const rows = (data || []).map((g: any) => ({ ...g, me: (g.game_players || []).find((x: any) => x.player_id === p.id) || null, game_players: undefined }));
+        const show = ({ id, ...g }: any) => ({ game_id: id, ...g });
+        const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
+        if (i.date || i.opponent) {
+          const d = /^\d{4}-\d{2}-\d{2}$/.test(String(i.date || "")) ? i.date : null;
+          return rows.filter((g: any) => (!d || g.game_date === d) && (!i.opponent || (g.home_team + " " + g.away_team).includes(i.opponent))).slice(0, 10).map(show);
+        }
+        // the season in numbers (on loan: from the loan start), the next games and the latest results
+        const since = sid === p.current_season_id && p.transfer_status === "loan" && p.loan_start ? p.loan_start : "";
+        const fin = rows.filter((g: any) => g.status === "final" && (!since || g.game_date >= since));
+        const counted = fin.filter((g: any) => !(g.me && (g.me.excluded_from_contract || g.me.status === "played")));
+        const played = counted.reduce((a: number, g: any) => a + (g.me?.minutes || 0), 0);
+        return {
+          season: { finished_games: fin.length, minutes_played: played, possible_minutes: counted.length * L, minutes_pct: counted.length ? Math.round(1000 * played / (counted.length * L)) / 10 : null,
+            game_length: L, started: fin.filter((g: any) => g.me?.status === "starter").length, came_on: fin.filter((g: any) => g.me?.status === "sub_in").length,
+            not_used: fin.filter((g: any) => !g.me || ["bench", "not_in_squad"].includes(g.me.status)).length,
+            goals: fin.reduce((a: number, g: any) => a + (g.me?.goals || 0), 0), assists: fin.reduce((a: number, g: any) => a + (g.me?.assists || 0), 0), ...(since ? { counted_from: since } : {}) },
+          next_games: rows.filter((g: any) => g.status !== "final" && g.game_date >= today).slice(0, 3).map(show),
+          recent_games: fin.slice(-6).map(show),
+        };
       }
       case "update_game_player": {
         const v: Record<string, unknown> = {};
