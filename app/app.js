@@ -1450,7 +1450,10 @@ function newPasswordView(fromSettings = false) {
     if (a.length < 8) return msg('הסיסמה צריכה להיות באורך 8 תווים לפחות');
     if (a !== b) return msg('שתי הסיסמאות לא זהות');
     const { error } = await sb.auth.updateUser({ password: a });
-    if (error) return msg(/session|expired|invalid/i.test(error.message) ? 'הקישור פג תוקף. חזור למסך הכניסה ובקש מייל חדש.' : 'לא הצלחתי לשמור: ' + error.message);
+    if (error) return msg(/different from the old|same_password/i.test(error.message + error.code) ? 'זו הסיסמה הנוכחית שלך – אפשר פשוט להיכנס איתה, או לבחור סיסמה אחרת.'
+      : /weak|short|characters/i.test(error.message) ? 'הסיסמה חלשה מדי. בחר סיסמה ארוכה יותר, עם אותיות ומספרים.'
+      : /session|expired|invalid|jwt/i.test(error.message) ? 'הקישור פג תוקף. חזור למסך הכניסה ובקש מייל חדש.'
+      : 'לא הצלחתי לשמור את הסיסמה. נסה שוב בעוד רגע.');
     recoveryMode = false; history.replaceState(null, '', '/'); toast('הסיסמה עודכנה ✅');
     if (fromSettings) { location.hash = '#/settings'; render(); } else boot();
   };
