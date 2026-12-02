@@ -7,6 +7,8 @@ const SUPABASE_KEY = 'sb_publishable_L6cOYyrPJLlkVc045WG6Bg_wFXjEYoh'; // publis
 const RECOVERY = new URLSearchParams(location.search).has('reset') || /type=recovery/.test(location.hash);
 // a used or expired email link comes back with an error in the address: say so on the sign-in screen
 const LINK_ERROR = /error_code=|error=/.test(location.hash) ? (/expired|not.?found|invalid/i.test(decodeURIComponent(location.hash)) ? 'expired' : 'error') : '';
+// while this is on, the only screen is "new password" (nothing else may draw over it)
+let recoveryMode = RECOVERY && !LINK_ERROR;
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
 const $app = document.getElementById('app');
@@ -1361,6 +1363,7 @@ route(/^\/settings$/, async () => {
     <div class="muted" style="font-size:12px">מכשירים רשומים: ${subs?.length || 0}</div>
     <p class="sec">סנכרון מול ההתאחדות</p>
     <div class="card" style="padding:14px;font-size:14px">עדכון אחרון: ${last?.value?.at ? new Date(last.value.at + 'Z').toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }) : '-'}<br><span class="muted" style="font-size:12px">הנתונים מתעדכנים אוטומטית כל 10 דקות.</span></div>
+    <button class="btn2" data-act="changePassword">שינוי סיסמה</button>
     <button class="btn2" data-act="logout">התנתקות</button>
   </div>`, { tab: 'settings' });
 });
@@ -1431,13 +1434,15 @@ function loginView() {
   };
 }
 
-// new password after the "reset password" email
-function newPasswordView() {
+actions.changePassword = () => newPasswordView(true);
+// new password: after the "reset password" email, or from the settings (fromSettings: with a way back)
+function newPasswordView(fromSettings = false) {
   $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 60px)"><div class="stack" style="align-items:stretch">
     <div class="num" style="font-size:44px;text-align:center">סיסמה חדשה</div>
     <label class="lbl">סיסמה חדשה (8 תווים לפחות)<input class="field" id="np1" type="password" autocomplete="new-password"></label>
     <label class="lbl">שוב את הסיסמה החדשה<input class="field" id="np2" type="password" autocomplete="new-password"></label>
-    <button class="btn" id="npsave">שמירה וכניסה</button>
+    <button class="btn" id="npsave">${fromSettings ? 'שמירת הסיסמה' : 'שמירה וכניסה'}</button>
+    ${fromSettings ? '<button class="btn2" id="npback">ביטול</button>' : ''}
     <div id="npmsg" class="muted" style="font-size:13px;text-align:center"></div></div></main>`;
   const msg = (t) => { document.getElementById('npmsg').textContent = t; };
   document.getElementById('npsave').onclick = async () => {
@@ -1446,12 +1451,15 @@ function newPasswordView() {
     if (a !== b) return msg('שתי הסיסמאות לא זהות');
     const { error } = await sb.auth.updateUser({ password: a });
     if (error) return msg(/session|expired|invalid/i.test(error.message) ? 'הקישור פג תוקף. חזור למסך הכניסה ובקש מייל חדש.' : 'לא הצלחתי לשמור: ' + error.message);
-    history.replaceState(null, '', '/'); toast('הסיסמה עודכנה ✅'); boot();
+    recoveryMode = false; history.replaceState(null, '', '/'); toast('הסיסמה עודכנה ✅');
+    if (fromSettings) { location.hash = '#/settings'; render(); } else boot();
   };
+  const back = document.getElementById('npback'); if (back) back.onclick = () => render();
 }
 
 // ---------------------------------------------------------------- boot
 async function render() {
+  if (recoveryMode) return newPasswordView();
   const path = (location.hash || '#/').slice(1) || '/';
   for (const [re, fn] of routes) { const m = path.match(re); if (m) { try { await fn(m); } catch (e) { console.error(e); } return; } }
   go('#/');
@@ -1460,8 +1468,8 @@ async function render() {
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   const { data: { session } } = await sb.auth.getSession();
-  if (RECOVERY && !LINK_ERROR && session && !boot.recovered) { boot.recovered = true; return newPasswordView(); }
-  if (RECOVERY && !session) history.replaceState(null, '', '/');  // an old or used link
+  if (recoveryMode && session) return newPasswordView();
+  if (RECOVERY && !session) { recoveryMode = false; history.replaceState(null, '', '/'); }  // an old or used link
   if (!session) return loginView();
   $app.innerHTML = '<div class="spinner"></div>';
   try {
@@ -1471,5 +1479,5 @@ async function boot() {
   } catch (e) { console.error(e); $app.innerHTML = '<main><div class="card" style="padding:16px;margin-top:80px">שגיאה בטעינת הנתונים. נסה לרענן.</div></main>'; return; }
   render();
 }
-sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') loginView(); if (ev === 'PASSWORD_RECOVERY') { boot.recovered = true; setTimeout(newPasswordView, 0); } });
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') loginView(); if (ev === 'PASSWORD_RECOVERY') { recoveryMode = true; newPasswordView(); } });
 boot();
