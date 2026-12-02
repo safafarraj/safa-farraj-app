@@ -1,0 +1,75 @@
+"""Load the IFA regulation PDFs (regs/*.pdf, see regs/sources.txt) into reg_chunks: one row per section
+(long sections split by sub-section), with regulation, chapter, section number, margin heading and page."""
+import re, json, subprocess, os, sys
+from .db import DB
+NAMES = {'rishom': 'תקנון הרישום', 'ktinim': 'תקנון מעמד והעברות שחקנים קטינים', 'zchuyot': 'תקנון העברת זכויות', 'sochnim': 'תקנון סוכני כדורגל'}
+BIDI = re.compile('[‎‏‪-‮⁦-⁩]')
+def norm_line(line):
+    # "body   .7   heading"  (number in the margin column, heading after it)
+    m = re.match(r'^(.*?\S)\s{2,}(?:\([א-ת]\)\s+)?\.(\d{1,3})(?:\s{2,}(.+))?$', line)
+    if m and not re.search(r'[\d(]$', m.group(1)):
+        sub = re.search(r'\s{2,}(\([א-ת]\))\s+\.\d', line)
+        return f"§{m.group(2)}|{(m.group(3) or '').strip()}|" + (sub.group(1) + ' ' if sub else '') + m.group(1).strip()
+    # "body   heading .9"
+    m = re.match(r'^(.*?\S)\s{3,}([^\s].{1,40}?)\s*\.(\d{1,3})$', line)
+    if m: return f"§{m.group(3)}|{m.group(2).strip()}|" + m.group(1).strip()
+    # ".10בכפוף ...   heading"
+    m = re.match(r'^\s*\.(\d{1,3})\s*([^\d\s].*?)(?:\s{3,}(.{2,30}))?$', line)
+    if m: return f"§{m.group(1)}|{(m.group(3) or '').strip()}|" + m.group(2).strip()
+    # "heading .12 body ..." (heading before the number)
+    m = re.match(r'^(.{2,25}?)\s+\.(\d{1,3})\s*([^\d\s].*)$', line.strip())
+    if m and len(m.group(1).split()) <= 4: return f"§{m.group(2)}|{m.group(1).strip()}|" + m.group(3).strip()
+    return None
+def parse(code, path):
+    pages = subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, text=True).stdout.split('\f')
+    chunks, cur, chapter = [], None, ''
+    def new(sec, head, page):
+        return {'reg': code, 'reg_name': NAMES[code], 'chapter': chapter, 'section': sec, 'title': head, 'page': page, 'text': ''}
+    for pno, page in enumerate(pages, 1):
+        for raw in page.split('\n'):
+            line = BIDI.sub('', raw).rstrip(); s = line.strip()
+            if not s or re.fullmatch(r'\d+', s): continue
+            if re.match(r'^תקנון .*(גרסת|עדכון).*\d+$', s) or re.match(r'^\d+\s*תיקון מס', s) or re.search(r"תיקון מס'.*20\d\d\.?$", s) and len(s) < 60: continue
+            m = re.match(r'^(פרק\s*:?\s*\d+\s*:?.*|נספח\s+\S+.*)$', s)
+            if m and len(s) < 90:
+                chapter = re.sub(r'\s+', ' ', s); cur = new('', '', pno); chunks.append(cur); cur['text'] = chapter; continue
+            n = norm_line(line)
+            if n:
+                sec, head, body = n[1:].split('|', 2)
+                cur = new(sec, head, pno); chunks.append(cur); cur['text'] = body; continue
+            if cur is None: cur = new('', '', pno); chunks.append(cur)
+            cur['text'] += '\n' + re.sub(r'\s{2,}', '  ', s)
+    out = []
+    for c in chunks:
+        t = c['text'].strip()
+        if len(t) < 15: continue
+        parts = [t] if len(t) <= 1800 else re.split(r'\n(?=\([א-ת]{1,2}\))', t)
+        buf = ''
+        for p in parts:
+            if buf and len(buf) + len(p) > 1600:
+                out.append({**c, 'text': buf}); buf = ''
+            buf = (buf + '\n' + p).strip()
+        if buf: out.append({**c, 'text': buf})
+    return out
+
+def main():
+    db = DB()
+    urls = {}
+    for line in open('regs/sources.txt'):
+        parts = line.split()
+        if len(parts) >= 2: urls[parts[0]] = parts[1]
+    for code in NAMES:
+        path = f'regs/{code}.pdf'
+        if not os.path.exists(path):
+            print('missing', path); continue
+        rows = parse(code, path)
+        if len(rows) < 10:
+            print(code, 'too few sections, keeping the old text'); continue
+        for r in rows: r['url'] = urls.get(code)
+        db.delete('reg_chunks', f'reg=eq.{code}')
+        for i in range(0, len(rows), 100):
+            db.upsert('reg_chunks', rows[i:i + 100], on_conflict='id', returning=False)
+        print(code, len(rows), 'sections')
+
+if __name__ == '__main__':
+    main()

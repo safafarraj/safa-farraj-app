@@ -1,5 +1,6 @@
 name: Fetch IFA regulations
-# downloads the official regulation PDFs listed in regs/sources.txt (through the Israeli proxy) and commits them
+# downloads the official regulation PDFs listed in regs/sources.txt (through the Israeli proxy), loads their text
+# into the app (reg_chunks, for the regulations assistant) and commits the PDFs
 on:
   workflow_dispatch:
 permissions:
@@ -21,6 +22,16 @@ jobs:
             file "regs/$name.pdf" | grep -q PDF || { echo "$name is not a PDF"; exit 1; }
             ls -l "regs/$name.pdf"
           done < regs/sources.txt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Load into the app
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          pip install -q requests
+          python -m scraper.regs
       - name: Commit
         run: |
           git config user.name "github-actions"
