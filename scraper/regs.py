@@ -95,7 +95,11 @@ def main():
         rows = parse(code, path)
         if len(rows) < 10:
             print(code, 'too few sections, keeping the old text'); continue
-        for r in rows: r['url'] = urls.get(code)
+        # keep the topic line of every section whose text did not change (the index is built once by the bot)
+        old = {(o['section'], (o['text'] or '')[:300]): o['summary'] for o in db.select('reg_chunks', f'select=section,text,summary&reg=eq.{code}&summary=not.is.null')}
+        for r in rows:
+            r['url'] = urls.get(code)
+            r['summary'] = old.get((r['section'], r['text'][:300]))
         db.delete('reg_chunks', f'reg=eq.{code}')
         for i in range(0, len(rows), 100):
             db.upsert('reg_chunks', rows[i:i + 100], on_conflict='id', returning=False)
