@@ -430,28 +430,32 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const q = String(b.text || "").trim().slice(0, 1200);
   if (!q) return { answer: "", sources: [] };
   const hist = (b.history || []).slice(-4).map((h) => `${h.role === "user" ? "שאלה" : "תשובה"}: ${String(h.text).slice(0, 500)}`).join("\n");
-  const kw = await groqCall(groqKey, { temperature: 0, max_tokens: 600, response_format: { type: "json_object" }, messages: [
-    { role: "system", content: 'You turn a football agent\'s question about Israeli Football Association regulations (registration, minors\' transfers, transfer of rights, agents) into search terms. Return JSON {"terms":[...]} with 8-14 short Hebrew terms (1-2 words each) exactly as they would appear in the regulation text: the key nouns of the question, their singular/plural and common synonyms (e.g. השאלה/מושאל, חלון/תקופת הרישום, קטין/גיל, סוכן/שירותי סוכן, עמלה/תמורה, הסכם הכשרה, פיצוי, דמי אימון). No prefixes like ה/ו/ב/ל when not needed. No English.' },
+  // a scenario with several elements is split into its questions, and each one is searched on its own
+  const kw = await groqCall(groqKey, { temperature: 0, max_tokens: 900, response_format: { type: "json_object" }, messages: [
+    { role: "system", content: 'You prepare a football agent\'s question about Israeli Football Association regulations (registration, minors\' status and transfers incl. training compensation, transfer of rights, football agents) for search. Split it into its separate legal questions (1-4; a simple question = 1). For each give 6-10 short Hebrew search terms (1-2 words) as they would appear in the regulation text: key nouns, singular/plural, synonyms (e.g. השאלה/מושאל, חלון/תקופת הרישום, קטין, הסכם הכשרה, פיצוי/קידום ואימון, עמלה/עמלת שירות, הסכם ייצוג, סוכן). Also think which regulation covers each part: agent fees and representation → סוכן, עמלת שירות; a minor (under 18) → קטין. Return JSON {"parts":[{"q":"the sub-question in Hebrew","terms":[...]}]}. No English terms.' },
     { role: "user", content: (hist ? `השיחה עד עכשיו:\n${hist}\n\n` : "") + `השאלה: ${q}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
-  let terms: string[] = [];
-  try { terms = (JSON.parse(kw.data.choices[0].message.content).terms || []).map((t: any) => String(t).trim()).filter((t: string) => t.length >= 2).slice(0, 16); } catch { /* fall back below */ }
-  // the question's own words always count too
-  for (const w of q.match(/[\u05D0-\u05EA"'׳]{3,}/g) || []) if (!terms.includes(w) && !/^(מה|האם|איך|כמה|מתי|למה|אני|אפשר|יכול|רוצה|לגבי|בעניין|שלי|הוא|היא)$/.test(w)) terms.push(w);
-  const { data: hits, error } = await admin.rpc("search_regs", { terms, lim: 30 });
-  if (error) return { error: "search", answer: "", sources: [] };
+  let parts: { q: string; terms: string[] }[] = [];
+  try { parts = (JSON.parse(kw.data.choices[0].message.content).parts || []).slice(0, 4).map((p: any) => ({ q: String(p.q || ""), terms: (p.terms || []).map((t: any) => String(t).trim()).filter((t: string) => t.length >= 2).slice(0, 12) })); } catch { /* fall back below */ }
+  const qWords = (q.match(/[\u05D0-\u05EA"'׳]{3,}/g) || []).filter((w) => !/^(מה|האם|איך|כמה|מתי|למה|אני|אפשר|יכול|רוצה|לגבי|בעניין|שלי|הוא|היא|עכשיו|אם|כן)$/.test(w));
+  if (!parts.length) parts = [{ q, terms: qWords }];
+  const seen = new Set<number>(); const cand: any[] = [];
+  for (const p of parts) {
+    const { data, error } = await admin.rpc("search_regs", { terms: [...p.terms, ...(parts.length === 1 ? qWords : [])], lim: parts.length === 1 ? 30 : 14 });
+    if (error) return { error: "search", answer: "", sources: [] };
+    for (const h of data || []) if (!seen.has(+h.id)) { seen.add(+h.id); cand.push(h); }
+  }
   // the model picks the sections that really answer the question from a wider list (search alone ranks by words)
-  const cand = (hits || []) as any[];
   let chosen: number[] = [];
   if (cand.length > 6) {
     const list = cand.map((h) => `[#${h.id}] ${h.reg_name}${h.section ? ` · סעיף ${h.section}` : ""}${h.title ? ` (${h.title})` : ""}: ${h.text.replace(/\s+/g, " ").slice(0, 230)}`).join("\n");
     const rr = await groqCall(groqKey, { temperature: 0, max_tokens: 500, response_format: { type: "json_object" }, messages: [
-      { role: "system", content: 'From the numbered regulation passages, choose the ones needed to answer the question fully (the rule itself, its exceptions and conditions), most relevant first, at most 7. Return JSON {"ids":[numbers]}.' },
-      { role: "user", content: `השאלה: ${q}\n\nקטעים:\n${list}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
+      { role: "system", content: 'From the numbered regulation passages, choose the ones needed to answer every part of the question fully (each rule, its exceptions and conditions, from every regulation involved), most relevant first, at most 10. Return JSON {"ids":[numbers]}.' },
+      { role: "user", content: `השאלה: ${q}\n${parts.length > 1 ? `חלקי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}\n` : ""}\nקטעים:\n${list}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
     try { chosen = (JSON.parse(rr.data.choices[0].message.content).ids || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* keep search order */ }
   }
   const ordered = [...chosen.map((id) => cand.find((h) => +h.id === id)).filter(Boolean), ...cand.filter((h) => !chosen.includes(+h.id))];
   const pick: any[] = []; let size = 0;
-  for (const h of ordered.slice(0, chosen.length ? Math.max(chosen.length, 4) : 8)) { if (size + h.text.length > 7000) continue; pick.push(h); size += h.text.length; }
+  for (const h of ordered.slice(0, chosen.length ? Math.max(chosen.length, 4) : 8)) { if (size + h.text.length > 9000) continue; pick.push(h); size += h.text.length; }
   // sections the picked text points to ("בכפוף להוראות סעיף 14") are pulled in too, from the same regulation
   const refs = new Map<string, Set<string>>();
   for (const h of pick) for (const m of h.text.matchAll(/סעיפים?\s*(?:קטן\s*)?\(?([0-9]{1,3})/g)) {
@@ -470,6 +474,8 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     { role: "system", content: `אתה עוזר תקנונים לסוכני כדורגל בישראל. ענה אך ורק לפי קטעי התקנונים של ההתאחדות לכדורגל שמצורפים (תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון העברת זכויות, תקנון סוכני כדורגל).
 כללים:
 - עברית פשוטה וברורה: משפט או שניים של תשובה ישירה, ואחריהם הפרטים בנקודות קצרות. כל נקודה בשורה נפרדת (הפרד ב-\\n) ומתחילה ב-"• ".
+- בשאלה עם כמה רכיבים (סיטואציה): נתח כל רכיב בנפרד, תחת כותרת קצרה בשורה משלה (למשל "1. האם יכול לעבור:"), ובסוף שורת "בשורה התחתונה:" עם הסיכום. בדוק כל קטע מכל התקנונים שהתקבלו – גם תקנון שלא הוזכר בשאלה במפורש (למשל עמלת סוכן על קטין לפי תקנון הסוכנים).
+- כשסעיף אומר שסעיפים מסוימים "לא יחולו", בדוק אילו דרכים אחרות עדיין פתוחות (למשל בהסכמה, או לפי תנאי ההסכם) ואמור זאת.
 - אחרי כל קביעה ציין בסוגריים את המקור בדיוק כפי שמופיע בכותרת הקטע: (שם התקנון, סעיף X(תת-סעיף)), ובקטעים מנספח או תוספת: (שם התקנון, התוספת/הנספח, פסקה X). אל תמציא מספרי סעיפים ואל תעתיק מספרים שאינם בכותרת. אם השאלה נוגעת לכמה תקנונים – שלב ביניהם וציין כל אחד.
 - שים לב לחריגים, תנאים והפניות בין סעיפים ("בכפוף ל…", "על אף האמור…") וכלול אותם כשהם רלוונטיים.
 - מספרים, גילים, מועדים, אחוזים וסכומים – בדיוק כפי שכתובים בקטעים. בלי להמציא ובלי ידע חיצוני.
@@ -479,7 +485,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
 - תמיד בעברית בלבד.
 - בתוך התשובה אל תכתוב את מספרי הקטעים (#).
 החזר JSON בלבד: {"answer":"...","used":[מספרי הקטעים (#) שעליהם התשובה נשענת]}` },
-    { role: "user", content: `${hist ? `השיחה עד עכשיו:\n${hist}\n\n` : ""}השאלה: ${q}\n\nקטעי התקנונים:\n${passages}` }] }, GROQ_MODELS);
+    { role: "user", content: `${hist ? `השיחה עד עכשיו:\n${hist}\n\n` : ""}השאלה: ${q}${parts.length > 1 ? `\n\nרכיבי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}` : ""}\n\nקטעי התקנונים:\n${passages}` }] }, GROQ_MODELS);
   if (!res.ok) return { error: res.status === 429 || res.status === 413 ? "busy" : "model", answer: "", sources: [] };
   let answer = "", used: number[] = [];
   try { const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); answer = String(o.answer || "").replace(/\s+•\s*/g, "\n• ").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* empty */ }
