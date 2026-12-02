@@ -432,15 +432,26 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const hist = (b.history || []).slice(-4).map((h) => `${h.role === "user" ? "שאלה" : "תשובה"}: ${String(h.text).slice(0, 500)}`).join("\n");
   const kw = await groqCall(groqKey, { temperature: 0, max_tokens: 600, response_format: { type: "json_object" }, messages: [
     { role: "system", content: 'You turn a football agent\'s question about Israeli Football Association regulations (registration, minors\' transfers, transfer of rights, agents) into search terms. Return JSON {"terms":[...]} with 8-14 short Hebrew terms (1-2 words each) exactly as they would appear in the regulation text: the key nouns of the question, their singular/plural and common synonyms (e.g. השאלה/מושאל, חלון/תקופת הרישום, קטין/גיל, סוכן/שירותי סוכן, עמלה/תמורה, הסכם הכשרה, פיצוי, דמי אימון). No prefixes like ה/ו/ב/ל when not needed. No English.' },
-    { role: "user", content: (hist ? `השיחה עד עכשיו:\n${hist}\n\n` : "") + `השאלה: ${q}` }] }, GROQ_MODELS);
+    { role: "user", content: (hist ? `השיחה עד עכשיו:\n${hist}\n\n` : "") + `השאלה: ${q}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
   let terms: string[] = [];
   try { terms = (JSON.parse(kw.data.choices[0].message.content).terms || []).map((t: any) => String(t).trim()).filter((t: string) => t.length >= 2).slice(0, 16); } catch { /* fall back below */ }
   // the question's own words always count too
   for (const w of q.match(/[\u05D0-\u05EA"'׳]{3,}/g) || []) if (!terms.includes(w) && !/^(מה|האם|איך|כמה|מתי|למה|אני|אפשר|יכול|רוצה|לגבי|בעניין|שלי|הוא|היא)$/.test(w)) terms.push(w);
-  const { data: hits, error } = await admin.rpc("search_regs", { terms, lim: 14 });
+  const { data: hits, error } = await admin.rpc("search_regs", { terms, lim: 30 });
   if (error) return { error: "search", answer: "", sources: [] };
+  // the model picks the sections that really answer the question from a wider list (search alone ranks by words)
+  const cand = (hits || []) as any[];
+  let chosen: number[] = [];
+  if (cand.length > 6) {
+    const list = cand.map((h) => `[#${h.id}] ${h.reg_name}${h.section ? ` · סעיף ${h.section}` : ""}${h.title ? ` (${h.title})` : ""}: ${h.text.replace(/\s+/g, " ").slice(0, 230)}`).join("\n");
+    const rr = await groqCall(groqKey, { temperature: 0, max_tokens: 500, response_format: { type: "json_object" }, messages: [
+      { role: "system", content: 'From the numbered regulation passages, choose the ones needed to answer the question fully (the rule itself, its exceptions and conditions), most relevant first, at most 7. Return JSON {"ids":[numbers]}.' },
+      { role: "user", content: `השאלה: ${q}\n\nקטעים:\n${list}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
+    try { chosen = (JSON.parse(rr.data.choices[0].message.content).ids || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* keep search order */ }
+  }
+  const ordered = [...chosen.map((id) => cand.find((h) => +h.id === id)).filter(Boolean), ...cand.filter((h) => !chosen.includes(+h.id))];
   const pick: any[] = []; let size = 0;
-  for (const h of (hits || []).slice(0, 8)) { if (size + h.text.length > 7000) continue; pick.push(h); size += h.text.length; }
+  for (const h of ordered.slice(0, chosen.length ? Math.max(chosen.length, 4) : 8)) { if (size + h.text.length > 7000) continue; pick.push(h); size += h.text.length; }
   // sections the picked text points to ("בכפוף להוראות סעיף 14") are pulled in too, from the same regulation
   const refs = new Map<string, Set<string>>();
   for (const h of pick) for (const m of h.text.matchAll(/סעיפים?\s*(?:קטן\s*)?\(?([0-9]{1,3})/g)) {
@@ -450,7 +461,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     const { data: more } = await admin.from("reg_chunks").select("id,reg_name,chapter,section,title,page,text").eq("reg_name", reg).in("section", [...secs]).limit(12);
     for (const h of more || []) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 10500) continue; pick.push(h); size += h.text.length; }
   }
-  for (const h of (hits || []).slice(8)) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 10500) continue; pick.push(h); size += h.text.length; }
+  if (!chosen.length) for (const h of ordered.slice(8)) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 9500) continue; pick.push(h); size += h.text.length; }
   if (!pick.length) return { answer: "לא מצאתי בתקנונים סעיף שעוסק בזה. נסה לנסח את השאלה במילים אחרות, או לפתוח את התקנון הרלוונטי.", sources: [] };
   const where = (h: any) => `${h.reg_name}${h.section ? ` · סעיף ${h.section}` : ""}${h.title ? ` (${h.title})` : ""}`;
   const passages = pick.map((h) => `[#${h.id}] ${where(h)}${h.chapter ? ` · ${h.chapter}` : ""}\n${h.text}`).join("\n\n");
