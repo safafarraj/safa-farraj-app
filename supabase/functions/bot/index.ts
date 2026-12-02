@@ -531,11 +531,11 @@ async function regsIndex(groqKey: string) {
   if (!firsts.length) return { done: true };
   const list = firsts.map((r) => `[#${r.id}] ${r.reg_name} · ${r.section}:\n${r.text.replace(/\s+/g, " ").slice(0, 650)}`).join("\n\n");
   const res = await groqCall(groqKey, { temperature: 0, max_tokens: 3000, reasoning_effort: "low", messages: [
-    { role: "system", content: 'For each numbered regulation section write a short Hebrew topic line (6-10 words) saying what it regulates, including the key numbers/limits (ages, days, number of teams, percentages, years). Example: "רישום בעד 3 קבוצות בעונה, משחק בפועל ב־2". Return JSON {"items":[{"id":number,"s":"..."}]}.' },
+    { role: "system", content: 'For each numbered regulation section write a short Hebrew topic line (6-10 words) saying what it regulates, including the key numbers/limits (ages, days, number of teams, percentages, years). Example: רישום בעד 3 קבוצות בעונה, משחק בפועל ב־2. Output one line per section, exactly: id|topic line. No JSON, no other text.' },
     { role: "user", content: list }] }, ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
   if (!res.ok) return { error: res.status };
-  let items: any[] = [];
-  try { items = jsonIn(res.data.choices[0].message.content).items || []; } catch { return { error: "parse" }; }
+  const items = String(res.data.choices?.[0]?.message?.content || "").split("\n").map((l) => l.match(/^\s*\[?#?(\d+)\]?\s*[|:]\s*(.+)$/)).filter(Boolean).map((m: any) => ({ id: m[1], s: m[2] }));
+  if (!items.length) return { error: "parse" };
   let n = 0;
   for (const it of items) {
     const r = firsts.find((x) => +x.id === +String(it.id).replace(/\D/g, "")); const sm = String(it.s || "").trim().slice(0, 90);
