@@ -5,6 +5,15 @@ from .db import DB
 NAMES = {'rishom': 'תקנון הרישום', 'ktinim': 'תקנון מעמד והעברות שחקנים קטינים', 'zchuyot': 'תקנון העברת זכויות', 'sochnim': 'תקנון סוכני כדורגל'}
 BIDI = re.compile('[‎‏‪-‮⁦-⁩]')
 def norm_line(line):
+    # "( .25א)" anywhere in the line: section 25, sub-section (א); the margin heading is the short part
+    m = re.search(r'\(\s?\.(\d{1,3})\s?\d?([א-ת])\)', line)
+    if m:
+        rest = (line[:m.start()] + '   ' + line[m.end():]).strip()
+        parts = [x.strip() for x in re.split(r'\s{3,}', rest) if x.strip()]
+        if parts:
+            body = max(parts, key=len)
+            head = ' '.join(x for x in parts if x is not body and len(x) <= 30)
+            return f"§{m.group(1)}|{head}|({m.group(2)}) " + body
     # "body   .7   heading"  (number in the margin column, heading after it)
     m = re.match(r'^(.*?\S)\s{2,}(?:\([א-ת]\)\s+)?\.(\d{1,3})(?:\s{2,}(.+))?$', line)
     if m and not re.search(r'[\d(]$', m.group(1)):
