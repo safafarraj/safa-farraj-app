@@ -1401,11 +1401,12 @@ async function renderWindows() {
   el.innerHTML = `${used.length ? `<p class="sec" style="margin:0">הליגות של השחקנים שלך</p>${used.map((r) => windowLeagueRow(r, cats, wins)).join('')}` : ''}
     <button class="btn2" data-act="winMore">${S.ui.winMore ? 'הסתרת שאר הליגות ▴' : `שאר הליגות (${rest.length}) ▾`}</button>
     ${S.ui.winMore ? rest.map((r) => windowLeagueRow(r, cats, wins)).join('') : ''}
-    <button class="btn2" data-act="openRegs">📚 תקנונים</button>
+    <p class="sec" style="margin:8px 0 0">📚 תקנונים</p>
+    <div class="muted" style="font-size:12px">תקנוני ההתאחדות לכדורגל שנוגעים להעברות. לחיצה פותחת את הקובץ הרשמי.</div>
+    ${regsList()}
     ${S.alertOff && !alertOn('window') ? '<div class="card muted" style="padding:12px;font-size:13px">🔕 ההתראות על חלונות העברות כבויות בעמוד המדיניות.</div>' : ''}`;
 }
 actions.winOpen = (el) => { S.ui.winOpen = S.ui.winOpen === el.dataset.lg ? null : el.dataset.lg; renderWindows(); };
-actions.openRegs = () => { S.ui.policyTab = 'regs'; go('#/policy'); };
 actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
 route(/^\/windows$/, async () => {
   shell('חלונות העברות', `<div class="stack"><div class="muted" style="font-size:12px">עונת 2026/27 · לחיצה על ליגה פותחת את המועדים והשחקנים</div><div id="wlist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
@@ -1517,9 +1518,9 @@ route(/^\/policy$/, async () => {
   if (!S.alertOff) await loadAlertSwitches();
   const t = S.ui.policyTab || 'alerts';
   shell('מדיניות', `<div class="stack">
-    <div class="seg"><button class="${t === 'alerts' ? 'on' : ''}" data-act="policyTab" data-t="alerts">התראות שוטפות</button><button class="${t === 'imp' ? 'on' : ''}" data-act="policyTab" data-t="imp">⭐ התראות חשובות</button><button class="${t === 'bot' ? 'on' : ''}" data-act="policyTab" data-t="bot">עוזר</button><button class="${t === 'regs' ? 'on' : ''}" data-act="policyTab" data-t="regs">תקנונים</button></div>
-    ${t === 'regs' ? `<div class="muted" style="font-size:12px">תקנוני ההתאחדות לכדורגל שנוגעים להעברות. לחיצה פותחת את הקובץ הרשמי.</div>${regsList()}` : `${t === 'bot' ? '' : '<div class="muted" style="font-size:12px">🔔 צהוב – ההתראה פעילה. לחיצה על הפעמון מכבה או מדליקה אותה.</div>'}
-    ${policyList(t === 'bot' ? BOT_POLICY : t === 'imp' ? POLICY_IMP : POLICY)}`}
+    <div class="seg"><button class="${t === 'alerts' ? 'on' : ''}" data-act="policyTab" data-t="alerts">התראות שוטפות</button><button class="${t === 'imp' ? 'on' : ''}" data-act="policyTab" data-t="imp">⭐ התראות חשובות</button><button class="${t === 'bot' ? 'on' : ''}" data-act="policyTab" data-t="bot">עוזר</button></div>
+    ${t === 'bot' ? '' : '<div class="muted" style="font-size:12px">🔔 צהוב – ההתראה פעילה. לחיצה על הפעמון מכבה או מדליקה אותה.</div>'}
+    ${policyList(t === 'bot' ? BOT_POLICY : t === 'imp' ? POLICY_IMP : POLICY)}
   </div>`, { tab: 'policy' });
 });
 actions.policyTab = (el) => { S.ui.policyTab = el.dataset.t; render(); };
