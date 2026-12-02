@@ -33,7 +33,7 @@ const DATA: Record<string, { he: string; read: string; edit?: string[]; insert?:
 const DATA_MAP = Object.entries(DATA).map(([t, d]) => `${t} = ${d.he}${d.edit ? ` | ${d.edit.join(",")}` : " | read only"}${d.insert ? " | +add" : ""}${d.del ? " | +delete" : ""}`).join("\n");
 
 const TOOLS = [
-  { name: "list_players", description: "All active players: id, name, kind, team.", input_schema: { type: "object", properties: {} } },
+  { name: "list_players", description: "All active players, already split and counted: the agent's own (שחקנים שלי) and tracked (במעקב), with team and loan status, plus the list of own players on loan.", input_schema: { type: "object", properties: {} } },
   { name: "player_details", description: "Everything about one player: details, past seasons, contacts, notes, media, contracts (with ids).",
     input_schema: { type: "object", properties: { player_id: { type: "integer" } }, required: ["player_id"] } },
   { name: "add_player", description: "Add a player from an IFA profile link or player_id; data loads within ~20 min.",
@@ -580,8 +580,12 @@ Deno.serve(async (req) => {
   const run = async (name: string, i: any): Promise<unknown> => {
     switch (name) {
       case "list_players": {
-        const { data } = await sb.from("players").select("id,name,kind,team_name").eq("active", true).order("id");
-        return data;
+        // already counted and split, so the model never has to count: שחקנים שלי / במעקב, and who is on loan
+        const { data } = await sb.from("players").select("id,name,kind,team_name,transfer_status,loan_from,loan_to").eq("active", true).order("id");
+        const row = (p: any) => ({ id: p.id, name: p.name, team: p.team_name, ...(p.transfer_status === "loan" ? { on_loan: `מושאל מ${p.loan_from || "?"} ל${p.loan_to || p.team_name}` } : {}) });
+        const mine = (data || []).filter((p: any) => p.kind === "mine"), tracked = (data || []).filter((p: any) => p.kind === "tracked");
+        return { "שחקנים שלי": { count: mine.length, players: mine.map(row) }, "שחקנים במעקב": { count: tracked.length, players: tracked.map(row) },
+          "מושאלים מבין השחקנים שלי": mine.filter((p: any) => p.transfer_status === "loan").map((p: any) => `${p.name}: מ${p.loan_from || "?"} ל${p.loan_to || p.team_name}`) };
       }
       case "player_details": {
         const id = i.player_id;
