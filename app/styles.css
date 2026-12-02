@@ -98,3 +98,8 @@ nav.bottom button.on{color:var(--lime)}
 .hero-num{grid-column:2;justify-self:end;display:flex;align-items:center;gap:8px}
 .hero-txt{grid-column:2;min-width:0;display:flex;flex-direction:column;gap:4px;align-self:end}
 .hero-name{line-height:1;overflow-wrap:anywhere}
+
+/* schedule: the two parts of the week (midweek / weekend round) – same green-yellow header */
+.sched-head{background:linear-gradient(90deg,var(--lime) 0%,#F5C542 100%);color:#0b130f;font-weight:700;font-size:14px;line-height:1.45;
+  padding:11px 14px;border-radius:14px;box-shadow:0 4px 14px rgba(212,240,67,.18);margin-top:4px}
+.sched-head b{font-weight:900}
