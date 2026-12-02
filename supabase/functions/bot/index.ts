@@ -24,10 +24,10 @@ const DATA: Record<string, { he: string; read: string; edit?: string[]; insert?:
   network_contacts: { he: "לשונית 'אנשי קשר' – אנשי קשר במועדונים (מאמנים, מנהלים)", read: "id,club,name,role,phone,age_group,league_level,league_name", edit: ["club", "name", "role", "phone", "age_group", "league_level"], insert: true, del: true, text: ["club", "name", "role", "phone"] },
   openings: { he: "לשונית 'דרושים' – מועדונים שמחפשים שחקנים", read: "id,age_group,club,league_level,role,contact_name,contact_phone,created_at", edit: ["age_group", "club", "league_level", "role", "contact_name", "contact_phone"], insert: true, del: true, text: ["club", "role", "contact_name"] },
   notifications: { he: "התראות", read: "id,kind,player_id,title,body,created_at,read_at", edit: ["read_at"], del: true, text: ["title", "body"] },
-  game_players: { he: "שחקן במשחק (בישולים, 'לא נספר' בחישוב דקות החוזה)", read: "id,game_id,player_id,status,minutes,goals,assists,yellow_cards,red_cards,excluded_from_contract", edit: ["assists", "excluded_from_contract"] },
+  game_players: { he: "שחקן במשחק – רק לעדכון בישולים / 'לא נספר' (לסטטיסטיקה: find_games)", read: "id,game_id,player_id,status,minutes,goals,assists,yellow_cards,red_cards,excluded_from_contract", edit: ["assists", "excluded_from_contract"] },
   my_games: { he: "משחקים שסימנתי בלוח המשחקים", read: "id,game_id,game_date,home_team,away_team", insert: true, del: true, edit: ["game_id", "game_date", "home_team", "away_team"], text: ["home_team", "away_team"] },
-  games: { he: "משחקים (מאתר ההתאחדות – קריאה בלבד)", read: "id,season_id,ifa_team_id,competition_name,round,game_date,kickoff_time,venue,home_team,away_team,home_score,away_score,status", text: ["home_team", "away_team"] },
-  player_seasons: { he: "עונות קודמות של שחקן (קריאה בלבד)", read: "player_id,season_label,team_name,league_name,goals,yellow_cards,red_cards" },
+  games: { he: "משחקים (קריאה בלבד; לשאלות על שחקן: find_games)", read: "id,season_id,ifa_team_id,competition_name,round,game_date,kickoff_time,venue,home_team,away_team,home_score,away_score,status", text: ["home_team", "away_team"] },
+  player_seasons: { he: "עונות קודמות של שחקן (קריאה בלבד; העונה הנוכחית: find_games)", read: "player_id,season_label,team_name,league_name,goals,yellow_cards,red_cards" },
   leagues: { he: "ליגות וטבלאות (קריאה בלבד)", read: "id,name,age_group,season_id,standings", text: ["name"] },
 };
 const DATA_MAP = Object.entries(DATA).map(([t, d]) => `${t} = ${d.he}${d.edit ? ` | ${d.edit.join(",")}` : " | read only"}${d.insert ? " | +add" : ""}${d.del ? " | +delete" : ""}`).join("\n");
@@ -63,6 +63,8 @@ const SYSTEM = (today: string) => `You are the assistant inside SAFA FARRAJ, the
 Always reply in natural, correct Hebrew, short. Do what the agent asks using the tools.
 - Find players by name with list_players. If a name fits several players, prefer the agent's own (kind mine); if still unclear which player or item, ask.
 - Never answer about stored data without looking it up first (each part of a question separately). Text search is partial: search "אב" finds "אבא".
+- Minutes, games played, goals, results, next game, "מתי משחק", "כמה דקות" → ALWAYS find_games (it has the season totals, next games and latest results). Never compute these yourself from other tables.
+- Every number, date and name in your answer must appear in a tool result. If it isn't there, say you don't have it.
 - Any action in the app (add, fix, move, delete, mark, search): find the item with query_data / player_details, then save_data / delete_data. "Move" an item to another player = save_data with the new player_id. Do every action in the request. Only if impossible, say so simply.
 - Contract types: סוכן/ייצוג = agent, מועדון = club, השאלה = loan. Wrong place → move_contract right away.
 - Act at once: never ask preliminary questions (e.g. whether something already exists) – the tools check that themselves. Ask only when a tool says there is a real conflict, or when you truly can't tell which player/item is meant.
