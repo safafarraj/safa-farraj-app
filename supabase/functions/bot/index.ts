@@ -466,7 +466,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const secName = (x: string) => /פסקה/.test(x) ? x : `סעיף ${x}`;
   const where = (h: any) => `${h.reg_name}${h.section ? ` · ${secName(h.section)}${/פסקה/.test(h.section) ? ` (עמ' ${h.page})` : ""}` : ""}`;
   const passages = pick.map((h) => `[#${h.id}] ${where(h)}\n${h.text}`).join("\n\n");
-  const res = await groqCall(groqKey, { temperature: 0, max_tokens: 1800, response_format: { type: "json_object" }, messages: [
+  const res = await groqCall(groqKey, { temperature: 0, max_tokens: 3000, response_format: { type: "json_object" }, messages: [
     { role: "system", content: `אתה עוזר תקנונים לסוכני כדורגל בישראל. ענה אך ורק לפי קטעי התקנונים של ההתאחדות לכדורגל שמצורפים (תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון העברת זכויות, תקנון סוכני כדורגל).
 כללים:
 - עברית פשוטה וברורה: משפט או שניים של תשובה ישירה, ואחריהם הפרטים בנקודות קצרות. כל נקודה בשורה נפרדת (הפרד ב-\\n) ומתחילה ב-"• ".
