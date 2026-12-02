@@ -1411,12 +1411,16 @@ function loginView() {
   };
   document.getElementById('forgot').onclick = async () => {
     if (!/^\S+@\S+\.\S+$/.test(em())) return msg('כתוב קודם את המייל שלך בשדה "מייל", ואז לחץ שוב על "שכחתי סיסמה".');
-    msg('שולח…');
+    const btn = document.getElementById('forgot');
+    if (btn.disabled) return;
+    btn.disabled = true; btn.style.opacity = '.5'; msg('שולח…');
     const { error } = await sb.auth.resetPasswordForEmail(em(), { redirectTo: `${location.origin}/?reset=1` });
+    // one email is enough (the service sends at most 2 an hour): no second click for 2 minutes
+    setTimeout(() => { btn.disabled = false; btn.style.opacity = ''; }, error ? 3000 : 120000);
     msg(error ? (/seconds/i.test(error.message) ? 'נשלח כבר מייל לפני רגע. חכה דקה ונסה שוב.'
       : /rate|429/i.test(error.message + error.status) ? 'שירות המיילים מאפשר עד 2 מיילים בשעה, והמגבלה כבר נוצלה. השתמש בקישור מהמייל האחרון שקיבלת (הוא תקף שעה), או נסה שוב בעוד כשעה.'
       : 'לא הצלחתי לשלוח מייל. בדוק את כתובת המייל ונסה שוב.')
-      : 'נשלח אליך מייל לאיפוס סיסמה. פתח אותו ולחץ על הקישור – ייפתח מסך לבחירת סיסמה חדשה.');
+      : 'נשלח אליך מייל לאיפוס סיסמה (אם לא הגיע תוך כמה דקות – בדוק בספאם). לחץ על הקישור פעם אחת – ייפתח מסך לבחירת סיסמה חדשה.');
   };
   document.getElementById('signup').onclick = async () => {
     if (pw().length < 8) return msg('בחר סיסמה של 8 תווים לפחות');
