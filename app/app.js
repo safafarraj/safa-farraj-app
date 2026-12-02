@@ -217,7 +217,7 @@ const route = (re, fn) => routes.push([re, fn]);
 function go(hash) { location.hash = hash; }
 window.addEventListener('hashchange', render);
 
-function shell(title, body, { back = false, tab = 'home' } = {}) {
+function shell(title, body, { back = false, tab = 'home', fab = null } = {}) {
   $app.innerHTML = `
   <header class="top">
     ${back ? `<button class="icon" aria-label="חזרה" data-act="back" data-to="${typeof back === 'string' ? back : ''}">${ICON.back}</button>` : ''}
@@ -226,7 +226,7 @@ function shell(title, body, { back = false, tab = 'home' } = {}) {
     <button class="icon" aria-label="מרכז התראות" data-go="#/alerts">${ICON.bell}${S.unread ? `<span class="badge">${S.unread > 99 ? '99+' : S.unread}</span>` : ''}</button>
   </header>
   <main>${body}</main>
-  ${tab === 'bot' ? '' : `<button class="fab" data-go="#/bot" aria-label="עוזר">${ICON.bot}</button>`}
+  ${tab === 'bot' ? '' : fab ? `<button class="fab" data-go="${fab.go}" aria-label="${fab.label}">${fab.icon}</button>` : `<button class="fab" data-go="#/bot" aria-label="עוזר">${ICON.bot}</button>`}
   <nav class="bottom">
     <button class="${tab === 'home' ? 'on' : ''}" data-go="#/">${ICON.home}<span>בית</span></button>
     <button class="${tab === 'schedule' ? 'on' : ''}" data-go="#/schedule">${ICON.cal}<span>לוח משחקים</span></button>
@@ -1412,38 +1412,46 @@ actions.winOpen = (el) => { S.ui.winOpen = S.ui.winOpen === el.dataset.lg ? null
 actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
 // regulations assistant: answers only from the four regulations, with the regulation and section of each point
 const regMsg = (m) => m.role === 'user'
-  ? `<div class="rq">${esc(m.text)}</div>`
-  : `<div class="ra">${m.wait ? '<div class="spinner" style="margin:4px auto"></div><div class="muted" style="font-size:12px;text-align:center">מחפש בתקנונים…</div>' : `<div style="white-space:pre-line;line-height:1.6">${esc(m.text)}</div>${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · סעיף ${esc(x.section)}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
+  ? `<div class="bubble me">${esc(m.text)}</div>`
+  : `<div class="bubble bot">${m.wait ? '<span class="muted">מחפש בתקנונים…</span>' : `<div style="white-space:pre-line">${esc(m.text)}</div>${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · סעיף ${esc(x.section)}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
 function drawRegChat() {
   const el = document.getElementById('rchat'); if (!el) return;
   el.innerHTML = (S.regChat || []).map(regMsg).join('');
-  el.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  window.scrollTo(0, document.body.scrollHeight);
 }
 actions.regAsk = async (el) => {
   const box = document.getElementById('rqin'); const q = (box?.value || el.dataset.q || '').trim();
   if (!q || S.regBusy) return;
   S.regChat = S.regChat || []; S.regBusy = true;
   const history = S.regChat.filter((m) => !m.wait).slice(-6).map((m) => ({ role: m.role, text: m.text }));
-  S.regChat.push({ role: 'user', text: q }, { role: 'bot', wait: true }); if (box) box.value = ''; drawRegChat();
+  S.regChat.push({ role: 'user', text: q }, { role: 'bot', wait: true }); if (box) box.value = ''; render();
   const { data, error } = await sb.functions.invoke('bot', { body: { mode: 'regs', text: q, history } });
   S.regChat.pop(); S.regBusy = false;
   const busy = error || data?.error;
   S.regChat.push({ role: 'bot', text: busy ? (data?.error === 'busy' ? 'העוזר עמוס כרגע. נסה שוב בעוד דקה.' : 'לא הצלחתי לענות כרגע. נסה שוב.') : (data.answer || 'לא מצאתי תשובה בתקנונים.'), sources: busy ? [] : data.sources });
   drawRegChat();
 };
-actions.regClear = () => { S.regChat = []; drawRegChat(); };
+actions.regClear = () => { S.regChat = []; render(); };
 const REG_EXAMPLES = ['שחקן בן 14 רוצה לעזוב את הקבוצה. מתי יוכל להירשם בקבוצה אחרת?', 'מתי מותר לי לחתום הסכם ייצוג עם שחקן קטין?', 'כמה פיצוי מקבלת קבוצה על אימון שחקן קטין שעובר?'];
 route(/^\/regs$/, () => {
   shell('תקנונים', `<div class="stack">
-    <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px">
-      <div style="display:flex;align-items:center;gap:10px"><span class="htile-ic" style="width:40px;height:40px">${ICON.bot}</span><div style="flex:1"><b style="display:block">עוזר התקנונים</b><span class="muted" style="font-size:12px">עונה לפי ארבעת התקנונים, עם הפניה לסעיף</span></div>${(S.regChat || []).length ? '<button class="btn2" style="height:32px;padding:0 10px;font-size:12px" data-act="regClear">שיחה חדשה</button>' : ''}</div>
-      <div id="rchat" class="stack" style="gap:8px"></div>
-      ${(S.regChat || []).length ? '' : `<div style="display:flex;flex-direction:column;gap:6px">${REG_EXAMPLES.map((q) => `<button class="rex" data-act="regAsk" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
-      <div style="display:flex;gap:8px;align-items:flex-end"><textarea id="rqin" class="field" rows="2" placeholder="שאלה על התקנונים…" style="flex:1;resize:none;margin:0"></textarea><button class="btn" style="width:auto;padding:0 16px;height:44px;margin:0" data-act="regAsk">שליחה</button></div>
-      <div class="muted" style="font-size:11px">הסבר של לשון התקנון, לא ייעוץ משפטי. בכל תשובה יש קישור לסעיף בתקנון.</div>
-    </div>
-    <p class="sec" style="margin:4px 0 0">התקנונים המלאים</p>
-    ${regsList()}</div>`, { back: true });
+    <div class="muted" style="font-size:12px">תקנוני ההתאחדות לכדורגל שנוגעים להעברות. לחיצה פותחת את הקובץ הרשמי. לשאלות על התקנונים – הכפתור למטה פותח את עוזר התקנונים.</div>
+    ${regsList()}</div>`, { back: true, fab: { go: '#/regsbot', label: 'עוזר התקנונים', icon: ICON.book } });
+});
+route(/^\/regsbot$/, () => {
+  const empty = !(S.regChat || []).length;
+  shell('עוזר התקנונים', `<div class="chat" id="chat">
+    <div class="bubble bot">שאלה על התקנונים? אענה לפי תקנון הרישום, תקנון הקטינים, תקנון העברת זכויות ותקנון הסוכנים – עם הפניה לסעיף.</div>
+    <div id="rchat" class="stack" style="gap:8px"></div>
+    ${empty ? `<div style="display:flex;flex-direction:column;gap:6px">${REG_EXAMPLES.map((q) => `<button class="rex" data-act="regAsk" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : '<button class="btn2" style="align-self:center;height:34px;font-size:12px;padding:0 14px" data-act="regClear">שיחה חדשה</button>'}
+    <div class="muted" style="font-size:11px;text-align:center">הסבר של לשון התקנון, לא ייעוץ משפטי.</div>
+  </div>
+  <div class="composer"><div class="rowc">
+    <textarea id="rqin" rows="1" placeholder="שאלה על התקנונים…"></textarea>
+    <button class="ic send" data-act="regAsk" aria-label="שליחה">${ICON.send}</button>
+  </div></div>`, { tab: 'bot', back: true });
+  const ta = document.getElementById('rqin');
+  ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
   drawRegChat();
 });
 route(/^\/windows$/, async () => {
