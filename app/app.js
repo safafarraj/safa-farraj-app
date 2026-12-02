@@ -3,6 +3,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
 const SUPABASE_URL = 'https://pwrtyfpvzhafkwtjxcji.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_L6cOYyrPJLlkVc045WG6Bg_wFXjEYoh'; // publishable (safe in the browser)
+// opened from the "reset password" email: ?reset=1 (and the sign-in token in the address, read by the client)
+const RECOVERY = new URLSearchParams(location.search).has('reset') || /type=recovery/.test(location.hash);
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
 const $app = document.getElementById('app');
@@ -1391,6 +1393,7 @@ function loginView() {
     <label class="lbl">מייל<input class="field" id="em" type="email" autocomplete="username" inputmode="email"></label>
     <label class="lbl">סיסמה<input class="field" id="pw" type="password" autocomplete="current-password"></label>
     <button class="btn" id="signin">כניסה</button>
+    <button class="btn2" id="forgot">שכחתי סיסמה</button>
     <button class="btn2" id="signup">פתיחת חשבון (פעם ראשונה בלבד)</button>
     <div id="msg" class="muted" style="font-size:13px;text-align:center"></div></div></main>`;
   const em = () => document.getElementById('em').value.trim(), pw = () => document.getElementById('pw').value;
@@ -1399,12 +1402,38 @@ function loginView() {
     const { error } = await sb.auth.signInWithPassword({ email: em(), password: pw() });
     if (error) return msg('מייל או סיסמה שגויים'); boot();
   };
+  document.getElementById('forgot').onclick = async () => {
+    if (!/^\S+@\S+\.\S+$/.test(em())) return msg('כתוב קודם את המייל שלך בשדה "מייל", ואז לחץ שוב על "שכחתי סיסמה".');
+    msg('שולח…');
+    const { error } = await sb.auth.resetPasswordForEmail(em(), { redirectTo: `${location.origin}/?reset=1` });
+    msg(error ? (/rate|seconds/i.test(error.message) ? 'נשלח כבר מייל לפני רגע. חכה דקה ונסה שוב.' : 'לא הצלחתי לשלוח מייל. בדוק את כתובת המייל ונסה שוב.')
+      : 'נשלח אליך מייל לאיפוס סיסמה. פתח אותו ולחץ על הקישור – ייפתח מסך לבחירת סיסמה חדשה.');
+  };
   document.getElementById('signup').onclick = async () => {
     if (pw().length < 8) return msg('בחר סיסמה של 8 תווים לפחות');
     const { data, error } = await sb.auth.signUp({ email: em(), password: pw() });
     if (error) return msg('לא הצלחתי לפתוח חשבון: ' + error.message);
     if (!data.session) return msg('נשלח אליך מייל אישור. לחץ על הקישור שבו, ואז חזור לכאן והיכנס.');
     boot();
+  };
+}
+
+// new password after the "reset password" email
+function newPasswordView() {
+  $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 60px)"><div class="stack" style="align-items:stretch">
+    <div class="num" style="font-size:44px;text-align:center">סיסמה חדשה</div>
+    <label class="lbl">סיסמה חדשה (8 תווים לפחות)<input class="field" id="np1" type="password" autocomplete="new-password"></label>
+    <label class="lbl">שוב את הסיסמה החדשה<input class="field" id="np2" type="password" autocomplete="new-password"></label>
+    <button class="btn" id="npsave">שמירה וכניסה</button>
+    <div id="npmsg" class="muted" style="font-size:13px;text-align:center"></div></div></main>`;
+  const msg = (t) => { document.getElementById('npmsg').textContent = t; };
+  document.getElementById('npsave').onclick = async () => {
+    const a = document.getElementById('np1').value, b = document.getElementById('np2').value;
+    if (a.length < 8) return msg('הסיסמה צריכה להיות באורך 8 תווים לפחות');
+    if (a !== b) return msg('שתי הסיסמאות לא זהות');
+    const { error } = await sb.auth.updateUser({ password: a });
+    if (error) return msg(/session|expired|invalid/i.test(error.message) ? 'הקישור פג תוקף. חזור למסך הכניסה ובקש מייל חדש.' : 'לא הצלחתי לשמור: ' + error.message);
+    history.replaceState(null, '', '/'); toast('הסיסמה עודכנה ✅'); boot();
   };
 }
 
@@ -1418,6 +1447,8 @@ async function render() {
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   const { data: { session } } = await sb.auth.getSession();
+  if (RECOVERY && session && !boot.recovered) { boot.recovered = true; return newPasswordView(); }
+  if (RECOVERY && !session) history.replaceState(null, '', '/');  // an old or used link
   if (!session) return loginView();
   $app.innerHTML = '<div class="spinner"></div>';
   try {
@@ -1427,5 +1458,5 @@ async function boot() {
   } catch (e) { console.error(e); $app.innerHTML = '<main><div class="card" style="padding:16px;margin-top:80px">שגיאה בטעינת הנתונים. נסה לרענן.</div></main>'; return; }
   render();
 }
-sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') loginView(); });
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') loginView(); if (ev === 'PASSWORD_RECOVERY') { boot.recovered = true; setTimeout(newPasswordView, 0); } });
 boot();
