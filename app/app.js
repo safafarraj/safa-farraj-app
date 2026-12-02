@@ -1059,6 +1059,12 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
   for (const p of ps) for (const g of teamGames(p)) if (g.game_date >= iso(fri) && g.game_date <= iso(sun)) weekend.push({ p, g });
   weekend.sort((a, b) => (a.g.game_date + (a.g.kickoff_time || '')).localeCompare(b.g.game_date + (b.g.kickoff_time || '')));
   const noGame = ps.filter((p) => !weekend.some((x) => x.p.id === p.id));
+  // midweek games from today until the weekend (e.g. a Wednesday game), shown separately above the weekend round
+  const midweek = [];
+  for (const p of ps) for (const g of teamGames(p)) if (g.game_date >= today && g.game_date < iso(fri) && g.status !== 'final') midweek.push({ p, g });
+  midweek.sort((a, b) => (a.g.game_date + (a.g.kickoff_time || '')).localeCompare(b.g.game_date + (b.g.kickoff_time || '')));
+  const byMid = [];
+  for (const x of midweek) { const e = byMid.find((y) => y.g.id === x.g.id || sameGame(y.g, x.g)); if (e) e.ps.push(x.p); else byMid.push({ g: x.g, ps: [x.p] }); }
   // one line per game, even when several of our players play in it (also on opposite sides)
   const byGame = [];
   for (const x of weekend) { const e = byGame.find((y) => y.g.id === x.g.id || sameGame(y.g, x.g)); if (e) e.ps.push(x.p); else byGame.push({ g: x.g, ps: [x.p] }); }
@@ -1072,9 +1078,10 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
       ${fin ? `<span class="pill ${v.res}" style="flex-shrink:0">${v.ours}:${v.theirs}</span>` : `<span class="addbtn ${S.myGames.has(g.id) ? 'on' : ''}" data-act="myToggle" data-g="${g.id}" role="button" aria-label="הוספה ללוח המשחקים שלי">${S.myGames.has(g.id) ? '✓' : '+'}</span>`}</button>`; };
   shell('לוח משחקים', `<div class="stack">
     ${scheduleSeg(aud)}
+    ${byMid.length ? `<div class="card" style="padding:12px 14px;font-size:14px">משחקים באמצע השבוע: <b style="color:var(--lime)">${byMid.length === 1 ? 'משחק אחד' : byMid.length + ' משחקים'}</b></div><div class="card" style="overflow:hidden">${byMid.map(row).join('')}</div>` : ''}
     <div class="card" style="padding:12px 14px;font-size:14px">${weekend.length ? (() => { const f = weekend[0].g.game_date, l = weekend[weekend.length - 1].g.game_date; return `מחזור סוף השבוע · ${f === l ? `יום ${dayName(f)} ${fmtDate(f)}` : `מיום ${dayName(f)} ${fmtDate(f)} עד יום ${dayName(l)} ${fmtDate(l)}`}: <b style="color:var(--lime)">${byGame.length} משחקים</b>`; })() : `מחזור סוף השבוע: <b style="color:var(--lime)">אין משחקים</b>`}</div>
     ${byGame.length ? `<div class="card" style="overflow:hidden">${byGame.map(row).join('')}</div>` : ''}
-    ${noGame.length && ps.length ? `<div style="font-size:13px;font-weight:700;color:#F5C542;background:rgba(245,197,66,.10);border:1px solid rgba(245,197,66,.35);border-radius:14px;padding:10px 12px;line-height:1.5">אין משחק במחזור הזה: ${noGame.map((p) => esc(p.name)).join(', ')}</div>` : ''}
+    ${noGame.length && ps.length ? `<div style="font-size:13px;font-weight:700;color:#F5C542;background:rgba(245,197,66,.10);border:1px solid rgba(245,197,66,.35);border-radius:14px;padding:10px 12px;line-height:1.5">אין משחק בסוף השבוע הזה: ${noGame.map((p) => esc(p.name)).join(', ')}</div>` : ''}
     <div class="muted" style="font-size:12px">משחקים עתידיים נוספים מופיעים בפרופיל של כל שחקן</div>
   </div>`, { tab: 'schedule' });
 });
