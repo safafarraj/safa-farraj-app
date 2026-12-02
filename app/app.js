@@ -1265,7 +1265,7 @@ actions.botSend = async () => {
 
 // ---------------------------------------------------------------- alerts
 function alertCard(n) {
-  const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)' }[n.kind] || 'var(--lime)';
+  const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)', day_eve: 'var(--lime)', day_morning: 'var(--lime)' }[n.kind] || 'var(--lime)';
   const when = new Date(n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   return `<button class="card" data-go="#${esc(n.url || '/')}" style="width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;${n.read_at ? 'opacity:.75' : ''}">
     <span class="dot" style="background:${color}"></span>
@@ -1275,6 +1275,8 @@ function alertCard(n) {
 
 const POLICY = [
   ['לוח משחקים לסוף השבוע', 'כל רביעי ב־20:00 – שתי התראות נפרדות (שחקנים שלי / במעקב): "לוח המשחקים לסופ״ש הקרוב מוכן".'],
+  ['משחקים מחר', 'כל ערב ב־22:00, רק אם למחרת יש משחקים: רשימת המשחקים של מחר – שעה, שתי הקבוצות והשחקנים (בנפרד לשחקנים שלי ולשחקנים במעקב).'],
+  ['משחקים היום', 'כל בוקר ב־08:00, רק אם באותו יום יש משחקים: רשימת המשחקים של היום – שעה, שתי הקבוצות והשחקנים (בנפרד לשחקנים שלי ולשחקנים במעקב).'],
   ['לפני משחק', 'חצי שעה בדיוק לפני שעת המשחק: שחקנים, שתי הקבוצות, שעה, מקום והאם כל שחקן בהרכב. אם ההרכב עוד לא פורסם – התראה נוספת מיד כשההרכב מתפרסם באתר.'],
   ['במהלך המשחק', 'שער, חילוף, צהוב, אדום – ברגע שמופיע באתר ההתאחדות (בדיקה כל 10 דקות בזמן משחק).'],
   ['סיום משחק', 'שעתיים בדיוק אחרי שעת תחילת כל משחק – תזכורת שהמשחק הסתיים (שחקנים, שתי הקבוצות ושעת הפתיחה).'],
