@@ -881,7 +881,7 @@ Deno.serve(async (req) => {
     const oaTools = TOOLS.filter((t) => attachments.length || !["propose_contract", "attach_media"].includes(t.name)).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: loose(t.input_schema) } }));
     const flat = (c: any) => typeof c === "string" ? c : (c as any[]).filter((x) => x.type === "text").map((x) => x.text).join("\n");
     const msgs: any[] = [{ role: "system", content: SYSTEM(today) }, ...messages.map((m) => ({ role: m.role, content: flat(m.content) }))];
-    let mi = 0, nudged = false; const trace: string[] = [];
+    let mi = 0, nudged = false, checkedMissing = false; const trace: string[] = [];
     for (let step = 0; step < 8; step++) {
       let r: Response | null = null, t = "";
       for (let attempt = 0; attempt < 4; attempt++) {
@@ -908,6 +908,12 @@ Deno.serve(async (req) => {
       if (!calls.length && step === 0 && !nudged) {  // answered without looking at the data: once more, told to look first
         nudged = true;
         msgs.push({ role: "user", content: "לפני שאתה עונה – בדוק בנתונים: כל מילה בשאלה שיכולה להיות שם (שחקן, קבוצה, איש קשר) חפש עם list_players / query_data, ואז ענה לפי מה שמצאת." });
+        continue;
+      }
+      // about to say something isn't there: make sure it was really looked up (once)
+      if (!calls.length && !checkedMissing && /לא נמצא|אינו נמצא|אינה נמצאת|לא קיים|אין לי מידע|אין מידע|לא מופיע/.test(msg.content || "")) {
+        checkedMissing = true;
+        msgs.push({ role: "user", content: "כתבת שמשהו לא נמצא. לפני שאתה עונה כך – חפש אותו בנתונים (list_players ואז player_details / find_games / query_data לכל שחקן או פריט שבשאלה). רק אם גם אחרי החיפוש הוא באמת לא קיים – אמור זאת." });
         continue;
       }
       if (!calls.length) return json({ reply: clean(msg.content || "בוצע."), actions, changed, ...(selfTest ? { trace, finish: out.choices?.[0]?.finish_reason, reasoning: String(msg.reasoning || "").slice(0, 800) } : {}) });
