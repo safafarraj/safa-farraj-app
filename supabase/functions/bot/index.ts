@@ -591,9 +591,12 @@ Deno.serve(async (req) => {
           sb.from("contacts").select("id,role,name,phone").eq("player_id", id),
           sb.from("notes").select("id,note_date,from_who,to_who,body").eq("player_id", id).order("note_date", { ascending: false }).limit(20),
           sb.from("media").select("id,media_type,game_description,action_type,taken_on").eq("player_id", id).order("taken_on", { ascending: false }).limit(20),
-          sb.from("contracts").select("id,contract_type,start_date,end_date,minutes_commitment_pct").eq("player_id", id),
+          sb.from("contracts").select("id,contract_type,start_date,end_date,minutes_commitment_pct,performance_clause,extension_option,salary,release_clause,discounts,travel_allowance,agent_fee,loan_from_club,loan_to_club,purchase_option,recall_clause,special_terms,notes").eq("player_id", id),
         ]);
-        return { player: p.data, seasons: seasons.data, contacts: contacts.data, notes: notes.data, media: media.data, contracts: contracts.data };
+        // contracts by name, with all their terms – so the right one is never mixed up
+        const TN: Record<string, string> = { agent: "חוזה עם הסוכן (ייצוג)", club: "חוזה עם המועדון", loan: "הסכם השאלה" };
+        const cs = Object.fromEntries((contracts.data || []).map((c: any) => [TN[c.contract_type] || c.contract_type, c]));
+        return { player: p.data, contracts: cs, seasons: seasons.data, contacts: contacts.data, notes: notes.data, media: media.data };
       }
       case "add_player": {
         const m = String(i.ifa).match(/player_id=(\d+)/) || String(i.ifa).match(/^\s*(\d{4,})\s*$/);
