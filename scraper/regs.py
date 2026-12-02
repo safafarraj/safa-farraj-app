@@ -31,7 +31,7 @@ def norm_line(line):
     return None
 def parse(code, path):
     pages = subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, text=True).stdout.split('\f')
-    chunks, cur, chapter, appendix, cols = [], None, '', '', None
+    chunks, cur, chapter, appendix, cols, sub = [], None, '', '', None, ''
     def new(sec, head, page):
         return {'reg': code, 'reg_name': NAMES[code], 'chapter': chapter, 'section': sec, 'title': head, 'page': page, 'text': ''}
     for pno, page in enumerate(pages, 1):
@@ -43,7 +43,7 @@ def parse(code, path):
             if m and len(s) < 90:
                 chapter = re.sub(r'\s+', ' ', re.sub(r'\s*\d+$', '', s))
                 if re.match(r'^(נספח|(ה)?תוספת)', chapter):  # appendices number their own paragraphs: never call them sections
-                    appendix = re.split(r'\s+[–-]\s+|\(', chapter)[0].strip()
+                    appendix = re.split(r'\s+[–-]\s+|\(', chapter)[0].strip(); sub = ''
                 cur = new('', '', pno); chunks.append(cur); cur['text'] = chapter; continue
             # tables "סך הכול 17 16 … 12" + rows "₪ 187,500 ₪ 58,250 … קטגוריה 1": spell every cell out
             if re.fullmatch(r'סך הכול(\s+\d{1,2}){2,}', s):
@@ -58,10 +58,14 @@ def parse(code, path):
                     cur['text'] += f'\n{label}: ' + ', '.join(f'{c} – {v} ₪' for c, v in reversed(list(zip(cols, vals))))
                     continue
             elif cols: cols = None
+            # a heading inside an appendix ("אופן חישוב הפיצוי בגילים 12 עד 15"): the paragraphs after it belong to it
+            if appendix and re.match(r'^(אופן חישוב|הוראות כלליות|מענק השתלבות|מענק סולידריות|פיצוי בגין)', s) and len(s) < 70 and not s.endswith('.'):
+                sub = re.sub(r'(\d)(עד)', r'\1 \2', re.sub(r'\s+', ' ', s)); cur = new('', '', pno); chunks.append(cur); cur['text'] = sub; cur['section'] = f'{appendix} – {sub}'; continue
             n = norm_line(line)
             if n:
                 sec, head, body = n[1:].split('|', 2)
-                if appendix: sec = f'{appendix}, פסקה {sec}'
+                if appendix: sec = f"{appendix}{' – ' + sub if sub else ''}, פסקה {sec}"
+                if sub: body = f'[{sub}] ' + body
                 cur = new(sec, head, pno); chunks.append(cur); cur['text'] = body; continue
             if cur is None: cur = new('', '', pno); chunks.append(cur)
             cur['text'] += '\n' + re.sub(r'\s{2,}', '  ', s)
