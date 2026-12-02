@@ -444,18 +444,28 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     if (error) return { error: "search", answer: "", sources: [] };
     for (const h of data || []) if (!seen.has(+h.id)) { seen.add(+h.id); cand.push(h); }
   }
-  // the model picks the sections that really answer the question from a wider list (search alone ranks by words)
-  let chosen: number[] = [];
-  if (cand.length > 6) {
-    const list = cand.map((h) => `[#${h.id}] ${h.reg_name}${h.section ? ` · סעיף ${h.section}` : ""}${h.title ? ` (${h.title})` : ""}: ${h.text.replace(/\s+/g, " ").slice(0, 230)}`).join("\n");
-    const rr = await groqCall(groqKey, { temperature: 0, max_tokens: 500, response_format: { type: "json_object" }, messages: [
-      { role: "system", content: 'From the numbered regulation passages, choose the ones needed to answer every part of the question fully (each rule, its exceptions and conditions, from every regulation involved), most relevant first, at most 10. Return JSON {"ids":[numbers]}.' },
-      { role: "user", content: `השאלה: ${q}\n${parts.length > 1 ? `חלקי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}\n` : ""}\nקטעים:\n${list}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
-    try { chosen = (JSON.parse(rr.data.choices[0].message.content).ids || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* keep search order */ }
+  // like a lawyer with the table of contents: the model sees every section of the four regulations (opening words)
+  // plus the search hits, and picks the sections that answer each part of the question
+  const REGS: Record<string, string> = { rishom: "תקנון הרישום", ktinim: "תקנון מעמד והעברות שחקנים קטינים", zchuyot: "תקנון העברת זכויות", sochnim: "תקנון סוכני כדורגל" };
+  const { data: toc } = await admin.rpc("regs_toc");
+  const tocText = Object.entries(REGS).map(([code, name]) => `## ${code} = ${name}\n` + (toc || []).filter((t: any) => t.reg === code && !/פסקה/.test(t.section))
+    .sort((x: any, y: any) => (parseInt(x.section) || 999) - (parseInt(y.section) || 999)).map((t: any) => `${t.section}: ${t.snippet.slice(0, 42)}`).join("\n")).join("\n");
+  const hitsText = cand.slice(0, 20).map((h) => `${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)} ${h.section || "-"}: ${h.text.replace(/\s+/g, " ").slice(0, 90)}`).join("\n");
+  const rr = await groqCall(groqKey, { temperature: 0, max_tokens: 700, response_format: { type: "json_object" }, messages: [
+    { role: "system", content: 'You are an expert in Israeli Football Association regulations. Below is the table of contents of four regulations (code, section number: opening words) and search hits. Choose the sections needed to answer EVERY part of the agent\'s question correctly: the main rule, its exceptions and limits (e.g. a training agreement, a player\'s age group, registration periods), compensation, and the agent\'s own rules (representation of minors, fees) whenever an agent or a fee is involved. At most 10, most important first. Return JSON {"pick":[{"reg":"code","section":"number or appendix heading as written"}]}.' },
+    { role: "user", content: `השאלה: ${q}\n${parts.length > 1 ? `חלקי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}\n` : ""}\nתוכן העניינים:\n${tocText}\n\nתוצאות חיפוש:\n${hitsText}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
+  let chosenSecs: { reg: string; section: string }[] = [];
+  try { chosenSecs = (JSON.parse(rr.data.choices[0].message.content).pick || []).filter((x: any) => REGS[x.reg] && x.section).slice(0, 10).map((x: any) => ({ reg: x.reg, section: String(x.section).trim() })); } catch { /* search order only */ }
+  const chosenRows: any[] = [];
+  for (const c of chosenSecs) {
+    const q2 = admin.from("reg_chunks").select("id,reg_name,chapter,section,title,page,text").eq("reg", c.reg);
+    const { data: rows } = /^\d+$/.test(c.section) ? await q2.eq("section", c.section).order("id").limit(2) : await q2.like("section", `${c.section}%`).order("id").limit(3);
+    for (const h of rows || []) if (!chosenRows.some((x) => x.id === h.id)) chosenRows.push(h);
   }
-  const ordered = [...chosen.map((id) => cand.find((h) => +h.id === id)).filter(Boolean), ...cand.filter((h) => !chosen.includes(+h.id))];
+  const chosen = chosenRows.map((h) => +h.id);
+  const ordered = [...chosenRows, ...cand.filter((h) => !chosen.includes(+h.id))];
   const pick: any[] = []; let size = 0;
-  for (const h of ordered.slice(0, chosen.length ? Math.max(chosen.length, 4) : 8)) { if (size + h.text.length > 9000) continue; pick.push(h); size += h.text.length; }
+  for (const h of ordered.slice(0, chosen.length ? chosen.length + 2 : 8)) { if (size + h.text.length > 9500) continue; pick.push(h); size += h.text.length; }
   // sections the picked text points to ("בכפוף להוראות סעיף 14") are pulled in too, from the same regulation
   const refs = new Map<string, Set<string>>();
   for (const h of pick) for (const m of h.text.matchAll(/סעיפים?\s*(?:קטן\s*)?\(?([0-9]{1,3})/g)) {
