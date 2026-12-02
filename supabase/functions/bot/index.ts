@@ -881,14 +881,14 @@ Deno.serve(async (req) => {
     const oaTools = TOOLS.filter((t) => attachments.length || !["propose_contract", "attach_media"].includes(t.name)).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: loose(t.input_schema) } }));
     const flat = (c: any) => typeof c === "string" ? c : (c as any[]).filter((x) => x.type === "text").map((x) => x.text).join("\n");
     const msgs: any[] = [{ role: "system", content: SYSTEM(today) }, ...messages.map((m) => ({ role: m.role, content: flat(m.content) }))];
-    let mi = 0; const trace: string[] = [];
+    let mi = 0, nudged = false; const trace: string[] = [];
     for (let step = 0; step < 8; step++) {
       let r: Response | null = null, t = "";
       for (let attempt = 0; attempt < 4; attempt++) {
         r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
           headers: { Authorization: `Bearer ${groqKey}`, "content-type": "application/json" },
-          body: JSON.stringify({ model: GROQ_MODELS[mi], messages: msgs, tools: oaTools, tool_choice: step === 0 ? "required" : "auto", temperature: 0.2, max_tokens: 2500, ...(GROQ_MODELS[mi].startsWith("openai/") ? { reasoning_effort: "low" } : {}) }),
+          body: JSON.stringify({ model: GROQ_MODELS[mi], messages: msgs, tools: oaTools, tool_choice: "auto", temperature: 0.2, max_tokens: 2500, ...(GROQ_MODELS[mi].startsWith("openai/") ? { reasoning_effort: "low" } : {}) }),
         });
         if (r.ok) break;
         t = await r.text();
@@ -905,6 +905,11 @@ Deno.serve(async (req) => {
       msgs.push({ role: "assistant", content: msg.content || "", ...(calls.length ? { tool_calls: calls } : {}) });
       // never show technical words to the agent ("(replace_target=true)", "player_id 5")
       const clean = (t: string) => t.replace(/\s*\([^()]*(?:[a-z]+_[a-z_]+|=)[^()]*\)/g, "").replace(/\b[a-z]+_[a-z_]+\b\s*/g, "").trim();
+      if (!calls.length && step === 0 && !nudged) {  // answered without looking at the data: once more, told to look first
+        nudged = true;
+        msgs.push({ role: "user", content: "לפני שאתה עונה – בדוק בנתונים: כל מילה בשאלה שיכולה להיות שם (שחקן, קבוצה, איש קשר) חפש עם list_players / query_data, ואז ענה לפי מה שמצאת." });
+        continue;
+      }
       if (!calls.length) return json({ reply: clean(msg.content || "בוצע."), actions, changed, ...(selfTest ? { trace, finish: out.choices?.[0]?.finish_reason, reasoning: String(msg.reasoning || "").slice(0, 800) } : {}) });
       const res = await execTools(calls.map((c: any) => { let input = {}; try { input = JSON.parse(c.function.arguments || "{}"); } catch { /* bad json */ } return { id: c.id, name: c.function.name, input }; }));
       for (const x of res) msgs.push({ role: "tool", tool_call_id: x.id, content: x.content });
