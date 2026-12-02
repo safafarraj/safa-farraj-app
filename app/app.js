@@ -1410,8 +1410,41 @@ async function renderWindows() {
 }
 actions.winOpen = (el) => { S.ui.winOpen = S.ui.winOpen === el.dataset.lg ? null : el.dataset.lg; renderWindows(); };
 actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
+// regulations assistant: answers only from the four regulations, with the regulation and section of each point
+const regMsg = (m) => m.role === 'user'
+  ? `<div class="rq">${esc(m.text)}</div>`
+  : `<div class="ra">${m.wait ? '<div class="spinner" style="margin:4px auto"></div><div class="muted" style="font-size:12px;text-align:center">מחפש בתקנונים…</div>' : `<div style="white-space:pre-line;line-height:1.6">${esc(m.text)}</div>${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · סעיף ${esc(x.section)}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
+function drawRegChat() {
+  const el = document.getElementById('rchat'); if (!el) return;
+  el.innerHTML = (S.regChat || []).map(regMsg).join('');
+  el.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+actions.regAsk = async (el) => {
+  const box = document.getElementById('rqin'); const q = (box?.value || el.dataset.q || '').trim();
+  if (!q || S.regBusy) return;
+  S.regChat = S.regChat || []; S.regBusy = true;
+  const history = S.regChat.filter((m) => !m.wait).slice(-6).map((m) => ({ role: m.role, text: m.text }));
+  S.regChat.push({ role: 'user', text: q }, { role: 'bot', wait: true }); if (box) box.value = ''; drawRegChat();
+  const { data, error } = await sb.functions.invoke('bot', { body: { mode: 'regs', text: q, history } });
+  S.regChat.pop(); S.regBusy = false;
+  const busy = error || data?.error;
+  S.regChat.push({ role: 'bot', text: busy ? (data?.error === 'busy' ? 'העוזר עמוס כרגע. נסה שוב בעוד דקה.' : 'לא הצלחתי לענות כרגע. נסה שוב.') : (data.answer || 'לא מצאתי תשובה בתקנונים.'), sources: busy ? [] : data.sources });
+  drawRegChat();
+};
+actions.regClear = () => { S.regChat = []; drawRegChat(); };
+const REG_EXAMPLES = ['שחקן בן 14 רוצה לעזוב את הקבוצה. מתי יוכל להירשם בקבוצה אחרת?', 'מתי מותר לי לחתום הסכם ייצוג עם שחקן קטין?', 'כמה פיצוי מקבלת קבוצה על אימון שחקן קטין שעובר?'];
 route(/^\/regs$/, () => {
-  shell('תקנונים', `<div class="stack"><div class="muted" style="font-size:12px">תקנוני ההתאחדות לכדורגל שנוגעים להעברות. לחיצה פותחת את הקובץ הרשמי.</div>${regsList()}</div>`, { back: true });
+  shell('תקנונים', `<div class="stack">
+    <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:10px"><span class="htile-ic" style="width:40px;height:40px">${ICON.bot}</span><div style="flex:1"><b style="display:block">עוזר התקנונים</b><span class="muted" style="font-size:12px">עונה לפי ארבעת התקנונים, עם הפניה לסעיף</span></div>${(S.regChat || []).length ? '<button class="btn2" style="height:32px;padding:0 10px;font-size:12px" data-act="regClear">שיחה חדשה</button>' : ''}</div>
+      <div id="rchat" class="stack" style="gap:8px"></div>
+      ${(S.regChat || []).length ? '' : `<div style="display:flex;flex-direction:column;gap:6px">${REG_EXAMPLES.map((q) => `<button class="rex" data-act="regAsk" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
+      <div style="display:flex;gap:8px;align-items:flex-end"><textarea id="rqin" class="field" rows="2" placeholder="שאלה על התקנונים…" style="flex:1;resize:none;margin:0"></textarea><button class="btn" style="width:auto;padding:0 16px;height:44px;margin:0" data-act="regAsk">שליחה</button></div>
+      <div class="muted" style="font-size:11px">הסבר של לשון התקנון, לא ייעוץ משפטי. בכל תשובה יש קישור לסעיף בתקנון.</div>
+    </div>
+    <p class="sec" style="margin:4px 0 0">התקנונים המלאים</p>
+    ${regsList()}</div>`, { back: true });
+  drawRegChat();
 });
 route(/^\/windows$/, async () => {
   shell('חלונות העברות', `<div class="stack"><div class="muted" style="font-size:12px">עונת 2026/27 · לחיצה על ליגה פותחת את המועדים והשחקנים</div><div id="wlist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
