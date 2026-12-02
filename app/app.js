@@ -183,7 +183,8 @@ function roleText(gp) {
 
 function stats(p, sid) {
   const L = gameLength(p, sid);
-  const finals = teamGames(p, sid).filter((g) => g.status === 'final');
+  const since = seasonCtx(p, sid).current && p.transfer_status === 'loan' && p.loan_start ? p.loan_start : '';  // on loan: from the loan start
+  const finals = teamGames(p, sid).filter((g) => g.status === 'final' && (!since || g.game_date >= since));
   const rows = finals.map((g) => ({ g, gp: S.gp.find((x) => x.game_id === g.id && x.player_id === p.id) }));
   const unknown = rows.filter((r) => r.gp && r.gp.status === 'played').length;  // children leagues: took part, minutes not published
   const noMinutes = unknown > 0 && !rows.some((r) => r.gp && (r.gp.status === 'starter' || r.gp.status === 'sub_in'));

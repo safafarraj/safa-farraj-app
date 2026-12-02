@@ -409,7 +409,7 @@ def _parse_moves(moves: Optional[Tag]) -> list[tuple[str, Optional[int]]]:
 def parse_game_page(html: str, game_id: int) -> GameDetails:
     soup = _soup(html)
     g = GameDetails(game_id=game_id)
-    g.competition_title = _text(soup.select_one("section.game-details .title h1"))
+    g.competition_title = re.sub(r"\s*פרטי המשחק\s*$", "", _text(soup.select_one("section.game-details .title h1"))).strip()  # drop the link text
     home = soup.select_one(".teams-names .team-home a")
     guest = soup.select_one(".teams-names .team-guest a")
     g.home_team, g.away_team = _text(home), _text(guest)

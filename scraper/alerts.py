@@ -14,7 +14,9 @@ WEEKDAY_WED, WEEKDAY_FRI, WEEKDAY_SAT, WEEKDAY_SUN = 2, 4, 5, 6
 
 def player_minutes(db: DB, player: dict, length: int) -> dict:
     """Minutes played vs possible this season, over the team's finished games (excluded games removed)."""
-    games = db.select("games", f"ifa_team_id=eq.{player['ifa_team_id']}&status=eq.final&season_id=eq.{player['current_season_id']}&select=id")
+    since = player.get("loan_start") if player.get("transfer_status") == "loan" else None  # on loan: from the loan start
+    games = db.select("games", f"ifa_team_id=eq.{player['ifa_team_id']}&status=eq.final&season_id=eq.{player['current_season_id']}"
+                               + (f"&game_date=gte.{since}" if since else "") + "&select=id")
     gp = {r["game_id"]: r for r in db.select("game_players", f"player_id=eq.{player['id']}&select=game_id,minutes,excluded_from_contract")}
     counted = [g["id"] for g in games if not (gp.get(g["id"]) or {}).get("excluded_from_contract")]
     played = sum((gp.get(i) or {}).get("minutes", 0) for i in counted)

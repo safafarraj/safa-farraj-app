@@ -221,6 +221,16 @@ class Sync:
             if g["ifa_team_id"] in team_ids and (self.full and not g["details_complete"] and g["game_date"] <= self.today.isoformat() or self._due(g)):
                 wanted[gid] = {"team_id": g["ifa_team_id"], "competition": g["competition"]}
         if self.full or not self.initialized:
+            # a player added after his team's games were already processed has no row for them (did he play? was he in the squad?):
+            # fetch those games again (on loan: only games from the loan start)
+            by_db_id = {g["id"]: g for g in known.values()}
+            have = {(r["game_id"], r["player_id"]) for r in self.db.select("game_players", "select=game_id,player_id")}
+            for p in self.players:
+                since = p.get("loan_start") if p.get("transfer_status") == "loan" else None
+                for g in by_db_id.values():
+                    if (g["ifa_team_id"] == p.get("ifa_team_id") and g["details_complete"] and (g["id"], p["id"]) not in have
+                            and g["game_date"] <= self.today.isoformat() and (not since or g["game_date"] >= since)):
+                        wanted.setdefault(g["ifa_game_id"], {"team_id": g["ifa_team_id"], "competition": g["competition"]})
             # cup / other games the players took part in (not in the league schedule)
             for p in self.players:
                 for row in ifa.parse_player_games(self.client.player_games(p["ifa_player_id"], SEASON_ID)):
