@@ -284,9 +284,10 @@ function greeting() {
 
 async function loadToday() {
   // the latest alerts that were actually sent (not ones scheduled for later, e.g. contract reminders months ahead)
-  const { data } = await sb.from('notifications').select('*').or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`).order('created_at', { ascending: false }).limit(5);
+  const { data } = await sb.from('notifications').select('*').or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`).order('created_at', { ascending: false }).limit(40);
   const el = document.getElementById('today'); if (!el) return;
-  el.innerHTML = (data || []).map(alertCard).join('') || '<div class="card muted" style="padding:14px;font-size:14px">אין התראות חדשות.</div>';
+  const latest = (data || []).sort((x, y) => new Date(y.scheduled_for || y.created_at) - new Date(x.scheduled_for || x.created_at)).slice(0, 5);
+  el.innerHTML = latest.map(alertCard).join('') || '<div class="card muted" style="padding:14px;font-size:14px">אין התראות חדשות.</div>';
 }
 
 route(/^\/mine$/, () => {
@@ -1274,7 +1275,7 @@ actions.botSend = async () => {
 // ---------------------------------------------------------------- alerts
 function alertCard(n) {
   const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)', day_eve: 'var(--lime)', day_morning: 'var(--lime)' }[n.kind] || 'var(--lime)';
-  const when = new Date(n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const when = new Date(n.scheduled_for || n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   return `<button class="card" data-go="#${esc(n.url || '/')}" style="width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;${n.read_at ? 'opacity:.75' : ''}">
     <span class="dot" style="background:${color}"></span>
     <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="display:flex;justify-content:space-between;font-size:12px" class="muted"><b>${esc(n.title)}</b><span>${when}</span></span>
