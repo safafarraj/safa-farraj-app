@@ -465,6 +465,18 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     const { data: rows } = /^\d+$/.test(c.section) ? await q2.eq("section", c.section).order("id").limit(2) : await q2.like("section", `${c.section}%`).order("id").limit(3);
     for (const h of rows || []) if (!chosenRows.some((x) => x.id === h.id)) chosenRows.push(h);
   }
+  // exceptions: sections that say a picked section "לא יחולו" / "על אף" / "בכפוף" are part of the answer too
+  for (const code of new Set(chosenSecs.map((c) => c.reg))) {
+    const nums = new Set(chosenSecs.filter((c) => c.reg === code && /^\d+$/.test(c.section)).map((c) => c.section));
+    if (!nums.size) continue;
+    const { data: ex } = await admin.from("reg_chunks").select("id,reg_name,chapter,section,title,page,text").eq("reg", code).or("text.ilike.%לא יחולו%,text.ilike.%על אף האמור%,text.ilike.%לא יהיה רשאי%").limit(60);
+    let added = 0;
+    for (const h of ex || []) {
+      if (added >= 3 || chosenRows.some((x) => x.id === h.id) || nums.has(h.section)) continue;
+      const refd = [...h.text.matchAll(/סעיפ\S*([^.;:]{0,45})/g)].flatMap((m) => m[1].match(/\d{1,3}/g) || []);
+      if (refd.some((n) => nums.has(n))) { chosenRows.push(h); added++; }
+    }
+  }
   const chosen = chosenRows.map((h) => +h.id);
   const ordered = [...chosenRows, ...cand.filter((h) => !chosen.includes(+h.id))];
   const pick: any[] = []; let size = 0;
