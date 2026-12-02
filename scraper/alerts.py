@@ -32,7 +32,7 @@ class Alerts:
         # pregame (30 min before) is scheduled in the database: schedule_game_alerts() + push-send
         # contract expiry alerts are scheduled in the database too: schedule_contract_alerts() at 09:00
         for fn in (self.weekly_schedule, self.reports_ready, self.birthdays,
-                   self.minutes_color, self.two_missed, self.no_full_game, self.weekly_summary):
+                   self.minutes_color, self.two_missed, self.weekly_summary):
             try:
                 fn()
             except Exception as e:  # one failing alert type must not block the others
@@ -129,47 +129,35 @@ class Alerts:
             if prev != color:
                 self.db.set_state(key, color)
 
-    # important: finished games in a row without a single minute (bench / not in squad) – at 2, and again at every further one
+    # important: a finished game without a single minute (bench / not in squad). One alert per streak:
+    # while the streak goes on, the same alert is updated to the number of games in a row (and pushed again).
     def two_missed(self) -> None:
         for p in self.players:
             rows = self.db.select("game_players", f"player_id=eq.{p['id']}&select=status,minutes,games!inner(id,game_date,status)&games.status=eq.final")
             rows = sorted(rows, key=lambda r: r["games"]["game_date"], reverse=True)
-            n = 0
+            if rows and all(r["status"] == "played" for r in rows[:3]):
+                continue  # children's leagues: the site has no minutes
+            streak = []
             for r in rows:
                 if r["status"] in ("bench", "not_in_squad") or (r["status"] in ("starter", "sub_in") and not r.get("minutes")):
-                    n += 1
+                    streak.append(r)
                 else:
                     break
-            if n >= 2:
-                last = rows[0]["games"]
-                nis = sum(1 for r in rows[:n] if r["status"] == "not_in_squad")
-                self.notify("missed_two", f"⚠️ {p['name']} לא שותף {n} משחקים ברצף",
-                            f"אף דקה ב-{n} המשחקים האחרונים" + (f" ({nis} מהם לא בסגל)" if nis else "") + " · כדאי לבדוק מול המאמן",
-                            f"dnp:{p['id']}:{last['id']}", p, f"/player/{p['id']}/games")
-
-    # important: no full game in the last two weeks (the team played at least two finished games in that time)
-    def no_full_game(self) -> None:
-        since = (self.today - timedelta(days=14)).isoformat()
-        for p in self.players:
-            if not p.get("ifa_team_id"):
+            if not streak:
                 continue
-            length = (self.leagues.get(p.get("ifa_league_id")) or {}).get("game_length_min") or 90
-            games = self.db.select("games", f"ifa_team_id=eq.{p['ifa_team_id']}&status=eq.final&game_date=gte.{since}&select=id")
-            key = f"nofull:{p['id']}"
-            if len(games) < 2:
-                continue
-            gp = {r["game_id"]: r for r in self.db.select("game_players", f"player_id=eq.{p['id']}&game_id=in.({','.join(str(g['id']) for g in games)})&select=game_id,status,minutes")}
-            if gp and all(r["status"] == "played" for r in gp.values()):
-                continue  # children's leagues: the site has no minutes
-            mins = [int((gp.get(g["id"]) or {}).get("minutes") or 0) for g in games]
-            full = any(m >= length - 1 for m in mins)
-            prev = self.db.get_state(key)
-            if not full and prev != "on":
-                self.notify("no_full_game", f"⏱️ {p['name']} לא שיחק משחק מלא בשבועיים האחרונים",
-                            f"{len(games)} משחקים: " + ", ".join(f"{m} דק'" for m in mins) + f" (משחק מלא = {length} דק')",
-                            f"nofull:{p['id']}:{self.today}", p, f"/player/{p['id']}/games")
-            if (prev == "on") != (not full):
-                self.db.set_state(key, "on" if not full else "off")
+            n, first = len(streak), streak[-1]["games"]
+            nis = sum(1 for r in streak if r["status"] == "not_in_squad")
+            title = f"⚠️ {p['name']} לא שותף " + ("במשחק האחרון" if n == 1 else f"{n} משחקים ברצף")
+            body = ("לא שיחק אף דקה" if n == 1 else f"אף דקה ב-{n} המשחקים האחרונים") + \
+                   (" (לא היה בסגל)" if n == 1 and nis else f" ({nis} מהם לא בסגל)" if nis else "") + " · כדאי לבדוק מול המאמן"
+            key = f"dnp:{p['id']}:{first['id']}"          # the streak's first game: same streak = same alert
+            old = self.db.select("notifications", f"dedupe_key=eq.{key}&select=id,title")
+            if not old:
+                self.notify("missed_two", title, body, key, p, f"/player/{p['id']}/games", {"games": n})
+            elif old[0]["title"] != title:
+                self.db.update("notifications", f"id=eq.{old[0]['id']}", {
+                    "title": title, "body": body, "payload": {"games": n}, "read_at": None, "sent_at": None,
+                    "created_at": self.now.isoformat()})
 
     # Sunday morning weekly summary
     def weekly_summary(self) -> None:
