@@ -106,7 +106,7 @@ async function loadCore() {
     sb.from('my_games').select('*'),
     sb.from('club_crests').select('key,image_url'),
     sb.from('club_seniors').select('key,rank'),
-    sb.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null),
+    sb.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null).or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`),
   ]);
   for (const r of [p, l, g, gp, ps]) if (r.error) throw r.error;
   S.contacts = nc.data || []; S.openings = op.data || []; S.clubCrests = Object.fromEntries((cc.data || []).map((x) => [x.key, x.image_url])); S.clubSeniors = Object.fromEntries((cs.data || []).map((x) => [x.key, x.rank])); S.myPicks = mg.data || [];
@@ -1275,6 +1275,9 @@ function alertCard(n) {
 
 const POLICY = [
   ['לוח משחקים לסוף השבוע', 'כל רביעי ב־20:00 – שתי התראות נפרדות (שחקנים שלי / במעקב): "לוח המשחקים לסופ״ש הקרוב מוכן".'],
+  ['מרכז ההתראות', 'בלחיצה על הפעמון: "כל ההתראות" – התראות המחזור הנוכחי (שני עד ראשון; משחק ביום ראשון שייך למחזור של שישי-שבת), נמחקות בסוף המחזור. "התראות חשובות" – נשמרות תמיד.'],
+  ['לא שיחק משחק מלא (חשובה)', 'שחקן שבשבועיים האחרונים לא שיחק אף משחק מלא (לפחות שני משחקים של הקבוצה). פעם אחת, ושוב רק אחרי שיחזור לשחק משחק מלא.'],
+  ['לא שותף ברצף (חשובה)', 'שחקן שלא שיחק אף דקה (ספסל או לא בסגל) שני משחקים ברצף – ושוב בכל משחק נוסף ברצף.'],
   ['משחקים מחר', 'כל ערב ב־22:00, רק אם למחרת יש משחקים: רשימת המשחקים של מחר – שעה, שתי הקבוצות והשחקנים (בנפרד לשחקנים שלי ולשחקנים במעקב).'],
   ['משחקים היום', 'כל בוקר ב־08:00, רק אם באותו יום יש משחקים: רשימת המשחקים של היום – שעה, שתי הקבוצות והשחקנים (בנפרד לשחקנים שלי ולשחקנים במעקב).'],
   ['לפני משחק', 'חצי שעה בדיוק לפני שעת המשחק: שחקנים, שתי הקבוצות, שעה, מקום והאם כל שחקן בהרכב. אם ההרכב עוד לא פורסם – התראה נוספת מיד כשההרכב מתפרסם באתר.'],
@@ -1294,12 +1297,23 @@ const POLICY = [
   ['סיכום שבועי', 'דוח נפרד לשחקנים שלי ולשחקנים במעקב, נשלח לאחר סיום המשחק האחרון של השבוע.'],
 ];
 
+// two pages behind the bell: this round's alerts (cleared when the round is over) and the important ones (kept)
+const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'no_full_game', 'minutes_color', 'team_change'];
 route(/^\/alerts$/, async () => {
-  shell('מרכז התראות', `<div class="stack"><div id="alist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
-  const { data } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(100);
-  document.getElementById('alist').innerHTML = (data || []).map(alertCard).join('') || '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין התראות. הן יתחילו להגיע מהמשחק הבא.</div>';
-  if (S.unread) { await sb.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null); S.unread = 0; }
+  const t = S.ui.alertsTab || 'all';
+  shell('מרכז התראות', `<div class="stack">
+    <div class="seg"><button class="${t === 'all' ? 'on' : ''}" data-act="alertsTab" data-t="all">כל ההתראות</button><button class="${t === 'imp' ? 'on' : ''}" data-act="alertsTab" data-t="imp">⭐ התראות חשובות</button></div>
+    <div class="muted" style="font-size:12px">${t === 'all' ? 'התראות המחזור הנוכחי (שני עד ראשון). בסוף כל מחזור הן נמחקות – החשובות נשמרות בלשונית השנייה.' : 'חוזים שמסתיימים, השאלות, החלפת מאמן או קבוצה, דקות בחוזה, שחקן שלא שותף ברצף או לא שיחק משחק מלא בשבועיים.'}</div>
+    <div id="alist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
+  const imp = `(${IMPORTANT.join(',')})`;
+  let q = sb.from('notifications').select('*').or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`);
+  q = t === 'imp' ? q.in('kind', IMPORTANT) : q.not('kind', 'in', imp);
+  const { data } = await q.order('created_at', { ascending: false }).limit(200);
+  const list = (data || []).sort((x, y) => new Date(y.scheduled_for || y.created_at) - new Date(x.scheduled_for || x.created_at));
+  document.getElementById('alist').innerHTML = list.map(alertCard).join('') || `<div class="card muted" style="padding:14px;font-size:14px">${t === 'imp' ? 'אין כרגע התראות חשובות.' : 'אין התראות במחזור הנוכחי.'}</div>`;
+  if (S.unread) { await sb.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`); S.unread = 0; }
 });
+actions.alertsTab = (el) => { S.ui.alertsTab = el.dataset.t; render(); };
 
 // ---------------------------------------------------------------- policies (alerts + assistant)
 const BOT_POLICY = [
