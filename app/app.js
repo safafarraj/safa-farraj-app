@@ -1406,7 +1406,9 @@ function loginView() {
     if (!/^\S+@\S+\.\S+$/.test(em())) return msg('כתוב קודם את המייל שלך בשדה "מייל", ואז לחץ שוב על "שכחתי סיסמה".');
     msg('שולח…');
     const { error } = await sb.auth.resetPasswordForEmail(em(), { redirectTo: `${location.origin}/?reset=1` });
-    msg(error ? (/rate|seconds/i.test(error.message) ? 'נשלח כבר מייל לפני רגע. חכה דקה ונסה שוב.' : 'לא הצלחתי לשלוח מייל. בדוק את כתובת המייל ונסה שוב.')
+    msg(error ? (/seconds/i.test(error.message) ? 'נשלח כבר מייל לפני רגע. חכה דקה ונסה שוב.'
+      : /rate|429/i.test(error.message + error.status) ? 'שירות המיילים מאפשר עד 2 מיילים בשעה, והמגבלה כבר נוצלה. השתמש בקישור מהמייל האחרון שקיבלת (הוא תקף שעה), או נסה שוב בעוד כשעה.'
+      : 'לא הצלחתי לשלוח מייל. בדוק את כתובת המייל ונסה שוב.')
       : 'נשלח אליך מייל לאיפוס סיסמה. פתח אותו ולחץ על הקישור – ייפתח מסך לבחירת סיסמה חדשה.');
   };
   document.getElementById('signup').onclick = async () => {
