@@ -464,7 +464,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   if (!chosen.length) for (const h of ordered.slice(8)) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 9500) continue; pick.push(h); size += h.text.length; }
   if (!pick.length) return { answer: "לא מצאתי בתקנונים סעיף שעוסק בזה. נסה לנסח את השאלה במילים אחרות, או לפתוח את התקנון הרלוונטי.", sources: [] };
   const secName = (x: string) => /פסקה/.test(x) ? x : `סעיף ${x}`;
-  const where = (h: any) => `${h.reg_name}${h.section ? ` · ${secName(h.section)}` : ""}`;
+  const where = (h: any) => `${h.reg_name}${h.section ? ` · ${secName(h.section)}${/פסקה/.test(h.section) ? ` (עמ' ${h.page})` : ""}` : ""}`;
   const passages = pick.map((h) => `[#${h.id}] ${where(h)}\n${h.text}`).join("\n\n");
   const res = await groqCall(groqKey, { temperature: 0, max_tokens: 1800, response_format: { type: "json_object" }, messages: [
     { role: "system", content: `אתה עוזר תקנונים לסוכני כדורגל בישראל. ענה אך ורק לפי קטעי התקנונים של ההתאחדות לכדורגל שמצורפים (תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון העברת זכויות, תקנון סוכני כדורגל).
@@ -481,7 +481,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     { role: "user", content: `${hist ? `השיחה עד עכשיו:\n${hist}\n\n` : ""}השאלה: ${q}\n\nקטעי התקנונים:\n${passages}` }] }, GROQ_MODELS);
   if (!res.ok) return { error: res.status === 429 || res.status === 413 ? "busy" : "model", answer: "", sources: [] };
   let answer = "", used: number[] = [];
-  try { const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); answer = String(o.answer || "").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* empty */ }
+  try { const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); answer = String(o.answer || "").replace(/\s+•\s*/g, "\n• ").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* empty */ }
   const urls: Record<string, string> = {};
   const { data: u } = await admin.from("reg_chunks").select("reg_name,url").in("id", pick.map((h) => h.id));
   for (const r of u || []) urls[r.reg_name] = r.url;

@@ -31,7 +31,7 @@ def norm_line(line):
     return None
 def parse(code, path):
     pages = subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, text=True).stdout.split('\f')
-    chunks, cur, chapter, appendix = [], None, '', ''
+    chunks, cur, chapter, appendix, cols = [], None, '', '', None
     def new(sec, head, page):
         return {'reg': code, 'reg_name': NAMES[code], 'chapter': chapter, 'section': sec, 'title': head, 'page': page, 'text': ''}
     for pno, page in enumerate(pages, 1):
@@ -45,6 +45,19 @@ def parse(code, path):
                 if re.match(r'^(נספח|(ה)?תוספת)', chapter):  # appendices number their own paragraphs: never call them sections
                     appendix = re.split(r'\s+[–-]\s+|\(', chapter)[0].strip()
                 cur = new('', '', pno); chunks.append(cur); cur['text'] = chapter; continue
+            # tables "סך הכול 17 16 … 12" + rows "₪ 187,500 ₪ 58,250 … קטגוריה 1": spell every cell out
+            if re.fullmatch(r'סך הכול(\s+\d{1,2}){2,}', s):
+                cols = ['סך הכול'] + [f'גיל {x}' for x in s.split()[2:]]
+                if cur is not None: cur['text'] += '\n(טבלה)'
+                continue
+            if cols and '₪' in s:
+                vals = re.findall(r'\d{1,3}(?:,\d{3})+', s)
+                lm = re.search(r'\d{1,3}(?:,\d{3})+\s*₪?\s*([^\d₪,\s][^₪]*)$', s)
+                label = lm.group(1).strip() if lm else ''
+                if len(vals) == len(cols) and label and cur is not None:
+                    cur['text'] += f'\n{label}: ' + ', '.join(f'{c} – {v} ₪' for c, v in reversed(list(zip(cols, vals))))
+                    continue
+            elif cols: cols = None
             n = norm_line(line)
             if n:
                 sec, head, body = n[1:].split('|', 2)
