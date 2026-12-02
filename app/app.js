@@ -418,7 +418,8 @@ async function tabInfo(p) {
     <p class="sec">היסטוריית קבוצות · לחיצה פותחת את העונה באתר ההתאחדות</p>
     <div class="card">${S.seasons.filter((x) => x.player_id === p.id).map((x) => `<a class="row" href="https://www.football.org.il/players/player/?player_id=${p.ifa_player_id}&season_id=${x.season_id}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;${x.season_id === sid ? 'background:rgba(200,240,60,.10)' : ''}"><span class="muted">${esc(x.season_label || x.season_id)}</span><span style="text-align:left"><b>${esc(x.team_name || '')}</b> <span class="muted" style="font-size:12px">${esc(x.league_name || '')}</span> <span style="color:var(--lime)">↗</span></span></a>`).join('')}</div>
     <p class="sec">אנשי קשר</p>
-    <div class="card">${(contacts || []).map((c) => `<div class="row"><span>${esc(c.role)} · ${esc(c.name || '')}</span><span style="display:flex;gap:6px">
+    <div class="card">${(contacts || []).map((c) => `<div class="row" style="gap:8px"><span style="min-width:0;flex:1"><span style="display:block;overflow-wrap:anywhere">${esc(c.role || '')}${c.name ? ' · ' + esc(c.name) : ''}</span>${c.phone ? `<span class="muted" style="font-size:12px;direction:ltr;unicode-bidi:embed">${esc(c.phone)}</span>` : ''}</span><span style="display:flex;gap:6px;flex-shrink:0">
+      <button class="btn2" style="padding:0 10px" data-act="editPlayerContact" data-id="${p.id}" data-c="${c.id}" aria-label="עריכת איש קשר">✏️</button>
       ${c.phone ? `<a class="btn2" style="display:flex;align-items:center;text-decoration:none;color:inherit" href="tel:${esc(c.phone)}">חיוג</a><a class="btn2" style="display:flex;align-items:center;text-decoration:none;color:inherit" href="https://wa.me/${esc(c.phone.replace(/\D/g, '').replace(/^0/, '972'))}">וואטסאפ</a>` : ''}</span></div>`).join('') || '<div class="row muted">אין אנשי קשר</div>'}</div>
     <button class="btn2" data-act="addContact" data-id="${p.id}">הוספת איש קשר</button>
   </div>`;
@@ -441,17 +442,34 @@ actions.editInfo = (el) => {
     if (error) return toast('שגיאה בשמירה'); Object.assign(p, v); m.remove(); toast('נשמר'); render();
   };
 };
-actions.addContact = (el) => {
-  const m = modal(`<div class="num" style="font-size:30px">איש קשר</div>
-    <label class="lbl">תפקיד<select class="field" name="role"><option>אבא</option><option>אמא</option><option>השחקן</option><option>מאמן</option><option>אחר</option></select></label>
-    <label class="lbl">שם<input class="field" name="name"></label>
-    <label class="lbl">טלפון<input class="field" name="phone" type="tel" inputmode="tel"></label>
-    <button class="btn" data-save>שמירה</button><button class="btn2" data-close>ביטול</button>`);
+// a player's contacts: add, edit or delete right from his page
+function playerContactForm(playerId, c = {}) {
+  const roles = ['אבא', 'אמא', 'השחקן', 'מאמן', 'אחר'];
+  const role = c.role && !roles.includes(c.role) ? [...roles, c.role] : roles;
+  const m = modal(`<div class="num" style="font-size:30px">${c.id ? 'עריכת איש קשר' : 'איש קשר חדש'}</div>
+    <label class="lbl">תפקיד<select class="field" name="role">${role.map((r) => `<option ${r === (c.role || 'אבא') ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+    <label class="lbl">שם<input class="field" name="name" value="${esc(c.name || '')}"></label>
+    <label class="lbl">טלפון<input class="field" name="phone" type="tel" inputmode="tel" value="${esc(c.phone || '')}"></label>
+    <button class="btn" data-save>שמירה</button>
+    ${c.id ? '<button class="btn2" data-del style="color:var(--red)">מחיקת איש הקשר</button>' : ''}
+    <button class="btn2" data-close>ביטול</button>`);
   m.querySelector('[data-save]').onclick = async () => {
-    const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value || null]));
-    const { error } = await sb.from('contacts').insert({ ...v, player_id: +el.dataset.id });
-    if (error) return toast('שגיאה בשמירה'); m.remove(); render();
+    const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim() || null]));
+    if (!v.name && !v.phone) return toast('צריך שם או טלפון');
+    const { error } = c.id ? await sb.from('contacts').update(v).eq('id', c.id) : await sb.from('contacts').insert({ ...v, player_id: playerId });
+    if (error) return toast('שגיאה בשמירה'); m.remove(); toast('נשמר ✅'); render();
   };
+  const d = m.querySelector('[data-del]');
+  if (d) d.onclick = async () => {
+    if (!confirm(`למחוק את איש הקשר ${c.name || c.role || ''}?`)) return;
+    const { error } = await sb.from('contacts').delete().eq('id', c.id);
+    if (error) return toast('המחיקה נכשלה'); m.remove(); toast('נמחק'); render();
+  };
+}
+actions.addContact = (el) => playerContactForm(+el.dataset.id);
+actions.editPlayerContact = async (el) => {
+  const { data: c } = await sb.from('contacts').select('*').eq('id', +el.dataset.c).maybeSingle();
+  if (c) playerContactForm(+el.dataset.id, c);
 };
 
 function gameTile(p, g, gp) {
