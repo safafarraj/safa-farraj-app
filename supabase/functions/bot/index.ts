@@ -451,7 +451,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const REGS: Record<string, string> = { rishom: "תקנון הרישום", ktinim: "תקנון מעמד והעברות שחקנים קטינים", zchuyot: "תקנון העברת זכויות", sochnim: "תקנון סוכני כדורגל" };
   const { data: toc } = await admin.rpc("regs_toc");
   const tocText = Object.entries(REGS).map(([code, name]) => `## ${code} = ${name}\n` + (toc || []).filter((t: any) => t.reg === code && !/פסקה/.test(t.section))
-    .sort((x: any, y: any) => (parseInt(x.section) || 999) - (parseInt(y.section) || 999)).map((t: any) => `${t.section}: ${t.snippet.slice(0, 42)}`).join("\n")).join("\n");
+    .sort((x: any, y: any) => (parseInt(x.section) || 999) - (parseInt(y.section) || 999)).map((t: any) => `${t.section}: ${t.snippet.slice(0, 85)}`).join("\n")).join("\n");
   const hitsText = cand.slice(0, 20).map((h) => `${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)} ${h.section || "-"}: ${h.text.replace(/\s+/g, " ").slice(0, 90)}`).join("\n");
   const rr = await groqCall(groqKey, { temperature: 0, max_tokens: 2500, reasoning_effort: "low", messages: [
     { role: "system", content: 'You are an expert in Israeli Football Association regulations. Below is the table of contents of four regulations (code, section number: opening words) and search hits. Choose the sections needed to answer EVERY part of the agent\'s question correctly: the main rule, its exceptions and limits (e.g. a training agreement, a player\'s age group, registration periods), compensation, and the agent\'s own rules (representation of minors, fees) whenever an agent or a fee is involved. At most 10, most important first. Return JSON {"pick":[{"reg":"code","section":"number or appendix heading as written"}]}.' },
