@@ -1401,9 +1401,11 @@ async function renderWindows() {
   el.innerHTML = `${used.length ? `<p class="sec" style="margin:0">הליגות של השחקנים שלך</p>${used.map((r) => windowLeagueRow(r, cats, wins)).join('')}` : ''}
     <button class="btn2" data-act="winMore">${S.ui.winMore ? 'הסתרת שאר הליגות ▴' : `שאר הליגות (${rest.length}) ▾`}</button>
     ${S.ui.winMore ? rest.map((r) => windowLeagueRow(r, cats, wins)).join('') : ''}
+    <button class="btn2" data-act="openRegs">📚 תקנונים</button>
     ${S.alertOff && !alertOn('window') ? '<div class="card muted" style="padding:12px;font-size:13px">🔕 ההתראות על חלונות העברות כבויות בעמוד המדיניות.</div>' : ''}`;
 }
 actions.winOpen = (el) => { S.ui.winOpen = S.ui.winOpen === el.dataset.lg ? null : el.dataset.lg; renderWindows(); };
+actions.openRegs = () => { S.ui.policyTab = 'regs'; go('#/policy'); };
 actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
 route(/^\/windows$/, async () => {
   shell('חלונות העברות', `<div class="stack"><div class="muted" style="font-size:12px">עונת 2026/27 · לחיצה על ליגה פותחת את המועדים והשחקנים</div><div id="wlist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
@@ -1498,14 +1500,26 @@ actions.alertToggle = async (el) => {
   el.outerHTML = bellSwitch(k);
   toast(on ? '🔔 ההתראה הודלקה' : '🔕 ההתראה כובתה');
 };
+// the IFA regulations an agent needs for transfers (links to the official PDFs on the IFA site)
+const IFA = 'https://www.football.org.il/files/';
+const REGS = [
+  ['📋 תקנון הרישום', 'נובמבר 2026', 'תקופות הרישום (חלונות ההעברות), רישום שחקן בקבוצה, השאלות ומגבלות. הבסיס של כל העברה.', IFA + 'takanon/2026/%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%94%D7%A8%D7%99%D7%A9%D7%95%D7%9D%20-%20%D7%A0%D7%95%D7%91%D7%9E%D7%91%D7%A8%202026.pdf'],
+  ['🧒 תקנון מעמד והעברות שחקנים קטינים', 'אוגוסט 2026', 'העברות של שחקנים עד גיל 17: מגבלות, פיצוי ותגמול לקבוצה המעבירה, כמה שחקנים קבוצה יכולה לקלוט.', IFA + '%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%9E%D7%A2%D7%9E%D7%93%20%D7%95%D7%94%D7%A2%D7%91%D7%A8%D7%95%D7%AA%20%D7%A9%D7%9C%20%D7%A9%D7%97%D7%A7%D7%A0%D7%99%D7%9D%20%D7%A7%D7%98%D7%99%D7%A0%D7%99%D7%9D%20%20-%20%D7%90%D7%95%D7%92%D7%95%D7%A1%D7%98%202026.pdf'],
+  ['⇄ תקנון העברת זכויות', 'יולי 2026', 'העברות של שחקנים בוגרים בין קבוצות והפיצוי לקבוצה המעבירה.', IFA + 'takanon/negisim/%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%94%D7%A2%D7%91%D7%A8%D7%AA%20%D7%96%D7%9B%D7%95%D7%99%D7%95%D7%AA%20-%20%D7%99%D7%95%D7%9C%D7%99%202026.pdf'],
+  ['🤝 תקנון סוכני כדורגל', 'יולי 2026', 'החובות והזכויות של סוכן: רישיון, הסכמי ייצוג ועמלות.', IFA + 'takanon/negisim/%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%A1%D7%95%D7%9B%D7%A0%D7%99%20%D7%9B%D7%93%D7%95%D7%A8%D7%92%D7%9C%20-%20%D7%99%D7%95%D7%9C%D7%99%202026%20(%D7%A1%D7%95%D7%A4%D7%99%20%D7%94%D7%91%D7%94%D7%A8%D7%95%D7%AA).pdf'],
+];
+const regsList = () => `<div class="card">${REGS.map(([t, d, about, url]) => `<a class="row" href="${url}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;align-items:center;gap:12px">
+  <span style="flex:1;min-width:0"><span style="display:block;font-weight:700">${t}</span><span class="muted" style="font-size:12px">עדכון ${d}</span><span style="display:block;font-size:13px;line-height:1.45;margin-top:3px">${about}</span></span>
+  <span class="pill up" style="white-space:nowrap">פתיחה ↗</span></a>`).join('')}</div>
+  <a class="btn2" href="https://www.football.org.il/association/aboutassociation/rules/" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">כל התקנונים באתר ההתאחדות ↗</a>`;
 const policyList = (list) => `<div class="card">${list.map(([t, d, k], i) => `<div class="row" style="align-items:flex-start;justify-content:flex-start;gap:10px"><span class="num" style="width:28px;font-size:30px;color:var(--lime);text-align:center;flex-shrink:0">${i + 1}</span><div style="flex:1;min-width:0"><div style="font-weight:700">${t}</div><div class="muted" style="font-size:13px;line-height:1.45">${d}</div></div>${k ? bellSwitch(k) : ''}</div>`).join('')}</div>`;
 route(/^\/policy$/, async () => {
   if (!S.alertOff) await loadAlertSwitches();
   const t = S.ui.policyTab || 'alerts';
   shell('מדיניות', `<div class="stack">
-    <div class="seg"><button class="${t === 'alerts' ? 'on' : ''}" data-act="policyTab" data-t="alerts">התראות שוטפות</button><button class="${t === 'imp' ? 'on' : ''}" data-act="policyTab" data-t="imp">⭐ התראות חשובות</button><button class="${t === 'bot' ? 'on' : ''}" data-act="policyTab" data-t="bot">עוזר</button></div>
-    ${t === 'bot' ? '' : '<div class="muted" style="font-size:12px">🔔 צהוב – ההתראה פעילה. לחיצה על הפעמון מכבה או מדליקה אותה.</div>'}
-    ${policyList(t === 'bot' ? BOT_POLICY : t === 'imp' ? POLICY_IMP : POLICY)}
+    <div class="seg"><button class="${t === 'alerts' ? 'on' : ''}" data-act="policyTab" data-t="alerts">התראות שוטפות</button><button class="${t === 'imp' ? 'on' : ''}" data-act="policyTab" data-t="imp">⭐ התראות חשובות</button><button class="${t === 'bot' ? 'on' : ''}" data-act="policyTab" data-t="bot">עוזר</button><button class="${t === 'regs' ? 'on' : ''}" data-act="policyTab" data-t="regs">תקנונים</button></div>
+    ${t === 'regs' ? `<div class="muted" style="font-size:12px">תקנוני ההתאחדות לכדורגל שנוגעים להעברות. לחיצה פותחת את הקובץ הרשמי.</div>${regsList()}` : `${t === 'bot' ? '' : '<div class="muted" style="font-size:12px">🔔 צהוב – ההתראה פעילה. לחיצה על הפעמון מכבה או מדליקה אותה.</div>'}
+    ${policyList(t === 'bot' ? BOT_POLICY : t === 'imp' ? POLICY_IMP : POLICY)}`}
   </div>`, { tab: 'policy' });
 });
 actions.policyTab = (el) => { S.ui.policyTab = el.dataset.t; render(); };
