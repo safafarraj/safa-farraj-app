@@ -522,6 +522,29 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   return { answer, sources: src.map((h) => ({ reg: h.reg_name, section: h.section, title: h.title, page: h.page, url: urls[h.reg_name] ? `${urls[h.reg_name]}#page=${h.page}` : null })) };
 }
 
+// one-time index: a short topic line (with the key numbers) for every section, used as the table of contents
+async function regsIndex(groqKey: string) {
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: rows } = await admin.from("reg_chunks").select("id,reg,reg_name,section,text").is("summary", null).neq("section", "").order("id").limit(400);
+  const firsts: any[] = []; const keys = new Set<string>();
+  for (const r of rows || []) { const k = r.reg + "|" + r.section; if (keys.has(k) || /פסקה/.test(r.section)) continue; keys.add(k); firsts.push(r); if (firsts.length >= 10) break; }
+  if (!firsts.length) return { done: true };
+  const list = firsts.map((r) => `[#${r.id}] ${r.reg_name} · ${r.section}:\n${r.text.replace(/\s+/g, " ").slice(0, 650)}`).join("\n\n");
+  const res = await groqCall(groqKey, { temperature: 0, max_tokens: 3000, reasoning_effort: "low", messages: [
+    { role: "system", content: 'For each numbered regulation section write a short Hebrew topic line (6-10 words) saying what it regulates, including the key numbers/limits (ages, days, number of teams, percentages, years). Example: "רישום בעד 3 קבוצות בעונה, משחק בפועל ב־2". Return JSON {"items":[{"id":number,"s":"..."}]}.' },
+    { role: "user", content: list }] }, ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
+  if (!res.ok) return { error: res.status };
+  let items: any[] = [];
+  try { items = jsonIn(res.data.choices[0].message.content).items || []; } catch { return { error: "parse" }; }
+  let n = 0;
+  for (const it of items) {
+    const r = firsts.find((x) => +x.id === +String(it.id).replace(/\D/g, "")); const sm = String(it.s || "").trim().slice(0, 90);
+    if (!r || !sm) continue;
+    await admin.from("reg_chunks").update({ summary: sm }).eq("reg", r.reg).eq("section", r.section); n++;
+  }
+  return { updated: n, left: (rows || []).length };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const key = Deno.env.get("ANTHROPIC_API_KEY");
@@ -544,6 +567,7 @@ Deno.serve(async (req) => {
   const { history = [], text = "", attachments = [] } = body;
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
   if (body.mode === "regs") return json(await regsAnswer(body as any, groqKey!));
+  if (body.mode === "regs_index" && selfTest) return json(await regsIndex(groqKey!));
   if (body.mode === "special_terms") {  // the agent points to a clause ("סעיף 5", "5.2 ו-7") → its content in plain Hebrew
     const b: any = body; const doc = cleanOcr(b.doc_text || "");
     const src = doc.slice(0, 9000);  // the whole document: sub-items restart their numbering, so a clause can't be cut out by number alone
