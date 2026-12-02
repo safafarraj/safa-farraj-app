@@ -295,8 +295,14 @@ class Sync:
         if not g.has_lineups:
             return
         by_ifa = {gp.ifa_player_id: gp for gp in g.players}
+        sides = {g.home_team_id, g.away_team_id}
+        if team_id not in sides and team_players:
+            # the site sometimes lists a team under another id in a single game (e.g. a cup game): match by name
+            nm = (team_players[0].get("team_name") or "").strip()
+            if nm and nm in (g.home_team.strip(), g.away_team.strip()):
+                sides.add(team_id)
         for p in self.players:
-            if p.get("ifa_team_id") not in (g.home_team_id, g.away_team_id):
+            if p.get("ifa_team_id") not in sides:
                 continue
             p_team = p["ifa_team_id"]
             gp = by_ifa.get(p["ifa_player_id"])
@@ -325,7 +331,8 @@ class Sync:
             ev_rows = [{"game_id": game_row_id, "player_id": p["id"], "minute": m, "event_type": k}
                        for k, m in events]
             inserted = self.db.insert_ignore("game_events", ev_rows, "game_id,player_id,event_type,minute")
-            opp = g.away_team if g.home_team_id == p_team else g.home_team
+            home_side = g.home_team_id == p_team or (p_team not in (g.home_team_id, g.away_team_id) and g.home_team.strip() == (p.get("team_name") or "").strip())
+            opp = g.away_team if home_side else g.home_team
             if fresh:
                 for e in inserted:
                     self.event_notification(p, e, opp, gid)
