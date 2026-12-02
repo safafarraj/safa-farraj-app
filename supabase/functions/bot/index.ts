@@ -425,17 +425,19 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
 // ---------------------------------------------------------------- regulations assistant
 // Answers only from the IFA regulations text (reg_chunks): 1) the model turns the question into search terms,
 // 2) the best-matching sections are pulled, 3) the model answers from them, citing regulation, section and page.
+// the first {...} in a model reply (models without JSON mode sometimes wrap it in text)
+function jsonIn(t: string): any { const a = t.indexOf("{"), b = t.lastIndexOf("}"); return JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : "{}"); }
 async function regsAnswer(b: { text: string; history?: { role: string; text: string }[] }, groqKey: string) {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const q = String(b.text || "").trim().slice(0, 1200);
   if (!q) return { answer: "", sources: [] };
   const hist = (b.history || []).slice(-4).map((h) => `${h.role === "user" ? "שאלה" : "תשובה"}: ${String(h.text).slice(0, 500)}`).join("\n");
   // a scenario with several elements is split into its questions, and each one is searched on its own
-  const kw = await groqCall(groqKey, { temperature: 0, max_tokens: 900, response_format: { type: "json_object" }, messages: [
+  const kw = await groqCall(groqKey, { temperature: 0, max_tokens: 2500, reasoning_effort: "low", messages: [
     { role: "system", content: 'You prepare a football agent\'s question about Israeli Football Association regulations (registration, minors\' status and transfers incl. training compensation, transfer of rights, football agents) for search. Split it into its separate legal questions (1-4; a simple question = 1). For each give 6-10 short Hebrew search terms (1-2 words) as they would appear in the regulation text: key nouns, singular/plural, synonyms (e.g. השאלה/מושאל, חלון/תקופת הרישום, קטין, הסכם הכשרה, פיצוי/קידום ואימון, עמלה/עמלת שירות, הסכם ייצוג, סוכן). Also think which regulation covers each part: agent fees and representation → סוכן, עמלת שירות; a minor (under 18) → קטין. Return JSON {"parts":[{"q":"the sub-question in Hebrew","terms":[...]}]}. No English terms.' },
     { role: "user", content: (hist ? `השיחה עד עכשיו:\n${hist}\n\n` : "") + `השאלה: ${q}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
   let parts: { q: string; terms: string[] }[] = [];
-  try { parts = (JSON.parse(kw.data.choices[0].message.content).parts || []).slice(0, 4).map((p: any) => ({ q: String(p.q || ""), terms: (p.terms || []).map((t: any) => String(t).trim()).filter((t: string) => t.length >= 2).slice(0, 12) })); } catch { /* fall back below */ }
+  try { parts = (jsonIn(kw.data.choices[0].message.content).parts || []).slice(0, 4).map((p: any) => ({ q: String(p.q || ""), terms: (p.terms || []).map((t: any) => String(t).trim()).filter((t: string) => t.length >= 2).slice(0, 12) })); } catch { /* fall back below */ }
   const qWords = (q.match(/[\u05D0-\u05EA"'׳]{3,}/g) || []).filter((w) => !/^(מה|האם|איך|כמה|מתי|למה|אני|אפשר|יכול|רוצה|לגבי|בעניין|שלי|הוא|היא|עכשיו|אם|כן)$/.test(w));
   if (!parts.length) parts = [{ q, terms: qWords }];
   const seen = new Set<number>(); const cand: any[] = [];
@@ -451,11 +453,11 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const tocText = Object.entries(REGS).map(([code, name]) => `## ${code} = ${name}\n` + (toc || []).filter((t: any) => t.reg === code && !/פסקה/.test(t.section))
     .sort((x: any, y: any) => (parseInt(x.section) || 999) - (parseInt(y.section) || 999)).map((t: any) => `${t.section}: ${t.snippet.slice(0, 42)}`).join("\n")).join("\n");
   const hitsText = cand.slice(0, 20).map((h) => `${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)} ${h.section || "-"}: ${h.text.replace(/\s+/g, " ").slice(0, 90)}`).join("\n");
-  const rr = await groqCall(groqKey, { temperature: 0, max_tokens: 700, response_format: { type: "json_object" }, messages: [
+  const rr = await groqCall(groqKey, { temperature: 0, max_tokens: 2500, reasoning_effort: "low", messages: [
     { role: "system", content: 'You are an expert in Israeli Football Association regulations. Below is the table of contents of four regulations (code, section number: opening words) and search hits. Choose the sections needed to answer EVERY part of the agent\'s question correctly: the main rule, its exceptions and limits (e.g. a training agreement, a player\'s age group, registration periods), compensation, and the agent\'s own rules (representation of minors, fees) whenever an agent or a fee is involved. At most 10, most important first. Return JSON {"pick":[{"reg":"code","section":"number or appendix heading as written"}]}.' },
-    { role: "user", content: `השאלה: ${q}\n${parts.length > 1 ? `חלקי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}\n` : ""}\nתוכן העניינים:\n${tocText}\n\nתוצאות חיפוש:\n${hitsText}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
+    { role: "user", content: `השאלה: ${q}\n${parts.length > 1 ? `חלקי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}\n` : ""}\nתוכן העניינים:\n${tocText}\n\nתוצאות חיפוש:\n${hitsText}` }] }, ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
   let chosenSecs: { reg: string; section: string }[] = [];
-  try { chosenSecs = (JSON.parse(rr.data.choices[0].message.content).pick || []).filter((x: any) => REGS[x.reg] && x.section).slice(0, 10).map((x: any) => ({ reg: x.reg, section: String(x.section).trim() })); } catch { /* search order only */ }
+  try { chosenSecs = (jsonIn(rr.data.choices[0].message.content).pick || []).filter((x: any) => REGS[x.reg] && x.section).slice(0, 10).map((x: any) => ({ reg: x.reg, section: String(x.section).trim() })); } catch { /* search order only */ }
   const chosenRows: any[] = [];
   for (const c of chosenSecs) {
     const q2 = admin.from("reg_chunks").select("id,reg_name,chapter,section,title,page,text").eq("reg", c.reg);
