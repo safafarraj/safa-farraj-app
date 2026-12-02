@@ -1,0 +1,29 @@
+name: Fetch IFA regulations
+# downloads the official regulation PDFs listed in regs/sources.txt (through the Israeli proxy) and commits them
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download
+        env:
+          IL_PROXY: ${{ secrets.IL_PROXY }}
+        run: |
+          set -e
+          while read -r name url; do
+            [[ "$name" =~ ^[a-z]+$ ]] || continue
+            [[ "$url" =~ ^https://www\.football\.org\.il/files/ ]] || { echo "bad url"; exit 1; }
+            curl -fsSL --retry 3 ${IL_PROXY:+--proxy "$IL_PROXY"} -A "Mozilla/5.0" -o "regs/$name.pdf" "$url"
+            file "regs/$name.pdf" | grep -q PDF || { echo "$name is not a PDF"; exit 1; }
+            ls -l "regs/$name.pdf"
+          done < regs/sources.txt
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add regs/*.pdf
+          git commit -m "regs: refresh regulation PDFs" && git push || echo "no change"
