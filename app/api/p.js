@@ -2,6 +2,7 @@
 // The page carries Open Graph tags, so a link sent in WhatsApp shows the player's photo and title as its preview.
 const FN = 'https://pwrtyfpvzhafkwtjxcji.supabase.co/functions/v1/share';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ACTION_EN = { 'שער': 'Goal', 'בישול': 'Assist', 'דריבל': 'Dribble', 'פעולת הגנה': 'Defensive action', 'מסירה': 'Pass', 'אחר': 'Clip' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function age(iso) {
@@ -65,7 +66,7 @@ a{color:#d4f043}
 <div class="info">${lines.map(([e, v]) => `<div><span>${e}</span><span>${v}</span></div>`).join('')}</div></div>
 <div class="sec">🎥 Highlights${p.season ? ' ' + esc(p.season) : ''}</div>
 ${vids.length ? `<video id="v" controls playsinline preload="metadata" src="${esc(vids[0].url)}"></video>
-<div class="list">${vids.map((v, i) => `<button class="clip ${i ? '' : 'on'}" data-i="${i}"><b>${i + 1}</b><span>${esc([v.action, v.game].filter(Boolean).join(' · ') || 'Clip ' + (i + 1))}</span></button>`).join('')}</div>
+<div class="list">${vids.map((v, i) => `<button class="clip ${i ? '' : 'on'}" data-i="${i}"><b>${i + 1}</b><span>${esc([ACTION_EN[v.action] || v.action, v.game].filter(Boolean).join(' · ') || 'Clip ' + (i + 1))}</span></button>`).join('')}</div>
 <script>
 const V=${JSON.stringify(vids.map((v) => v.url))};let i=0;const el=document.getElementById('v');const bs=[...document.querySelectorAll('.clip')];
 function play(n){i=n;el.src=V[i];el.play().catch(()=>{});bs.forEach((b,k)=>b.classList.toggle('on',k===i));}
