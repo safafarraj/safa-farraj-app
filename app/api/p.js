@@ -2,7 +2,7 @@
 // The page carries Open Graph tags, so a link sent in WhatsApp shows the player's photo and title as its preview.
 const FN = 'https://pwrtyfpvzhafkwtjxcji.supabase.co/functions/v1/share';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ACTION_EN = { 'שער': 'Goal', 'בישול': 'Assist', 'דריבל': 'Dribble', 'פעולת הגנה': 'Defensive action', 'מסירה': 'Pass', 'אחר': 'Clip' };
+const ACTION_EN = { 'שער': 'Goal', 'בישול': 'Assist', 'פעולה טובה': 'Best moment', 'דריבל': 'Dribble', 'פעולת הגנה': 'Defensive action', 'מסירה': 'Pass', 'אחר': 'Clip' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function age(iso) {

@@ -21,6 +21,25 @@ BG, LIME, WHITE, MUTED = (11, 19, 15), (212, 240, 67), (242, 245, 240), (159, 17
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 FONT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 MAX_CLIPS = 25
+# clips are grouped: all goals, then all assists, then the good actions (older types count as good actions)
+GROUPS = [("שער", "GOALS"), ("בישול", "ASSISTS"), ("פעולה טובה", "BEST MOMENTS")]
+
+
+def group_of(action: str | None) -> str:
+    return action if action in ("שער", "בישול") else "פעולה טובה"
+
+
+def title_card(path: str, text: str, count: int) -> None:
+    im = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(im)
+    f = ImageFont.truetype(FONT_B, 92)
+    tw = d.textlength(text, font=f)
+    d.text(((W - tw) / 2, H / 2 - 118), text, font=f, fill=LIME)
+    sub = f"{count} clip{'s' if count != 1 else ''}"
+    f2 = ImageFont.truetype(FONT, 34)
+    d.text(((W - d.textlength(sub, font=f2)) / 2, H / 2 + 40), sub, font=f2, fill=MUTED)
+    d.rectangle([W / 2 - 60, H / 2 + 16, W / 2 + 60, H / 2 + 22], fill=LIME)
+    im.save(path)
 
 
 def ff(*args: str) -> None:
@@ -86,7 +105,9 @@ def main(pid: int) -> None:
         raise SystemExit("no profile")
     db.update("player_profiles", f"player_id=eq.{pid}", {"highlights_status": "working", "highlights_error": None})
     try:
-        clips = db.select("media", f"player_id=eq.{pid}&media_type=eq.video&select=file_path,taken_on,id&order=taken_on.desc.nullslast,id.desc")[:MAX_CLIPS]
+        clips = db.select("media", f"player_id=eq.{pid}&media_type=eq.video&select=file_path,taken_on,id,action_type&order=taken_on.desc.nullslast,id.desc")
+        order = {g: i for i, (g, _) in enumerate(GROUPS)}
+        clips = sorted(clips, key=lambda c: order[group_of(c.get("action_type"))])[:MAX_CLIPS]  # stable: newest first in a group
         if not clips:
             raise RuntimeError("אין סרטונים לשחקן")
         storage = db.base.replace("/rest/v1", "/storage/v1")
@@ -106,13 +127,23 @@ def main(pid: int) -> None:
         enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-pix_fmt", "yuv420p", "-an"]
         ff("-loop", "1", "-t", "3.2", "-i", intro_png, "-vf", f"fps={FPS},format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st=2.8:d=0.4", *enc, parts[0])
         ok = 0
+        current = None
         for i, c in enumerate(clips, 1):
+            g = group_of(c.get("action_type"))
+            if g != current:  # a short title card before each group
+                current = g
+                n = sum(1 for x in clips if group_of(x.get("action_type")) == g)
+                card = os.path.join(tmp, f"t{i:03d}.png")
+                title_card(card, dict(GROUPS)[g], n)
+                tout = os.path.join(tmp, f"p{i:03d}a.mp4")
+                ff("-loop", "1", "-t", "1.4", "-i", card, "-vf", f"fps={FPS},format=yuv420p,fade=t=in:st=0:d=0.25,fade=t=out:st=1.15:d=0.25", *enc, tout)
+                parts.append(tout)
             src = os.path.join(tmp, f"src{i}")
             r = db.s.get(f"{storage}/object/media/{c['file_path']}")
             if r.status_code != 200:
                 continue
             open(src, "wb").write(r.content)
-            out = os.path.join(tmp, f"p{i:03d}.mp4")
+            out = os.path.join(tmp, f"p{i:03d}b.mp4")
             try:
                 ff("-i", src, "-vf", vf, *enc, out)
                 parts.append(out)

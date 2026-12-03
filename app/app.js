@@ -1035,47 +1035,47 @@ async function tabMedia(p) {
   const items = data || [];
   const urls = await Promise.all(items.map((x) => sb.storage.from('media').createSignedUrl(x.file_path, 3600).then((r) => r.data?.signedUrl)));
   S.ui.mediaUrls = Object.fromEntries(items.map((x, i) => [x.id, urls[i]]));
-  return `<div class="stack">
-    ${items.length ? `<div class="grid2">${items.map((x) => `<button data-act="openMedia" data-id="${x.id}" class="pitch" style="border:1px solid rgba(255,255,255,.08);border-radius:18px;height:128px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;overflow:hidden;position:relative;padding:0">
+  const tile = (x) => `<button data-act="openMedia" data-id="${x.id}" class="pitch" style="border:1px solid rgba(255,255,255,.08);border-radius:18px;height:128px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;overflow:hidden;position:relative;padding:0">
       ${x.media_type === 'photo' ? `<img src="${esc(S.ui.mediaUrls[x.id] || '')}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">` : `<span style="width:44px;height:44px;border-radius:22px;background:var(--lime);color:var(--bg);display:flex;align-items:center;justify-content:center">${ICON.play}</span>`}
-      <span style="font-size:13px;font-weight:600;position:relative;background:rgba(12,23,18,.7);padding:2px 8px;border-radius:6px">${esc(x.action_type || '')}</span></button>`).join('')}</div>`
+      <span class="ell" style="font-size:12px;font-weight:600;position:relative;background:rgba(12,23,18,.7);padding:2px 8px;border-radius:6px;max-width:92%">${esc(x.media_type === 'photo' ? (x.action_type || 'תמונה') : (x.game_description || x.action_type || ''))}</span></button>`;
+  const videos = items.filter((x) => x.media_type === 'video'), photos = items.filter((x) => x.media_type !== 'video');
+  const group = (title, list) => list.length ? `<p class="sec" style="margin:4px 0 0">${title} <span class="muted" style="font-weight:600">(${list.length})</span></p><div class="grid2">${list.map(tile).join('')}</div>` : '';
+  return `<div class="stack">
+    ${items.length ? CLIP_KINDS.map(([k, l]) => group(l, videos.filter((x) => clipKind(x.action_type) === k))).join('') + group('🖼️ תמונות', photos)
     : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין סרטונים או תמונות.</div>'}
     <button class="btn" data-act="addMedia" data-id="${p.id}">העלאת סרטון / תמונה</button></div>`;
 }
-actions.openMedia = async (el) => {
-  const { data: x } = await sb.from('media').select('*').eq('id', el.dataset.id).single();
-  const url = S.ui.mediaUrls[x.id];
-  const m = modal(`${x.media_type === 'video' ? `<video src="${esc(url)}" controls playsinline style="width:100%;border-radius:14px;max-height:50vh;background:#000"></video>` : `<img src="${esc(url)}" alt="" style="width:100%;border-radius:14px">`}
-    <div class="card"><div class="row"><span class="muted">משחק</span><span>${esc(x.game_description || '-')}</span></div>
-    <div class="row"><span class="muted">מהות הפעולה</span><span>${esc(x.action_type || '-')}</span></div>
-    <div class="row"><span class="muted">תאריך צילום</span><span>${x.taken_on ? x.taken_on.split('-').reverse().join('/') : '-'}</span></div></div>
-    <div class="grid2"><button class="btn2" data-share>שמירה לתמונות</button><button class="btn" data-share>שיתוף בוואטסאפ</button></div>
-    <button class="btn2" data-close>סגירה</button>`);
-  // On iPhone the share sheet offers both "Save to Photos" and WhatsApp.
-  m.querySelectorAll('[data-share]').forEach((b) => b.onclick = async () => {
-    try {
-      const blob = await (await fetch(url)).blob();
-      const file = new File([blob], x.file_path.split('/').pop(), { type: blob.type });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: x.action_type || '' });
-      else window.open(url, '_blank');
-    } catch (e) { /* user cancelled */ }
-  });
-};
+
+// clips are filed in three groups – goals, assists and good actions – and the highlights video keeps each group together
+const CLIP_KINDS = [['שער', '⚽ שערים'], ['בישול', '🎯 בישולים'], ['פעולה טובה', '⭐ פעולות טובות']];
+const clipKind = (a) => a === 'שער' || a === 'בישול' ? a : 'פעולה טובה';   // older types (דריבל, מסירה…) are good actions
 actions.addMedia = (el) => {
+  const p = playerById(el.dataset.id);
+  // the player's played games of this season, newest first, as "נגד X · 28/11"
+  const games = (p ? teamGames(p) : []).filter((g) => g.status === 'final' || g.game_date <= todayIso()).sort((a, b) => (b.game_date || '').localeCompare(a.game_date || ''));
+  const label = (g) => { const v = perspective(p, g); return `נגד ${v.opp} · ${fmtDate(g.game_date)}${v.ours != null ? ` · ${v.ours}:${v.theirs}` : ''}`; };
   const m = modal(`<div class="num" style="font-size:30px">סרטון / תמונה</div>
     <label class="lbl">קובץ<input class="field" type="file" name="file" accept="video/*,image/*" style="padding-top:10px"></label>
-    <label class="lbl">משחק בו צולם<input class="field" name="game_description" placeholder="למשל: בני סכנין נגד בית״ר חיפה"></label>
-    <label class="lbl">מהות הפעולה<select class="field" name="action_type"><option>שער</option><option>בישול</option><option>דריבל</option><option>פעולת הגנה</option><option>מסירה</option><option>אחר</option></select></label>
-    <label class="lbl">תאריך צילום<input class="field" type="date" name="taken_on" value="${todayIso()}"></label>
+    <div class="lbl">סוג הקטע<div class="seg" data-kind style="margin-top:6px">${CLIP_KINDS.map(([k, l], i) => `<button type="button" class="${i ? '' : 'on'}" data-k="${k}">${l}</button>`).join('')}</div></div>
+    <label class="lbl">באיזה משחק?<select class="field" name="game_id">
+      ${games.map((g) => `<option value="${g.id}">${esc(label(g))}</option>`).join('')}
+      <option value="">משחק אחר / אימון</option></select></label>
+    <label class="lbl" data-other style="${games.length ? 'display:none' : ''}">תיאור המשחק<input class="field" name="game_description" placeholder="למשל: אימון / משחק ידידות נגד…"></label>
     <button class="btn" data-save>העלאה</button><button class="btn2" data-close>ביטול</button>`);
+  let kind = CLIP_KINDS[0][0];
+  m.querySelectorAll('[data-kind] button').forEach((b) => b.onclick = () => { kind = b.dataset.k; m.querySelectorAll('[data-kind] button').forEach((x) => x.classList.toggle('on', x === b)); });
+  const sel = m.querySelector('[name=game_id]');
+  sel.onchange = () => { m.querySelector('[data-other]').style.display = sel.value ? 'none' : ''; };
   m.querySelector('[data-save]').onclick = async (ev) => {
     const file = m.querySelector('[name=file]').files[0]; if (!file) return toast('בחר קובץ');
     ev.target.disabled = true; ev.target.textContent = 'מעלה…';
     const path = `${el.dataset.id}/${Date.now()}-${file.name.replace(/[^\w.]+/g, '_')}`;
     const up = await sb.storage.from('media').upload(path, file);
     if (up.error) { ev.target.disabled = false; ev.target.textContent = 'העלאה'; return toast('שגיאה בהעלאה (קובץ גדול מדי?)'); }
-    const vals = Object.fromEntries([...m.querySelectorAll('[name]:not([type=file])')].map((i) => [i.name, i.value || null]));
-    await sb.from('media').insert({ ...vals, player_id: +el.dataset.id, file_path: path, media_type: file.type.startsWith('video') ? 'video' : 'photo' });
+    const g = games.find((x) => String(x.id) === sel.value);
+    const other = m.querySelector('[name=game_description]').value.trim();
+    await sb.from('media').insert({ player_id: +el.dataset.id, file_path: path, media_type: file.type.startsWith('video') ? 'video' : 'photo',
+      action_type: kind, game_id: g ? g.id : null, game_description: g ? label(g) : other || null, taken_on: g ? g.game_date : todayIso() });
     m.remove(); toast('הועלה'); render();
   };
 };
