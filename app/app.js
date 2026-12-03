@@ -874,6 +874,8 @@ const FOOT_EN = { 'ימין': 'Right', 'שמאל': 'Left', 'שתיהן': 'Both',
 const NAT_EN = { 'ישראל': ['Israel', '🇮🇱'] };
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SHARE_BASE = location.origin + '/p/';
+// the link carries the player's English name: /p/ahmad-ghanayem-51f9b734a6ba
+const shareSlug = (f, p, token) => `${String(f.name_en || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'player'}-${String(token).replace(/-/g, '').slice(0, 12)}`;
 const IFA_PLAYER = (id) => `https://www.football.org.il/players/player/?player_id=${id}`;
 function ageOf(iso) { const b = new Date(iso + 'T00:00:00'), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--; return a; }
 function profileText(p, f, token) {
@@ -886,7 +888,7 @@ function profileText(p, f, token) {
     f.height_cm && `📏 ${(f.height_cm / 100).toFixed(2)}m`,
     f.weight_kg && `⚖️ ${f.weight_kg}kg`,
     f.foot_en && `🦶 ${f.foot_en} Foot`,
-    '', token && `🎥 ${SHARE_BASE}${token}`, '',
+    '', token && `🎥 ${SHARE_BASE}${token === '••••' ? '••••' : shareSlug(f, p, token)}`, '',
     p.ifa_player_id && `👤 ${IFA_PLAYER(p.ifa_player_id)}`].filter((x) => x !== false && x !== null && x !== undefined && x !== 0)
     .join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -940,7 +942,7 @@ function drawShare() {
     <div class="wa-bubble" id="sharePrev">${esc(profileText(p, f, token || '••••')).replace(/\n/g, '<br>')}</div>
     <button class="btn" data-act="shareSend">📤 שליחה בוואטסאפ</button>
     <button class="btn2" data-act="shareSave">שמירה</button>
-    ${token ? `<a class="btn2" href="${SHARE_BASE}${token}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">צפייה בדף ההיילייטס ↗</a>` : ''}
+    ${token ? `<a class="btn2" href="${SHARE_BASE}${shareSlug(f, p, token)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">צפייה בדף ההיילייטס ↗</a>` : ''}
   </div>`;
   el.querySelectorAll('[data-sf]').forEach((i) => i.oninput = () => {
     f[i.dataset.sf] = i.type === 'number' ? (i.value ? +i.value : null) : i.value.trim() || null;
@@ -963,7 +965,7 @@ function highlightsBox() {
   return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
     <b>🎬 סרטון היילייטס</b>${line}
     ${n ? `<button class="btn2" data-act="hlMake" ${busy ? 'disabled' : ''}>${st === 'ready' ? '🔄 עדכון הסרטון' : '🎬 יצירת סרטון'} (פתיח + ${n} קטעים)</button>` : ''}
-    ${st === 'ready' && token ? `<a class="btn2" href="${SHARE_BASE}${token}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">▶️ צפייה בסרטון</a>` : ''}
+    ${st === 'ready' && token ? `<a class="btn2" href="${SHARE_BASE}${shareSlug(S.share.f, S.share.p, token)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">▶️ צפייה בסרטון</a>` : ''}
   </div>`;
 }
 async function hlPoll() {

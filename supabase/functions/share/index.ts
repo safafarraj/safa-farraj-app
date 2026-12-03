@@ -11,8 +11,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const url = new URL(req.url);
-  const t = url.searchParams.get("t") || "";
-  if (!UUID.test(t)) return new Response("not found", { status: 404, headers: cors });
+  // the full token, or the link form "<player-name>-<first 12 hex of the token>"
+  let t = url.searchParams.get("t") || "";
+  if (!UUID.test(t)) {
+    const code = (t.match(/([0-9a-f]{12})$/i) || [])[1];
+    if (!code) return new Response("not found", { status: 404, headers: cors });
+    const { data: full } = await admin.rpc("share_token", { code });
+    if (!full) return new Response("not found", { status: 404, headers: cors });
+    t = full;
+  }
   const { data: p, error } = await admin.rpc("share_profile", { t });
   if (error || !p) return new Response("not found", { status: 404, headers: cors });
 

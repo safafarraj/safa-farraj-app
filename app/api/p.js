@@ -15,8 +15,8 @@ function age(iso) {
 module.exports = async (req, res) => {
   const t = String((req.query && req.query.t) || '');
   let p = null;
-  if (/^[0-9a-f-]{36}$/i.test(t)) {
-    try { const r = await fetch(`${FN}?t=${t}`); if (r.ok) p = await r.json(); } catch (e) { /* not found below */ }
+  if (/^[0-9a-f-]{36}$/i.test(t) || /^[a-z0-9-]*[0-9a-f]{12}$/i.test(t)) {
+    try { const r = await fetch(`${FN}?t=${encodeURIComponent(t)}`); if (r.ok) p = await r.json(); } catch (e) { /* not found below */ }
   }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -26,7 +26,7 @@ module.exports = async (req, res) => {
   const title = [p.name, year, p.pos_long, `Highlights Clip${p.season ? ' ' + p.season : ''}`].filter(Boolean).join(' - ');
   const born = p.birth_date ? (() => { const [y, m, d] = p.birth_date.split('-').map(Number); return `${MONTHS[m - 1]} ${d}, ${y} (${age(p.birth_date)})`; })() : p.birth_month_year;
   const desc = [p.nationality, p.team, p.pos_short].filter(Boolean).join(' · ');
-  const img = `${FN}?t=${t}&img=1`;
+  const img = `${FN}?t=${encodeURIComponent(t)}&img=1`;
   const self = `https://${req.headers.host}/p/${t}`;
   const lines = [
     p.nationality && ['🌍', `${esc(p.nationality)} ${esc(p.flag || '')}`],
@@ -47,6 +47,7 @@ module.exports = async (req, res) => {
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${esc(self)}">
+<meta property="og:site_name" content="${esc(p.name)}">
 ${p.has_photo ? `<meta property="og:image" content="${esc(img)}"><meta name="twitter:card" content="summary_large_image">` : ''}
 <meta property="og:video" content="${esc(p.highlights)}"><meta property="og:video:type" content="video/mp4">
 <style>html,body{margin:0;height:100%;background:#000}body{display:flex;align-items:center;justify-content:center}video{width:100%;height:100%;max-height:100vh;object-fit:contain;background:#000}</style>
@@ -60,6 +61,7 @@ ${p.has_photo ? `<meta property="og:image" content="${esc(img)}"><meta name="twi
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${esc(self)}">
+<meta property="og:site_name" content="${esc(p.name)}">
 ${p.has_photo ? `<meta property="og:image" content="${esc(img)}"><meta name="twitter:card" content="summary_large_image">` : ''}
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b130f;color:#f2f5f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
