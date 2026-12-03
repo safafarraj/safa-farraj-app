@@ -38,11 +38,14 @@ def parse(code, path):
         for raw in page.split('\n'):
             line = BIDI.sub('', raw).rstrip(); s = line.strip()
             if not s or re.fullmatch(r'\d+', s): continue
+            if re.search(r'\.{5,}', s): continue  # table of contents line (dot leaders)
             if re.match(r'^תקנון .*(גרסת|עדכון).*\d+$', s) or re.match(r'^\d+\s*תיקון מס', s) or re.search(r"תיקון מס'.*20\d\d\.?$", s) and len(s) < 60: continue
             m = re.match(r'^(פרק\s*:?\s*\d+\s*:?.*|נספח\s+\S+.*|(ה)?תוספת\s+\S+.*)$', s)
             if m and len(s) < 90:
                 chapter = re.sub(r'\s+', ' ', re.sub(r'\s*\d+$', '', s))
-                if re.match(r'^(נספח|(ה)?תוספת)', chapter):  # appendices number their own paragraphs: never call them sections
+                # appendices number their own paragraphs: never call them sections (a table of contents before
+                # the first section also lists the appendices – that is not where they start)
+                if re.match(r'^(נספח|(ה)?תוספת)', chapter) and any(c['section'].isdigit() for c in chunks):
                     appendix = re.split(r'\s+[–-]\s+|\(', chapter)[0].strip(); sub = ''
                 cur = new('', '', pno); chunks.append(cur); cur['text'] = chapter; continue
             # tables "סך הכול 17 16 … 12" + rows "₪ 187,500 ₪ 58,250 … קטגוריה 1": spell every cell out
