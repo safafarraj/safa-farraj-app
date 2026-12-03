@@ -2,7 +2,8 @@
 (long sections split by sub-section), with regulation, chapter, section number, margin heading and page."""
 import re, json, subprocess, os, sys
 from .db import DB
-NAMES = {'rishom': 'תקנון הרישום', 'ktinim': 'תקנון מעמד והעברות שחקנים קטינים', 'zchuyot': 'תקנון העברת זכויות', 'sochnim': 'תקנון סוכני כדורגל'}
+NAMES = {'rishom': 'תקנון הרישום', 'ktinim': 'תקנון מעמד והעברות שחקנים קטינים', 'sochnim': 'תקנון סוכני כדורגל',
+         'bakara': 'תקנון בקרת התקציבים', 'ligaa': "תקנון פיקוח ובקרה ליגה א'", 'mahloket': 'תקנון המוסד ליישוב מחלוקות'}
 BIDI = re.compile('[‎‏‪-‮⁦-⁩]')
 def norm_line(line):
     # "( .25א)" anywhere in the line: section 25, sub-section (א); the margin heading is the short part
@@ -87,6 +88,8 @@ def parse(code, path):
 
 def main():
     db = DB()
+    # regulations no longer in the list are removed from the app
+    db.delete('reg_chunks', 'reg=not.in.(' + ','.join(NAMES) + ')')
     urls = {}
     for line in open('regs/sources.txt'):
         parts = line.split()
