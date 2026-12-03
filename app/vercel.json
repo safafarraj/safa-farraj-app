@@ -49,5 +49,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/p/:t",
+      "destination": "/api/p?t=:t"
+    }
   ]
 }

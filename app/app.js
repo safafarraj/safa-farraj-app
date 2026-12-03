@@ -380,6 +380,7 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
         <div class="ell" style="font-size:14px;font-weight:600">${esc(p.team_name || '')}</div>
         <div class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</div></div>
     </div>
+    <button class="htile" data-go="#/share/${p.id}" style="padding:10px 14px"><span class="htile-ic" style="width:38px;height:38px">📤</span><span style="flex:1;min-width:0"><b>פרופיל לשליחה</b><span class="htile-sub muted">הודעת וואטסאפ מוכנה למועדונים, עם היילייטס</span></span><span class="htile-go">←</span></button>
     <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${TABS.map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
     <div id="tab"><div class="spinner"></div></div>
   </div>`, { back: p.kind === 'tracked' ? '#/tracked' : '#/mine', src: true });
@@ -860,6 +861,134 @@ actions.editContract = async (el) => {
     if (r.error) { ev.target.disabled = false; return toast('שגיאה בשמירה'); }
     m.remove(); toast('החוזה נשמר'); if (bd || vals.contract_type === 'loan') await loadCore(); render();
   };
+};
+
+
+// ---------------------------------------------------------------- shareable player profile
+// An English profile in WhatsApp style (as agents send to clubs) + a public highlights page /p/<token>
+// whose link preview shows the chosen photo. Details are filled from the app and translated once, editable.
+const POS_EN = [[/שוער/, 'GK', 'Goalkeeper'], [/בלם/, 'CB', 'Center Back'], [/מגן ימ/, 'RB', 'Right Back'], [/מגן שמ/, 'LB', 'Left Back'],
+  [/קשר אחורי|קשר הגנתי/, 'CDM', 'Defensive Midfielder'], [/קשר קדמי|קשר התקפי/, 'CAM', 'Attacking Midfielder'], [/קשר/, 'CM', 'Center Midfielder'],
+  [/כנף ימ/, 'RW', 'Right Winger'], [/כנף שמ/, 'LW', 'Left Winger'], [/חלוץ/, 'ST', 'Striker']];
+const FOOT_EN = { 'ימין': 'Right', 'שמאל': 'Left', 'שתיהן': 'Both', 'שתי הרגליים': 'Both' };
+const NAT_EN = { 'ישראל': ['Israel', '🇮🇱'] };
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SHARE_BASE = location.origin + '/p/';
+const IFA_PLAYER = (id) => `https://www.football.org.il/players/player/?player_id=${id}`;
+function ageOf(iso) { const b = new Date(iso + 'T00:00:00'), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--; return a; }
+function profileText(p, f, token) {
+  const born = p.birth_date ? (() => { const [y, m, d] = p.birth_date.split('-').map(Number); return `${MONTHS_EN[m - 1]} ${d}, ${y} (${ageOf(p.birth_date)})`; })() : '';
+  return [`${f.name_en || p.name}🏃`, '',
+    f.nationality_en && `🌍 ${f.nationality_en} ${f.flag || ''}`.trim(),
+    born && `📅 ${born}`,
+    f.team_en && `🔰 ${f.team_en}${f.league_en ? ` (${f.league_en})` : ''}`,
+    f.pos_short && `📍 ${f.pos_short}`,
+    f.height_cm && `📏 ${(f.height_cm / 100).toFixed(2)}m`,
+    f.weight_kg && `⚖️ ${f.weight_kg}kg`,
+    f.foot_en && `🦶 ${f.foot_en} Foot`,
+    '', token && `🎥 ${SHARE_BASE}${token}`, '',
+    p.ifa_player_id && `👤 ${IFA_PLAYER(p.ifa_player_id)}`].filter((x) => x !== false && x !== null && x !== undefined && x !== 0)
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+function profileDefaults(p) {
+  const pos = POS_EN.find(([re]) => re.test(p.position || ''));
+  const nat = NAT_EN[p.citizenship] || [p.citizenship || '', ''];
+  const y = new Date().getMonth() >= 6 ? new Date().getFullYear() : new Date().getFullYear() - 1;  // the season starts in July
+  return { name_en: '', team_en: '', league_en: '', pos_short: pos ? pos[1] : '', pos_long: pos ? pos[2] : '',
+    nationality_en: nat[0], flag: nat[1], foot_en: FOOT_EN[p.strong_foot] || '', height_cm: null, weight_kg: null, photo_path: null,
+    season_label: `${String(y).slice(2)}-${String(y + 1).slice(2)}` };
+}
+route(/^\/share\/(\d+)$/, async (m) => {
+  const p = playerById(m[1]); if (!p) return go('#/');
+  shell('פרופיל לשליחה', '<div class="spinner"></div>', { back: `#/player/${p.id}` });
+  const [{ data: prof }, { data: photos }] = await Promise.all([
+    sb.from('player_profiles').select('*').eq('player_id', p.id).maybeSingle(),
+    sb.from('media').select('id,file_path,media_type').eq('player_id', p.id).eq('media_type', 'photo').order('created_at', { ascending: false })]);
+  const f = { ...profileDefaults(p), ...(prof || {}) };
+  for (const k of Object.keys(f)) if (f[k] === null && profileDefaults(p)[k]) f[k] = profileDefaults(p)[k];
+  const urls = await Promise.all((photos || []).map((x) => sb.storage.from('media').createSignedUrl(x.file_path, 3600).then((r) => ({ path: x.file_path, url: r.data?.signedUrl }))));
+  S.share = { p, f, token: prof?.token || null, photos: urls.filter((x) => x.url) };
+  drawShare();
+  if (!prof) shareAutoFill(true);
+});
+function drawShare() {
+  const { p, f, token, photos } = S.share; const el = document.querySelector('main'); if (!el || !location.hash.startsWith('#/share/')) return;
+  const field = (k, label, ph = '', type = 'text') => `<label class="lbl">${label}<input class="field" data-sf="${k}" type="${type}" ${type === 'number' ? 'inputmode="decimal"' : 'dir="ltr"'} value="${esc(f[k] ?? '')}" placeholder="${esc(ph)}"></label>`;
+  const pick = (path, url, label) => `<button class="sphoto ${(f.photo_path || null) === path ? 'on' : ''}" data-act="sharePhoto" data-path="${esc(path || '')}">${url ? `<img src="${esc(url)}" alt="">` : '<span>—</span>'}<small>${label}</small></button>`;
+  el.innerHTML = `<div class="stack">
+    <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+      <b>תמונה לתצוגה המקדימה בוואטסאפ</b>
+      <div class="sphotos">${pick(null, p.photo_url, 'התאחדות')}${photos.map((x, i) => pick(x.path, x.url, `שלי ${i + 1}`)).join('')}
+        <label class="sphoto add">＋<small>העלאה</small><input type="file" accept="image/*" data-act="sharePhotoUp" hidden></label></div>
+      <span class="muted" style="font-size:11px">מומלץ תמונה שלך (מהשחקן או מההורים) – ולא תמונה מאתר ההתאחדות.</span>
+    </div>
+    <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;align-items:center;gap:8px"><b style="flex:1">הפרטים באנגלית</b><button class="btn2" style="height:34px;padding:0 12px;font-size:13px" data-act="shareAuto">✨ מילוי אוטומטי</button></div>
+      ${field('name_en', 'שם', 'Ahmad Ghanayem')}
+      <div class="grid2">${field('nationality_en', 'אזרחות', 'Israel')}${field('flag', 'דגל', '🇮🇱')}</div>
+      ${field('team_en', 'קבוצה', 'Bnei Sakhnin')}${field('league_en', 'ליגה', 'Israel U17 National League')}
+      <div class="grid2">${field('pos_short', 'עמדה (קיצור)', 'CM / CDM')}${field('foot_en', 'רגל', 'Right')}</div>
+      ${field('pos_long', 'עמדה (מלא)', 'Center Midfielder & Defensive Midfielder')}
+      <div class="grid2">${field('height_cm', 'גובה (ס״מ)', '179', 'number')}${field('weight_kg', 'משקל (ק״ג)', '70', 'number')}</div>
+      ${field('season_label', 'עונת ההיילייטס', '26-27')}
+      <span class="muted" style="font-size:11px">תאריך הלידה, הגיל והקישור להתאחדות נלקחים אוטומטית מהאפליקציה.</span>
+    </div>
+    <p class="sec" style="margin:4px 0 0">תצוגה מקדימה</p>
+    <div class="wa-bubble" id="sharePrev">${esc(profileText(p, f, token || '••••')).replace(/\n/g, '<br>')}</div>
+    <button class="btn" data-act="shareSend">📤 שליחה בוואטסאפ</button>
+    <button class="btn2" data-act="shareSave">שמירה</button>
+    ${token ? `<a class="btn2" href="${SHARE_BASE}${token}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">צפייה בדף ההיילייטס ↗</a>` : ''}
+  </div>`;
+  el.querySelectorAll('[data-sf]').forEach((i) => i.oninput = () => {
+    f[i.dataset.sf] = i.type === 'number' ? (i.value ? +i.value : null) : i.value.trim() || null;
+    document.getElementById('sharePrev').innerHTML = esc(profileText(p, f, token || '••••')).replace(/\n/g, '<br>');
+  });
+  const up = el.querySelector('[data-act=sharePhotoUp]'); if (up) up.onchange = () => sharePhotoUpload(up.files[0]);
+}
+async function shareAutoFill(quiet) {
+  const { p, f } = S.share;
+  if (!quiet) toast('ממלא באנגלית…');
+  const { data, error } = await sb.functions.invoke('bot', { body: { mode: 'profile_en', fields: { name: p.name, team: p.team_name, league: p.league_name, position: p.position } } });
+  if (error || !data || data.error) return quiet ? null : toast('המילוי האוטומטי לא זמין כרגע');
+  for (const k of ['name_en', 'team_en', 'league_en', 'pos_short', 'pos_long']) if (data[k] && (!quiet || !f[k])) f[k] = data[k];
+  drawShare();
+}
+actions.shareAuto = () => shareAutoFill(false);
+actions.sharePhoto = (el) => { S.share.f.photo_path = el.dataset.path || null; drawShare(); };
+async function sharePhotoUpload(file) {
+  if (!file) return; const { p } = S.share;
+  toast('מעלה תמונה…');
+  const path = `${p.id}/${Date.now()}-${file.name.replace(/[^\w.]+/g, '_')}`;
+  const up = await sb.storage.from('media').upload(path, file);
+  if (up.error) return toast('ההעלאה נכשלה');
+  await sb.from('media').insert({ player_id: p.id, file_path: path, media_type: 'photo', action_type: 'תמונת פרופיל', taken_on: todayIso() });
+  const { data } = await sb.storage.from('media').createSignedUrl(path, 3600);
+  S.share.photos.unshift({ path, url: data?.signedUrl }); S.share.f.photo_path = path; drawShare();
+}
+async function shareSave() {
+  const { p, f } = S.share;
+  const row = { player_id: p.id, updated_at: new Date().toISOString() };
+  for (const k of ['name_en', 'team_en', 'league_en', 'pos_short', 'pos_long', 'height_cm', 'weight_kg', 'foot_en', 'nationality_en', 'flag', 'photo_path', 'season_label']) row[k] = f[k] ?? null;
+  const { data, error } = await sb.from('player_profiles').upsert(row).select('token').single();
+  if (error) { toast('השמירה נכשלה'); return null; }
+  S.share.token = data.token; return data.token;
+}
+actions.shareSave = async () => { if (await shareSave()) { toast('נשמר ✅'); drawShare(); } };
+const waNumber = (ph) => { const d = String(ph || '').replace(/\D/g, ''); return d.startsWith('0') ? '972' + d.slice(1) : d; };
+actions.shareSend = async () => {
+  const token = await shareSave(); if (!token) return;
+  const text = profileText(S.share.p, S.share.f, token);
+  const list = (S.contacts || []).filter((c) => c.phone);
+  const row = (c) => `<button class="row" data-wa="${esc(waNumber(c.phone))}" data-q="${esc([c.name, c.club, c.role].join(' ').toLowerCase())}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${esc(c.name)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([c.role, c.club].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime)">וואטסאפ ←</span></button>`;
+  const md = modal(`<div class="num" style="font-size:28px">למי לשלוח?</div>
+    <button class="btn" data-wa="">📱 בחירה בתוך וואטסאפ</button>
+    ${list.length ? `<input class="field" placeholder="חיפוש איש קשר / קבוצה" data-find><div class="card" style="overflow:hidden;max-height:46vh;overflow-y:auto">${list.map(row).join('')}</div>` : '<div class="muted" style="font-size:13px">אין עדיין אנשי קשר עם טלפון בלשונית "אנשי קשר" – אפשר לבחור ישירות בוואטסאפ.</div>'}
+    <button class="btn2" data-close>ביטול</button>`);
+  md.querySelectorAll('[data-wa]').forEach((b) => b.onclick = () => {
+    const n = b.dataset.wa; window.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank'); md.remove();
+  });
+  const fi = md.querySelector('[data-find]');
+  if (fi) fi.oninput = () => { const q = fi.value.trim().toLowerCase(); md.querySelectorAll('.row[data-q]').forEach((r) => { r.style.display = !q || r.dataset.q.includes(q) ? '' : 'none'; }); };
 };
 
 async function tabMedia(p) {

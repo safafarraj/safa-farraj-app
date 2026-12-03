@@ -154,3 +154,11 @@ nav.bottom button.on{color:var(--lime)}
 .legal h3{font-size:15px;margin:14px 0 6px;color:var(--lime)}
 .legal h3:first-child{margin-top:0}
 .legal p{font-size:13px;line-height:1.65;margin:0 0 8px}
+
+/* shareable profile */
+.sphotos{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.sphoto{flex:0 0 74px;height:104px;border-radius:14px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:3px;cursor:pointer;font-size:22px;overflow:hidden}
+.sphoto img{width:100%;height:78px;object-fit:cover;border-radius:10px}
+.sphoto small{font-size:10px;font-weight:700}
+.sphoto.on{border-color:var(--lime);color:var(--lime)}
+.wa-bubble{background:#1f2c34;color:#e9edef;border-radius:12px 12px 12px 4px;padding:10px 12px;font-size:14px;line-height:1.55;direction:ltr;text-align:left;white-space:normal;word-break:break-word;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
