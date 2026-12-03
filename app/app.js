@@ -1833,6 +1833,7 @@ route(/^\/scout$/, async () => {
       <select data-scpos aria-label="תפקיד" style="margin-inline-start:auto"><option value="">כל התפקידים</option>${SC_POS.map((x) => `<option ${f.pos === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
       <select data-scmin aria-label="מינימום הופעות" style="margin-inline-start:0">${[1, 3, 5, 8].map((n) => `<option value="${n}" ${f.min === n ? 'selected' : ''}>${n}+ הופעות</option>`).join('')}</select>
     </div>
+    <div class="sc-legend"><span class="sc-legend-up"></span><span><b>שורה צהובה</b> = שחקן שמשחק בשנתון מעל הגיל שלו (צעיר משנתון הליגה)</span><button data-act="scHelp" aria-label="הסבר">ⓘ</button></div>
     <div class="muted" style="font-size:12px;display:flex;justify-content:space-between"><span>${rows.length} שחקנים</span>${last ? `<span>עודכן ${fmtDateFull(last.slice(0, 10))}</span>` : ''}</div>
     ${shown.length ? `<div class="card sc-list">${shown.map(card).join('')}</div>
       ${rows.length > shown.length ? `<button class="btn2" data-act="scMore">עוד ${Math.min(40, rows.length - shown.length)} שחקנים</button>` : ''}`
@@ -1849,6 +1850,16 @@ actions.scF = (el) => {
   if (k === 'age') f.league = '';
   f.show = 40; render();
 };
+actions.scHelp = () => modal(`<div class="num" style="font-size:28px">מה הסימנים אומרים</div>
+  <div class="sc-help">
+    <div><span class="sc-legend-up"></span><p><b>שורה צהובה + "⬆ משחק בשנתון מעל"</b> – שחקן צעיר מהשנתון של הליגה שהוא משחק בה: שנת הלידה שלו מאוחרת מזו של רוב שחקני הליגה, או שהוא משחק גם בשנתון הצעיר יותר. אצל שחקנים עם אותה כמות שערים הוא מופיע ראשון.</p></div>
+    <div><span style="color:#FFD400;font-size:18px">★★★</span><p><b>כוכבים</b> – הדירוג שנתת לשחקן בכרטיס שלו.</p></div>
+    <div><span class="sc-pos" style="font-size:12px">חלוץ</span><p><b>תגית ירוקה</b> – התפקיד שבחרת לשחקן.</p></div>
+    <div><span class="sc-bar" style="width:46px;margin:8px 0 0"><i style="width:70%"></i></span><p><b>פס ירוק</b> – אחוז הדקות ששיחק מתוך הדקות של הקבוצה.</p></div>
+    <div><b class="num" style="font-size:20px;color:var(--lime)">6/7</b><p><b>בהרכב</b> – כמה פעמים פתח בהרכב מתוך משחקי הקבוצה.</p></div>
+    <div><span>📝</span><p>כתבת הערת סקאוטינג על השחקן.</p></div>
+  </div>
+  <button class="btn2" data-close>סגירה</button>`);
 actions.scMore = () => { S.ui.scoutF.show += 40; const y = scrollY; render(); setTimeout(() => scrollTo(0, y), 120); };
 actions.scOpen = async (el) => {
   const r = (S.ui.scout?.rows || []).find((x) => String(x.player_id) === el.dataset.id && String(x.league_id) === el.dataset.lg); if (!r) return;

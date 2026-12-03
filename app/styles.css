@@ -234,3 +234,11 @@ nav.bottom button.on{color:var(--lime)}
 .sc-upbox-h span{font-size:12px;font-weight:700}
 .sc-upbox .sc-rank{visibility:hidden;width:4px}
 .sc-upbox-all{border:0;background:#FFD400;color:#0C1712;font-weight:800;font-size:13px;border-radius:12px;height:38px}
+.sc-legend{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.4;background:rgba(255,212,0,.07);border-radius:12px;padding:8px 10px}
+.sc-legend b{color:#FFD400}
+.sc-legend button{margin-inline-start:auto;border:0;background:transparent;color:var(--muted);font-size:18px;padding:0 2px}
+.sc-legend-up{flex-shrink:0;width:18px;height:18px;border-radius:5px;background:linear-gradient(270deg,rgba(255,212,0,.5),rgba(255,212,0,.15));box-shadow:inset -3px 0 0 #FFD400}
+.sc-help{display:flex;flex-direction:column;gap:12px}
+.sc-help>div{display:flex;gap:10px;align-items:flex-start}
+.sc-help>div>:first-child{flex-shrink:0;min-width:46px;text-align:center}
+.sc-help p{margin:0;font-size:14px;line-height:1.5}
