@@ -455,6 +455,31 @@ actions.editInfo = (el) => {
     if (error) return toast('שגיאה בשמירה'); Object.assign(p, v); m.remove(); toast('נשמר'); render();
   };
 };
+// "choose from the phone's contacts" (Contact Picker) and "import a contact card (vcf)" buttons of a contact form
+const CONTACT_IMPORT_BTNS = `<button class="btn2" data-pick>📱 בחירה מאנשי הקשר בטלפון</button>
+    <label class="btn2" style="display:flex;align-items:center;justify-content:center;cursor:pointer">📇 ייבוא מכרטיס איש קשר (vcf)<input type="file" accept=".vcf,text/vcard,text/x-vcard" data-vcf hidden></label>`;
+function wireContactImport(m, fill) {
+  const pick = m.querySelector('[data-pick]');
+  if (pick) pick.onclick = async () => {
+    if (!('contacts' in navigator && navigator.contacts.select)) {
+      alert('הטלפון עוד לא מאפשר לאפליקציה לגשת לאנשי הקשר.\n\nבאייפון: הגדרות ← אפליקציות ← Safari ← מתקדם ← מאפייני דגל ← להפעיל את "Contact Picker API", ואז לסגור ולפתוח את האפליקציה.\n\nאפשרות נוספת: בכרטיס איש הקשר בטלפון ← "שיתוף איש קשר" ← "שמירה בקבצים", ואז "ייבוא מכרטיס איש קשר".');
+      return;
+    }
+    try {
+      const [ct] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+      if (ct) fill((ct.name || [])[0], (ct.tel || [])[0]);
+    } catch (e) { /* cancelled */ }
+  };
+  const vcf = m.querySelector('[data-vcf]');
+  if (vcf) vcf.onchange = async () => {
+    const f = vcf.files[0]; if (!f) return;
+    const t = (await f.text()).replace(/\r?\n[ \t]/g, '');
+    const get = (k) => { const x = t.match(new RegExp('^(?:item\\d+\\.)?' + k + '(?:;[^:\\n]*)?:(.*)$', 'mi')); return x ? x[1].trim() : ''; };
+    let name = get('FN');
+    if (!name) { const n = get('N').split(';'); name = [n[1], n[0]].filter(Boolean).join(' '); }
+    fill(name.replace(/\\,/g, ','), get('TEL'), get('ORG').split(';')[0], get('TITLE'));
+  };
+}
 // a player's contacts: add, edit or delete right from his page
 function playerContactForm(playerId, c = {}) {
   const roles = ['אבא', 'אמא', 'השחקן', 'מאמן', 'אחר'];
@@ -463,12 +488,18 @@ function playerContactForm(playerId, c = {}) {
     <label class="lbl">תפקיד<select class="field" name="role">${role.map((r) => `<option ${r === (c.role || 'אבא') ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
     <label class="lbl">שם<input class="field" name="name" value="${esc(c.name || '')}"></label>
     <label class="lbl">טלפון<input class="field" name="phone" type="tel" inputmode="tel" value="${esc(c.phone || '')}"></label>
+    ${CONTACT_IMPORT_BTNS}
     <button class="btn" data-save>שמירה</button>
     ${c.id ? '<button class="btn2" data-del style="color:var(--red)">מחיקת איש הקשר</button>' : ''}
     <button class="btn2" data-close>ביטול</button>`);
+  wireContactImport(m, (name, phone) => {
+    if (name) m.querySelector('[name=name]').value = name;
+    if (phone) m.querySelector('[name=phone]').value = localPhone(phone);
+  });
   m.querySelector('[data-save]').onclick = async () => {
     const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim() || null]));
     if (!v.name && !v.phone) return toast('צריך שם או טלפון');
+    if (v.phone) v.phone = localPhone(v.phone);
     const { error } = c.id ? await sb.from('contacts').update(v).eq('id', c.id) : await sb.from('contacts').insert({ ...v, player_id: playerId });
     if (error) return toast('שגיאה בשמירה'); m.remove(); toast('נשמר ✅'); render();
   };
@@ -985,8 +1016,7 @@ route(/^\/contacts$/, () => {
 actions.editContact = (el) => {
   const c = S.contacts.find((x) => x.id === +el.dataset.id) || {};
   const m = modal(`<div class="num" style="font-size:28px">${c.id ? 'עריכת איש קשר' : 'איש קשר חדש'}</div>
-    ${c.id ? '' : `<button class="btn2" data-pick>📱 בחירה מאנשי הקשר בטלפון</button>
-    <label class="btn2" style="display:block;text-align:center;cursor:pointer">📇 ייבוא מכרטיס איש קשר (vcf)<input type="file" accept=".vcf,text/vcard,text/x-vcard" data-vcf hidden></label>`}
+    ${c.id ? '' : CONTACT_IMPORT_BTNS}
     <label class="lbl">מועדון<input class="field" name="club" value="${esc(c.club || '')}"></label>
     <label class="lbl">שם<input class="field" name="name" value="${esc(c.name || '')}"></label>
     <label class="lbl">תפקיד<input class="field" name="role" value="${esc(c.role || '')}" placeholder="מאמן, מנהל מקצועי, יו״ר…"></label>
@@ -1000,26 +1030,7 @@ actions.editContact = (el) => {
     const set = (k, v) => { const i = m.querySelector(`[name=${k}]`); if (v && !i.value) i.value = v; };
     set('name', name); set('phone', phone ? localPhone(phone) : phone); set('club', org); set('role', title);
   };
-  const pick = m.querySelector('[data-pick]');
-  if (pick) pick.onclick = async () => {
-    if (!('contacts' in navigator && navigator.contacts.select)) {
-      alert('הטלפון עוד לא מאפשר לאפליקציה לגשת לאנשי הקשר.\n\nבאייפון: הגדרות ← אפליקציות ← Safari ← מתקדם ← מאפייני דגל ← להפעיל את "Contact Picker API", ואז לסגור ולפתוח את האפליקציה.\n\nאפשרות נוספת: בכרטיס איש הקשר בטלפון ← "שיתוף איש קשר" ← "שמירה בקבצים", ואז "ייבוא מכרטיס איש קשר".');
-      return;
-    }
-    try {
-      const [ct] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
-      if (ct) fill((ct.name || [])[0], (ct.tel || [])[0]);
-    } catch (e) { /* cancelled */ }
-  };
-  const vcf = m.querySelector('[data-vcf]');
-  if (vcf) vcf.onchange = async () => {
-    const f = vcf.files[0]; if (!f) return;
-    const t = (await f.text()).replace(/\r?\n[ \t]/g, '');
-    const get = (k) => { const x = t.match(new RegExp('^(?:item\\d+\\.)?' + k + '(?:;[^:\\n]*)?:(.*)$', 'mi')); return x ? x[1].trim() : ''; };
-    let name = get('FN');
-    if (!name) { const n = get('N').split(';'); name = [n[1], n[0]].filter(Boolean).join(' '); }
-    fill(name.replace(/\\,/g, ','), get('TEL'), get('ORG').split(';')[0], get('TITLE'));
-  };
+  wireContactImport(m, fill);
   m.querySelector('[data-save]').onclick = async () => {
     const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim() || null]));
     if (!v.name) { alert('צריך שם'); return; }
