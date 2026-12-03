@@ -42,7 +42,8 @@ def parse(code, path):
             if re.search(r'\.{5,}', s): continue  # table of contents line (dot leaders)
             if re.match(r'^תקנון .*(גרסת|עדכון).*\d+$', s) or re.match(r'^\d+\s*תיקון מס', s) or re.search(r"תיקון מס'.*20\d\d\.?$", s) and len(s) < 60: continue
             m = re.match(r'^(פרק\s*:?\s*\d+\s*:?.*|נספח\s+\S+.*|(ה)?תוספת\s+\S+.*)$', s)
-            if m and len(s) < 90:
+            # a heading stands alone; a body line that merely mentions an appendix has punctuation ("התוספת הראשונה); (64ב)…")
+            if m and len(s) < 90 and not re.search(r'[;,]', s):
                 chapter = re.sub(r'\s+', ' ', re.sub(r'\s*\d+$', '', s))
                 # appendices number their own paragraphs: never call them sections (a table of contents before
                 # the first section also lists the appendices – that is not where they start)
