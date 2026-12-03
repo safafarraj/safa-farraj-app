@@ -518,7 +518,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     "ktinim|44": "הערת קריאה: המענקים משולמים רק כשהקבוצה קלטה את השחקן מכוח סעיפים 10(א), 10(ג), 10(ד), 11 או 12 – לא לשחקן שגדל בקבוצה עצמה בלי שנקלט ממנה. כשהמענק חל: אחרי 5 משחקי ליגה מקצוענית בשורות הקבוצה הקולטת (45(א)), לכל הקבוצות שבהן שיחק בין 12 ל־21 (45(ד)), לפי הסכום לכל שנה בטבלת מענק ההשתלבות.",
   };
   const passages = pick.map((h) => `[#${h.id}] ${where(h)}\n${h.text}${NOTES[`${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)}|${h.section}`] ? `\n(${NOTES[`${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)}|${h.section}`]})` : ""}`).join("\n\n");
-  const ask = (extra = "") => groqCall(groqKey, { temperature: 0, max_tokens: 2300, response_format: { type: "json_object" }, messages: [
+  const ask = (extra = "", rf = true) => groqCall(groqKey, { temperature: 0, max_tokens: 2300, ...(rf ? { response_format: { type: "json_object" } } : {}), messages: [
     { role: "system", content: `אתה עוזר תקנונים לסוכני כדורגל בישראל. ענה אך ורק לפי קטעי התקנונים של ההתאחדות לכדורגל שמצורפים (תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון סוכני כדורגל, תקנון בקרת התקציבים, תקנון פיקוח ובקרה ליגה א', תקנון המוסד ליישוב מחלוקות).
 כללים:
 - עברית פשוטה וברורה: משפט או שניים של תשובה ישירה, ואחריהם הפרטים בנקודות קצרות. כל נקודה בשורה נפרדת (הפרד ב-\\n) ומתחילה ב-"• ".
@@ -549,6 +549,8 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
 החזר JSON בלבד: {"answer":"...","used":[מספרי הקטעים (#) שעליהם התשובה נשענת]}` },
     { role: "user", content: `${hist ? `השיחה עד עכשיו:\n${hist}\n\n` : ""}השאלה: ${q}${parts.length > 1 ? `\n\nרכיבי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}` : ""}\n\nקטעי התקנונים:\n${passages}${extra}` }] }, GROQ_MODELS);
   let res = await ask();
+  // the JSON mode sometimes rejects a long Hebrew answer ("json_validate_failed"): once more without it, parsed leniently
+  if (!res.ok) res = await ask("", false);
   if (!res.ok) return { error: res.status === 429 || res.status === 413 ? "busy" : "model", answer: "", sources: [] };
   let answer = "", used: number[] = [];
   try { const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); answer = String(o.answer || "").replace(/\(([a-iyz])\)/g, (_m: string, l: string) => `(${"אבגדהוזחטיז"["abcdefghiyz".indexOf(l)]})`).replace(/\s+•\s*/g, "\n• ").replace(/\(\s*#?\d+(?:\s*,\s*#?\d+)*\s*\)/g, "").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\s*\(\s*[,،]?\s*\)/g, "").replace(/\s*\(סעיף [^()]{1,12}\)(?=\s*\((?:תקנון|סעיף))/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* empty */ }
