@@ -534,8 +534,14 @@ async function regsIndex(groqKey: string) {
     { role: "system", content: 'For each numbered regulation section write a short Hebrew topic line (6-10 words) saying what it regulates, including the key numbers/limits (ages, days, number of teams, percentages, years). Example: רישום בעד 3 קבוצות בעונה, משחק בפועל ב־2. Output one line per section, exactly: id|topic line. No JSON, no other text.' },
     { role: "user", content: list }] }, ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
   if (!res.ok) return { error: res.status };
-  const items = String(res.data.choices?.[0]?.message?.content || "").split("\n").map((l) => l.match(/^\s*\[?#?(\d+)\]?\s*[|:]\s*(.+)$/)).filter(Boolean).map((m: any) => ({ id: m[1], s: m[2] }));
-  if (!items.length) return { error: "parse" };
+  const out = String(res.data.choices?.[0]?.message?.content || "");
+  const items = out.split("\n").map((l) => l.replace(/[*`]/g, "").match(/^\s*[-•]?\s*\[?#?\s*(\d+)\s*\]?\s*[|:\-–—)]\s*(.+)$/)).filter(Boolean).map((m: any) => ({ id: m[1], s: m[2] }));
+  if (!items.length) {
+    console.log("regs_index parse", out.slice(0, 300));
+    // never retry the same batch forever: use the opening words as the topic line
+    for (const r of firsts) await admin.from("reg_chunks").update({ summary: r.text.replace(/\s+/g, " ").slice(0, 70) }).eq("reg", r.reg).eq("section", r.section);
+    return { error: "parse", fallback: firsts.length };
+  }
   let n = 0;
   for (const it of items) {
     const r = firsts.find((x) => +x.id === +String(it.id).replace(/\D/g, "")); const sm = String(it.s || "").trim().slice(0, 90);
