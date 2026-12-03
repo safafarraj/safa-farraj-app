@@ -530,7 +530,8 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
 - מועדים: אל תחשב תאריך מדויק אם מועד הבסיס (למשל סיום העונה) לא כתוב בקטעים; כתוב את הכלל ("18 חודשים מתום עונת 2025/26"). אם בכל זאת מחשבים – הוסף את מספר החודשים במדויק.
 - "איפה תובעים": צטט את סעיף הסמכות (למשל סעיף 8 ותת-הסעיף שמתאים לצדדים), לא רק את סעיף פתיחת ההליך.
 - טבלת סכומים: הסבר מה כל שורה/עמודה מייצגת בדיוק כפי שכתוב (למשל סכום לכל שנת אימון לפי גיל), ואל תמציא דוגמאות חישוב שלא נובעות מהעובדות.
-- מספרים, גילים, מועדים, אחוזים וסכומים – בדיוק כפי שכתובים בקטעים. בלי להמציא ובלי ידע חיצוני.
+- מספרים, גילים, מועדים, אחוזים וסכומים – בדיוק כפי שכתובים בקטעים. בלי להמציא ובלי ידע חיצוני. אם סעיף מפנה לדין (למשל "הגיל שבו הוא רשאי, לפי דיני מדינת ישראל, לחתום על הסכם עבודה") – אל תנקוב בגיל או במספר מהזיכרון; כתוב שהתקנון מפנה לדין ושהגיל לא מופיע בו.
+- קרא בדיוק על מי חל כל סעיף (למשל טובת הנאה "לפרט, או לקרוב משפחתו" – כלומר קרובי השחקן, לא קרובי הסוכן). אל תצטט סעיף שלא מופיע בקטעים.
 - אם הקטעים לא עונים על השאלה במלואה – אמור זאת במפורש וציין איזה תקנון כנראה עוסק בזה.
 - אל תתן ייעוץ משפטי אישי; זו הסבר של לשון התקנון.
 - אם השאלה בכלל לא עוסקת בתקנונים (תוצאות, שחקנים, חדשות וכד') – החזר בדיוק: "עוזר התקנונים עונה רק על שאלות לפי תקנוני ההתאחדות. לשאלות אחרות – העוזר הכללי של האפליקציה." ו-used ריק.
@@ -541,11 +542,11 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   let res = await ask();
   if (!res.ok) return { error: res.status === 429 || res.status === 413 ? "busy" : "model", answer: "", sources: [] };
   let answer = "", used: number[] = [];
-  try { const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); answer = String(o.answer || "").replace(/\(([a-iyz])\)/g, (_m: string, l: string) => `(${"אבגדהוזחטיז"["abcdefghiyz".indexOf(l)]})`).replace(/\s+•\s*/g, "\n• ").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* empty */ }
+  try { const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); answer = String(o.answer || "").replace(/\(([a-iyz])\)/g, (_m: string, l: string) => `(${"אבגדהוזחטיז"["abcdefghiyz".indexOf(l)]})`).replace(/\s+•\s*/g, "\n• ").replace(/\(\s*#?\d+(?:\s*,\s*#?\d+)*\s*\)/g, "").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\s*\(\s*[,،]?\s*\)/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* empty */ }
   // a bare summary without the details and their sources: ask once more for the full answer
   if (answer && !/סעיף|פסקה/.test(answer) && !answer.startsWith("עוזר התקנונים עונה רק")) {
     const again = await ask("\n\nהערה: התשובה חייבת לפרט כל רכיב של השאלה בנקודות, ואחרי כל קביעה את המקור (שם התקנון, סעיף).");
-    if (again.ok) try { const o = jsonIn(again.data.choices?.[0]?.message?.content || "{}"); const a2 = String(o.answer || ""); if (/סעיף|פסקה/.test(a2)) { answer = a2.replace(/\(([a-iyz])\)/g, (_m: string, l: string) => `(${"אבגדהוזחטיז"["abcdefghiyz".indexOf(l)]})`).replace(/\s+•\s*/g, "\n• ").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } } catch { /* keep the first */ }
+    if (again.ok) try { const o = jsonIn(again.data.choices?.[0]?.message?.content || "{}"); const a2 = String(o.answer || ""); if (/סעיף|פסקה/.test(a2)) { answer = a2.replace(/\(([a-iyz])\)/g, (_m: string, l: string) => `(${"אבגדהוזחטיז"["abcdefghiyz".indexOf(l)]})`).replace(/\s+•\s*/g, "\n• ").replace(/\(\s*#?\d+(?:\s*,\s*#?\d+)*\s*\)/g, "").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\s*\(\s*[,،]?\s*\)/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } } catch { /* keep the first */ }
   }
   if (answer && !/[\u05D0-\u05EA]/.test(answer)) answer = "עוזר התקנונים עונה רק על שאלות לפי תקנוני ההתאחדות. לשאלות אחרות – העוזר הכללי של האפליקציה.";
   const urls: Record<string, string> = {};
