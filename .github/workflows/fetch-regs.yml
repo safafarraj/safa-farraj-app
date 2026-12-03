@@ -1,10 +1,11 @@
 name: Fetch IFA regulations
-# downloads the official regulation PDFs listed in regs/sources.txt (through the Israeli proxy), loads their text
-# into the app (reg_chunks, for the regulations assistant) and commits the PDFs
+# downloads the official regulation PDFs listed in regs/sources.txt (through the Israeli proxy) and loads their text
+# into the app (reg_chunks, for the regulations assistant). The PDFs are NOT kept in the repository: they belong to
+# the IFA, and the app links to the official files on its site.
 on:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -32,9 +33,3 @@ jobs:
           sudo apt-get install -y -qq poppler-utils >/dev/null
           pip install -q requests
           python -m scraper.regs
-      - name: Commit
-        run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add regs/*.pdf
-          git commit -m "regs: refresh regulation PDFs" && git push || echo "no change"
