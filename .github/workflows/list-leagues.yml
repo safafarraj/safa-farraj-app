@@ -1,0 +1,30 @@
+name: List IFA leagues (one-off)
+# Prints every league in the IFA menus of the current season, to choose the scouting leagues.
+on: workflow_dispatch
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r scraper/requirements.txt
+      - env: { IL_PROXY: "${{ secrets.IL_PROXY }}" }
+        run: |
+          python - <<'PY'
+          import re
+          from scraper import ifa
+          c = ifa.IFAClient()
+          seen = {}
+          for path in ["/leagues/league/?league_id=933&season_id=28", "/national-leagues/", "/youth-leagues/", "/leagues/"]:
+              try: h = c.get(path)
+              except Exception as e: print("ERR", path, e); continue
+              print("PAGE", path, len(h))
+              for lid, name in re.findall(r'league_id=(\d+)[^"]*"[^>]*>\s*(?:<[^>]+>\s*)*([^<]{2,60})<', h):
+                  seen.setdefault(int(lid), name.strip())
+              for v, name in re.findall(r'<option[^>]*value="(\d+)"[^>]*>([^<]{2,60})</option>', h):
+                  print("OPT", v, name.strip())
+          for k in sorted(seen): print("LEAGUE", k, seen[k])
+          print("bytes", c.bytes_received)
+          PY
