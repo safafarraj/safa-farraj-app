@@ -434,9 +434,10 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const hist = (b.history || []).slice(-4).map((h) => `${h.role === "user" ? "שאלה" : "תשובה"}: ${String(h.text).slice(0, 500)}`).join("\n");
   // a scenario with several elements is split into its questions, and each one is searched on its own
   const kw = await groqCall(groqKey, { temperature: 0, max_tokens: 2500, reasoning_effort: "low", messages: [
-    { role: "system", content: 'You prepare a football agent\'s question about Israeli Football Association regulations (registration, minors\' status and transfers incl. training compensation, football agents, budget control and player contracts in professional leagues, Liga A supervision, dispute resolution / arbitration) for search. Split it into its separate legal questions (1-4; a simple question = 1). For each give 6-10 short Hebrew search terms (1-2 words) as they would appear in the regulation text: key nouns, singular/plural, synonyms (e.g. השאלה/מושאל, חלון/תקופת הרישום, קטין, הסכם הכשרה, פיצוי/קידום ואימון, עמלה/עמלת שירות, הסכם ייצוג, סוכן). Also think which regulation covers each part: agent fees and representation → סוכן, עמלת שירות; a minor (under 18) → קטין. Return JSON {"parts":[{"q":"the sub-question in Hebrew","terms":[...]}]}. No English terms.' },
+    { role: "system", content: 'You prepare a football agent\'s question about Israeli Football Association regulations (registration, minors\' status and transfers incl. training compensation, football agents, budget control and player contracts in professional leagues, Liga A supervision, dispute resolution / arbitration) for search. Split it into its separate legal questions (1-4; a simple question = 1). For each give 6-10 short Hebrew search terms (1-2 words) as they would appear in the regulation text: key nouns, singular/plural, synonyms (e.g. השאלה/מושאל, חלון/תקופת הרישום, קטין, הסכם הכשרה, פיצוי/קידום ואימון, עמלה/עמלת שירות, הסכם ייצוג, סוכן). Also think which regulation covers each part: agent fees and representation → סוכן, עמלת שירות; a minor (under 18) → קטין. Also list the regulations involved, by code: rishom = registration, loans, transfers of adult players, registration periods; ktinim = minors under 17-18, training agreements, training compensation, integration grants; sochnim = agents, representation, fees; bakara = budget control, professional contracts, salaries; ligaa = Liga A supervision; mahloket = disputes, arbitration, claims. Return JSON {"regs":["code",...],"parts":[{"q":"the sub-question in Hebrew","terms":[...]}]}. No English terms.' },
     { role: "user", content: (hist ? `השיחה עד עכשיו:\n${hist}\n\n` : "") + `השאלה: ${q}` }] }, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"]);
-  let parts: { q: string; terms: string[] }[] = [];
+  let parts: { q: string; terms: string[] }[] = []; let regHint: string[] = [];
+  try { regHint = (jsonIn(kw.data.choices[0].message.content).regs || []).map((x: any) => String(x).trim()); } catch { /* none */ }
   try { parts = (jsonIn(kw.data.choices[0].message.content).parts || []).slice(0, 4).map((p: any) => ({ q: String(p.q || ""), terms: (p.terms || []).map((t: any) => String(t).trim()).filter((t: string) => t.length >= 2).slice(0, 12) })); } catch { /* fall back below */ }
   const qWords = (q.match(/[\u05D0-\u05EA"'׳]{3,}/g) || []).filter((w) => !/^(מה|האם|איך|כמה|מתי|למה|אני|אפשר|יכול|רוצה|לגבי|בעניין|שלי|הוא|היא|עכשיו|אם|כן)$/.test(w));
   if (!parts.length) parts = [{ q, terms: qWords }];
@@ -450,15 +451,20 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   // plus the search hits, and picks the sections that answer each part of the question
   const REGS: Record<string, string> = { rishom: "תקנון הרישום", ktinim: "תקנון מעמד והעברות שחקנים קטינים", sochnim: "תקנון סוכני כדורגל", bakara: "תקנון בקרת התקציבים", ligaa: "תקנון פיקוח ובקרה ליגה א'", mahloket: "תקנון המוסד ליישוב מחלוקות" };
   const { data: toc } = await admin.rpc("regs_toc");
-  const tocText = Object.entries(REGS).map(([code, name]) => `## ${code} = ${name}\n` + (toc || []).filter((t: any) => t.reg === code && !/פסקה/.test(t.section))
-    .sort((x: any, y: any) => (parseInt(x.section) || 999) - (parseInt(y.section) || 999)).map((t: any) => `${t.section}: ${t.snippet.slice(0, 85)}`).join("\n")).join("\n");
-  const hitsText = cand.slice(0, 20).map((h) => `${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)} ${h.section || "-"}: ${h.text.replace(/\s+/g, " ").slice(0, 90)}`).join("\n");
-  const rr = await groqCall(groqKey, { temperature: 0, max_tokens: 2500, reasoning_effort: "low", messages: [
+  // the free tier takes about 8000 tokens a request (input + output): only the regulations involved go in, within a budget
+  const order = [...new Set([...regHint, ...cand.slice(0, 12).map((h) => Object.keys(REGS).find((k) => REGS[k] === h.reg_name))].filter((c): c is string => !!c && !!REGS[c]))];
+  if (/סוכן|עמל|ייצוג/.test(q) && !order.includes("sochnim")) order.push("sochnim");
+  const tocOf = (code: string) => `## ${code} = ${REGS[code]}\n` + (toc || []).filter((t: any) => t.reg === code && !/פסקה/.test(t.section))
+    .sort((x: any, y: any) => (parseInt(x.section) || 999) - (parseInt(y.section) || 999)).map((t: any) => `${t.section}: ${t.snippet.slice(0, 60)}`).join("\n");
+  let tocText = ""; for (const code of order) { const t = tocOf(code); if (tocText && tocText.length + t.length > 8500) continue; tocText += (tocText ? "\n" : "") + t; }
+  const hitsText = cand.slice(0, 16).map((h) => `${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)} ${h.section || "-"}: ${h.text.replace(/\s+/g, " ").slice(0, 80)}`).join("\n");
+  const rr = await groqCall(groqKey, { temperature: 0, max_tokens: 1200, reasoning_effort: "low", messages: [
     { role: "system", content: 'You are an expert in Israeli Football Association regulations. Below is the table of contents of six regulations (code, section number: opening words) and search hits. Choose the sections needed to answer EVERY part of the agent\'s question correctly: the main rule, its exceptions and limits (e.g. a training agreement, a player\'s age group, registration periods), compensation, and the agent\'s own rules (representation of minors, fees) whenever an agent or a fee is involved. At most 10, most important first. Return JSON {"pick":[{"reg":"code","section":"number or appendix heading as written"}]}.' },
     { role: "user", content: `השאלה: ${q}\n${parts.length > 1 ? `חלקי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}\n` : ""}\nתוכן העניינים:\n${tocText}\n\nתוצאות חיפוש:\n${hitsText}` }] }, ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
   let chosenSecs: { reg: string; section: string }[] = [];
   try { chosenSecs = (jsonIn(rr.data.choices[0].message.content).pick || []).filter((x: any) => REGS[x.reg] && x.section).slice(0, 10).map((x: any) => ({ reg: x.reg, section: String(x.section).trim() })); } catch { /* search order only */ }
   // an agent dealing with a minor: the minors' rules of the agents regulation always apply (contact window, CDP, no fee before the first employment contract)
+  const modelPicked = chosenSecs.length;
   const minor = /קטין|נער|ילד|בן\s*1[0-7](?!\d)|בת\s*1[0-7](?!\d)|גיל\s*1[0-7](?!\d)/.test(q);
   if (minor && /סוכן|עמל|ייצוג|מייצג/.test(q))
     for (const sec of ["21", "22", "28"]) if (!chosenSecs.some((c) => c.reg === "sochnim" && c.section === sec)) chosenSecs.push({ reg: "sochnim", section: sec });
@@ -484,7 +490,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const chosen = chosenRows.map((h) => +h.id);
   const ordered = [...chosenRows, ...cand.filter((h) => !chosen.includes(+h.id))];
   const pick: any[] = []; let size = 0;
-  for (const h of ordered.slice(0, chosen.length ? chosen.length + 2 : 8)) { if (size + h.text.length > 9500) continue; pick.push(h); size += h.text.length; }
+  for (const h of ordered.slice(0, modelPicked ? chosen.length + 2 : chosen.length + 8)) { if (size + h.text.length > 9500) continue; pick.push(h); size += h.text.length; }
   // sections the picked text points to ("בכפוף להוראות סעיף 14") are pulled in too, from the same regulation
   const refs = new Map<string, Set<string>>();
   for (const h of pick) for (const m of h.text.matchAll(/סעיפים?\s*(?:קטן\s*)?\(?([0-9]{1,3})/g)) {
@@ -494,7 +500,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     const { data: more } = await admin.from("reg_chunks").select("id,reg_name,chapter,section,title,page,text").eq("reg_name", reg).in("section", [...secs]).limit(12);
     for (const h of more || []) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 10500) continue; pick.push(h); size += h.text.length; }
   }
-  if (!chosen.length) for (const h of ordered.slice(8)) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 9500) continue; pick.push(h); size += h.text.length; }
+  if (!modelPicked) for (const h of ordered.slice(chosen.length + 8)) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 9500) continue; pick.push(h); size += h.text.length; }
   if (!pick.length) return { answer: "לא מצאתי בתקנונים סעיף שעוסק בזה. נסה לנסח את השאלה במילים אחרות, או לפתוח את התקנון הרלוונטי.", sources: [] };
   const secName = (x: string) => /פסקה/.test(x) ? x : `סעיף ${x}`;
   const where = (h: any) => `${h.reg_name}${h.section ? ` · ${secName(h.section)}${/פסקה/.test(h.section) ? ` (עמ' ${h.page})` : ""}` : ""}`;
