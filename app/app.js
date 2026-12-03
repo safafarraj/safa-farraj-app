@@ -1249,7 +1249,7 @@ window.addEventListener('hashchange', () => { if (!/^#\/regsbot/.test(location.h
 route(/^\/bot$/, () => {
   const bubbles = S.chat.map((m) => `<div class="bubble ${m.role === 'user' ? 'me' : 'bot'}">${esc(m.text)}${m.atts?.length ? `<div class="att">📎 ${m.atts.map(esc).join(', ')}</div>` : ''}${m.contract ? `<div style="margin-top:8px"><button class="btn" style="height:38px;font-size:13px" data-act="botContract" data-i="${S.chat.indexOf(m)}">פתיחת טופס החוזה לאישור</button></div>` : ''}</div>`).join('');
   shell('עוזר', `<div class="chat" id="chat">
-    ${S.chat.length ? '' : '<div class="bubble bot">במה אוכל לעזור?</div>'}
+    ${S.chat.length ? '' : '<div class="bubble bot">היי סוכן יקר 👋 במה אני יכול לעזור לך היום? 😊</div>'}
     ${bubbles}
     ${S.chatBusy ? `<div class="bubble bot muted">${esc(S.chatStatus || 'חושב…')}</div>` : ''}
     ${S.chat.length ? '<button class="btn2" style="align-self:center;height:34px;font-size:12px;padding:0 14px" data-act="botClear">שיחה חדשה</button>' : ''}
