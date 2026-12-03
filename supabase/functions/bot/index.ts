@@ -581,13 +581,13 @@ Deno.serve(async (req) => {
   if (body.mode === "profile_en") {  // the player's details in English for the shareable profile
     const f = (body as any).fields || {};
     const res = await groqCall(groqKey!, { temperature: 0, max_tokens: 1200, reasoning_effort: "low", messages: [
-      { role: "system", content: 'Translate an Israeli youth football player\'s details from Hebrew to English for a scouting profile sent to clubs. Use the common English spelling of Arabic/Hebrew names (e.g. "אחמד גנאים" -> "Ahmad Ghanayem", "בני סכנין" -> "Bnei Sakhnin", "הפועל חיפה" -> "Hapoel Haifa", "מכבי" -> "Maccabi"). league_en: short, e.g. "Israel U17 National League", "Israel U15 Premier League", "Israel U19 National Youth League" (נוער = U19, נערים א = U17, נערים ב = U16, נערים ג = U15, ילדים א = U13, ילדים ב = U12; על = Premier, לאומית = National, ארצית = Nationwide, else Regional). pos_short like "CM / CDM", pos_long like "Center Midfielder & Defensive Midfielder" (GK, CB, RB, LB, CDM, CM, CAM, RW, LW, ST). Output exactly 5 lines, no other text: name_en|...  team_en|...  league_en|...  pos_short|...  pos_long|...' },
+      { role: "system", content: 'Translate an Israeli youth football player\'s details from Hebrew to English for a scouting profile sent to clubs. Use the common English spelling of Arabic/Hebrew names (e.g. "אחמד גנאים" -> "Ahmad Ghanayem", "בני סכנין" -> "Bnei Sakhnin", "הפועל חיפה" -> "Hapoel Haifa", "מכבי" -> "Maccabi"). league_en: short, e.g. "Israel U17 National League", "Israel U15 Premier League", "Israel U19 National Youth League" (נוער = U19, נערים א = U17, נערים ב = U16, נערים ג = U15, ילדים א = U13, ילדים ב = U12; על = Premier, לאומית = National, ארצית = Nationwide, else Regional). pos_short like "CM / CDM", pos_long like "Center Midfielder & Defensive Midfielder" (GK, CB, RB, LB, CDM, CM, CAM, RW, LW, ST). Names: the usual English spelling used in Israeli football / passports (גדיר -> Ghadir, באסל -> Basel, סלאח -> Salah, עבד אל רחמאן -> Abd Al-Rahman, ח -> H/Kh, ע -> omitted or A).\nOutput exactly 5 separate lines and nothing else:\nname_en|...\nteam_en|...\nleague_en|...\npos_short|...\npos_long|...' },
       { role: "user", content: `name: ${f.name || ""}\nteam: ${f.team || ""}\nleague: ${f.league || ""}\nposition: ${f.position || ""}` }] }, ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]);
     if (!res.ok) return json({ error: res.status === 429 || res.status === 413 ? "busy" : "model" });
     const out: Record<string, string> = {};
-    for (const l of String(res.data.choices?.[0]?.message?.content || "").split("\n")) {
-      const m = l.match(/^\s*(name_en|team_en|league_en|pos_short|pos_long)\s*[|:]\s*(.+)$/); if (m) out[m[1]] = m[2].trim();
-    }
+    // "key|value" pairs, on separate lines or (sometimes) all on one line
+    const txt = String(res.data.choices?.[0]?.message?.content || "");
+    for (const m of txt.matchAll(/(name_en|team_en|league_en|pos_short|pos_long)\s*[|:]\s*([\s\S]+?)(?=\s*(?:name_en|team_en|league_en|pos_short|pos_long)\s*[|:]|$)/g)) out[m[1]] = m[2].trim();
     return json(out);
   }
   if (body.mode === "regs_index" && selfTest) return json(await regsIndex(groqKey!));
