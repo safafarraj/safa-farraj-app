@@ -535,7 +535,12 @@ async function regsIndex(groqKey: string) {
     { role: "user", content: list }] }, ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
   if (!res.ok) return { error: res.status };
   const out = String(res.data.choices?.[0]?.message?.content || "");
-  const items = out.split("\n").map((l) => l.replace(/[*`]/g, "").match(/^\s*[-•]?\s*\[?#?\s*(\d+)\s*\]?\s*[|:\-–—)]\s*(.+)$/)).filter(Boolean).map((m: any) => ({ id: m[1], s: m[2] }));
+  // "id|topic", "#id: topic" or the header copied back ("[#id] תקנון … · 11: topic")
+  const items = out.split("\n").map((l) => {
+    const t = l.replace(/[*`]/g, "").trim(); const id = (t.match(/#\s*(\d+)/) || t.match(/^\[?(\d+)\]?\s*[|:]/) || [])[1];
+    const sm = t.includes("|") ? t.slice(t.lastIndexOf("|") + 1) : t.slice(t.lastIndexOf(":") + 1);
+    return id && sm.trim().length > 3 ? { id, s: sm.trim() } : null;
+  }).filter(Boolean) as { id: string; s: string }[];
   if (!items.length) {
     console.log("regs_index parse", out.slice(0, 300));
     // never retry the same batch forever: use the opening words as the topic line
