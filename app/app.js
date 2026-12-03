@@ -1481,7 +1481,7 @@ route(/^\/regs$/, () => {
 route(/^\/regsbot$/, () => {
   const empty = !(S.regChat || []).length;
   shell('עוזר התקנונים', `<div class="chat" id="chat">
-    <div class="bubble bot">שאלה על התקנונים? אענה לפי תקנון הרישום, תקנון הקטינים, תקנון העברת זכויות ותקנון הסוכנים – עם הפניה לסעיף.</div>
+    <div class="bubble bot">במה אני יכול לעזור לך היום?</div>
     <div id="rchat" class="stack" style="gap:8px"></div>
     ${empty ? `<div style="display:flex;flex-direction:column;gap:6px">${REG_EXAMPLES.map((q) => `<button class="rex" data-act="regAsk" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : '<button class="btn2" style="align-self:center;height:34px;font-size:12px;padding:0 14px" data-act="regClear">שיחה חדשה</button>'}
     <div class="muted" style="font-size:11px;text-align:center">הסבר של לשון התקנון, לא ייעוץ משפטי.</div>
