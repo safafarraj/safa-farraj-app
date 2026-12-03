@@ -1,8 +1,7 @@
-name: List IFA leagues (one-off)
-# Prints every league in the IFA menus of the current season, to choose the scouting leagues.
+name: Scouting probe (one-off)
 on: workflow_dispatch
 jobs:
-  list:
+  probe:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -16,15 +15,21 @@ jobs:
           import re
           from scraper import ifa
           c = ifa.IFAClient()
-          seen = {}
-          for path in ["/leagues/league/?league_id=933&season_id=28", "/national-leagues/", "/youth-leagues/", "/leagues/"]:
-              try: h = c.get(path)
-              except Exception as e: print("ERR", path, e); continue
-              print("PAGE", path, len(h))
-              for lid, name in re.findall(r'league_id=(\d+)[^"]*"[^>]*>\s*(?:<[^>]+>\s*)*([^<]{2,60})<', h):
-                  seen.setdefault(int(lid), name.strip())
-              for v, name in re.findall(r'<option[^>]*value="(\d+)"[^>]*>([^<]{2,60})</option>', h):
-                  print("OPT", v, name.strip())
-          for k in sorted(seen): print("LEAGUE", k, seen[k])
-          print("bytes", c.bytes_received)
+          h = c.get("/leagues/games/?league_id=933&season_id=28")
+          rows = ifa.parse_team_games(h)
+          print("rows", len(rows), "with id", sum(1 for r in rows if r.game_id))
+          ds = sorted(r.game_date for r in rows if r.game_date)
+          print("dates", ds[:1], ds[-1:])
+          for r in rows[:4]: print(r)
+          print("ddl", re.findall(r'<select[^>]*id="([^"]+)"', h)[:10])
+          print("paging", h.count("pager"), h.count("next"), len(re.findall(r'round_id=\d+', h)))
+          b0 = c.bytes_received
+          ph = c.get("/players/player/?player_id=230179&season_id=28")
+          print("player page bytes", c.bytes_received - b0, ifa.parse_player_page(ph).birth_month_year)
+          b0 = c.bytes_received
+          g = c.player_games(230179, 28)
+          print("player games bytes", c.bytes_received - b0)
+          b0 = c.bytes_received
+          eh = c.get("/en/players/player/?player_id=230179&season_id=28")
+          print("en player bytes", c.bytes_received - b0, re.findall(r'(\d{2}/\d{4})', eh)[:3])
           PY
