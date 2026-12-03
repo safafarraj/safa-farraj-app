@@ -38,6 +38,20 @@ module.exports = async (req, res) => {
     p.foot && ['🦶', `${esc(p.foot)} Foot`],
   ].filter(Boolean);
   const vids = p.videos || [];
+  if (p.highlights) {
+    return res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="robots" content="noindex,nofollow">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${esc(self)}">
+${p.has_photo ? `<meta property="og:image" content="${esc(img)}"><meta name="twitter:card" content="summary_large_image">` : ''}
+<meta property="og:video" content="${esc(p.highlights)}"><meta property="og:video:type" content="video/mp4">
+<style>html,body{margin:0;height:100%;background:#000}body{display:flex;align-items:center;justify-content:center}video{width:100%;height:100%;max-height:100vh;object-fit:contain;background:#000}</style>
+</head><body><video src="${esc(p.highlights)}" controls autoplay muted playsinline preload="auto"${p.has_photo ? ` poster="${esc(img)}"` : ''}></video></body></html>`);
+  }
   res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>

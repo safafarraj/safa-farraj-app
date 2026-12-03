@@ -40,8 +40,9 @@ Deno.serve(async (req) => {
     const { data: s } = await admin.storage.from("media").createSignedUrl(v.path, 6 * 3600);
     if (s?.signedUrl) videos.push({ url: s.signedUrl, game: v.game, action: v.action, date: v.date });
   }
-  const { photo_path: _a, ifa_photo: _b, videos: _c, player_id: _d, ...pub } = p;
-  return new Response(JSON.stringify({ ...pub, has_photo: !!(p.photo_path || p.ifa_photo), videos }), {
+  const { photo_path: _a, ifa_photo: _b, videos: _c, player_id: _d, highlights_path: hp, ...pub } = p;
+  const highlights = hp ? `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/highlights/${hp}${p.highlights_v ? `?v=${p.highlights_v}` : ""}` : null;
+  return new Response(JSON.stringify({ ...pub, has_photo: !!(p.photo_path || p.ifa_photo), videos, highlights }), {
     headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
 });

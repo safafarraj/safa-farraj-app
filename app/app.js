@@ -901,15 +901,17 @@ function profileDefaults(p) {
 route(/^\/share\/(\d+)$/, async (m) => {
   const p = playerById(m[1]); if (!p) return go('#/');
   shell('פרופיל לשליחה', '<div class="spinner"></div>', { back: `#/player/${p.id}` });
-  const [{ data: prof }, { data: photos }] = await Promise.all([
+  const [{ data: prof }, { data: photos }, { data: clips }] = await Promise.all([
     sb.from('player_profiles').select('*').eq('player_id', p.id).maybeSingle(),
-    sb.from('media').select('id,file_path,media_type').eq('player_id', p.id).eq('media_type', 'photo').order('created_at', { ascending: false })]);
+    sb.from('media').select('id,file_path,media_type').eq('player_id', p.id).eq('media_type', 'photo').order('created_at', { ascending: false }),
+    sb.from('media').select('id,created_at').eq('player_id', p.id).eq('media_type', 'video')]);
   const f = { ...profileDefaults(p), ...(prof || {}) };
   for (const k of Object.keys(f)) if (f[k] === null && profileDefaults(p)[k]) f[k] = profileDefaults(p)[k];
   const urls = await Promise.all((photos || []).map((x) => sb.storage.from('media').createSignedUrl(x.file_path, 3600).then((r) => ({ path: x.file_path, url: r.data?.signedUrl }))));
-  S.share = { p, f, token: prof?.token || null, photos: urls.filter((x) => x.url) };
+  S.share = { p, f, token: prof?.token || null, photos: urls.filter((x) => x.url), clips: clips || [], hl: prof || {} };
   drawShare();
   if (!prof) shareAutoFill(true);
+  if (prof && (prof.highlights_status === 'queued' || prof.highlights_status === 'working')) S.hlTimer = setTimeout(hlPoll, 5000);
 });
 function drawShare() {
   const { p, f, token, photos } = S.share; const el = document.querySelector('main'); if (!el || !location.hash.startsWith('#/share/')) return;
@@ -933,6 +935,7 @@ function drawShare() {
       ${field('season_label', 'עונת ההיילייטס', '26-27')}
       <span class="muted" style="font-size:11px">תאריך הלידה, הגיל והקישור להתאחדות נלקחים אוטומטית מהאפליקציה.</span>
     </div>
+    <div id="hlBox">${highlightsBox()}</div>
     <p class="sec" style="margin:4px 0 0">תצוגה מקדימה</p>
     <div class="wa-bubble" id="sharePrev">${esc(profileText(p, f, token || '••••')).replace(/\n/g, '<br>')}</div>
     <button class="btn" data-act="shareSend">📤 שליחה בוואטסאפ</button>
@@ -945,6 +948,40 @@ function drawShare() {
   });
   const up = el.querySelector('[data-act=sharePhotoUp]'); if (up) up.onchange = () => sharePhotoUpload(up.files[0]);
 }
+// the joined highlights video (built in the background by GitHub: intro + all the player's clips)
+function highlightsBox() {
+  const { clips, hl, token } = S.share; const n = clips.length;
+  const when = hl.highlights_updated_at ? new Date(hl.highlights_updated_at) : null;
+  const newer = when && clips.some((c) => new Date(c.created_at) > when);
+  const st = hl.highlights_status;
+  const line = !n ? '<span class="muted" style="font-size:13px">אין עדיין סרטונים לשחקן. מעלים בדף השחקן ← "סרטונים ותמונות".</span>'
+    : st === 'queued' || st === 'working' ? '<span style="font-size:13px">⏳ הסרטון בהכנה… בערך 2–3 דקות. אפשר לצאת מהמסך.</span>'
+    : st === 'error' ? `<span style="font-size:13px;color:#ff6b6b">⚠️ היצירה נכשלה: ${esc(hl.highlights_error || '')}</span>`
+    : st === 'ready' ? `<span style="font-size:13px">✅ מוכן · ${hl.highlights_clips || n} קטעים · עודכן ${fmtDateFull(hl.highlights_updated_at.slice(0, 10))}</span>${newer ? '<span style="font-size:12px;color:#F5C542">יש סרטונים חדשים מאז – כדאי לעדכן את הסרטון.</span>' : ''}`
+    : `<span class="muted" style="font-size:13px">${n} סרטונים מוכנים לחיבור. הסרטון ייפתח מהקישור בהודעה, בלי צורך באפליקציה.</span>`;
+  const busy = st === 'queued' || st === 'working';
+  return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
+    <b>🎬 סרטון היילייטס</b>${line}
+    ${n ? `<button class="btn2" data-act="hlMake" ${busy ? 'disabled' : ''}>${st === 'ready' ? '🔄 עדכון הסרטון' : '🎬 יצירת סרטון'} (פתיח + ${n} קטעים)</button>` : ''}
+    ${st === 'ready' && token ? `<a class="btn2" href="${SHARE_BASE}${token}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">▶️ צפייה בסרטון</a>` : ''}
+  </div>`;
+}
+async function hlPoll() {
+  clearTimeout(S.hlTimer);
+  const pid = S.share?.p.id; if (!pid || !location.hash.startsWith('#/share/')) return;
+  const { data } = await sb.from('player_profiles').select('highlights_status,highlights_error,highlights_updated_at,highlights_clips,token').eq('player_id', pid).maybeSingle();
+  if (data) { Object.assign(S.share.hl, data); S.share.token = data.token; }
+  const box = document.getElementById('hlBox'); if (box) box.innerHTML = highlightsBox();
+  if (data && (data.highlights_status === 'queued' || data.highlights_status === 'working')) S.hlTimer = setTimeout(hlPoll, 15000);
+  else if (data?.highlights_status === 'ready') toast('🎬 הסרטון מוכן');
+}
+actions.hlMake = async () => {
+  if (!(await shareSave())) return;
+  const { data, error } = await sb.rpc('request_highlights', { pid: S.share.p.id });
+  if (error || data !== 'queued') return toast(data === 'no clips' ? 'אין סרטונים לשחקן' : 'לא הצלחתי להתחיל ביצירה');
+  S.share.hl.highlights_status = 'queued'; document.getElementById('hlBox').innerHTML = highlightsBox();
+  S.hlTimer = setTimeout(hlPoll, 20000);
+};
 async function shareAutoFill(quiet) {
   const { p, f } = S.share;
   if (!quiet) toast('ממלא באנגלית…');

@@ -1,0 +1,31 @@
+name: Build highlights video
+# started by the app (request_highlights): intro + all the player's clips -> one MP4 in the public "highlights" bucket
+on:
+  workflow_dispatch:
+    inputs:
+      player_id:
+        description: "player id"
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: highlights-${{ github.event.inputs.player_id }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and upload
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          PLAYER_ID: ${{ github.event.inputs.player_id }}
+        run: |
+          [[ "$PLAYER_ID" =~ ^[0-9]+$ ]] || { echo "bad player id"; exit 1; }
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
+          pip install -q requests pillow
+          python -m scraper.highlights "$PLAYER_ID"
