@@ -1761,7 +1761,7 @@ const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'minutes_co
 // every player of the youth leagues (נוער – נערים ג', על / לאומית / ארצית), from the weekly scan of the IFA site
 const SC_AGES = ["נוער", "נערים א'", "נערים ב'", "נערים ג'"];
 const SC_POS = ['שוער', 'בלם', 'מגן ימני', 'מגן שמאלי', 'קשר אחורי', 'קשר', 'קשר התקפי', 'כנף ימין', 'כנף שמאל', 'חלוץ'];
-const SC_SORT = [['pct', '% דקות'], ['goals', 'שערים'], ['min', 'דקות'], ['starts', 'בהרכב']];
+const SC_SORT = [['goals', 'שערים'], ['pct', '% דקות'], ['min', 'דקות'], ['starts', 'בהרכב']];
 async function scoutRows(age) {
   S.ui.scout = S.ui.scout || {};
   if (S.ui.scout.rows && S.ui.scout.rowsAge === age && Date.now() - S.ui.scout.at < 5 * 60e3) return S.ui.scout.rows;
@@ -1784,7 +1784,7 @@ const scTeam = (n) => (n || '').replace(/["״]?צו פיוס["״]?/g, '').replac
 const scInitials = (n) => (n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('');
 const scLeagueShort = (n) => (n || '').replace(/ליגת|ליגה|לנוער|נוער|נערים\s*[אבג]['׳]?|ה(?=על)/g, ' ').replace(/\s+/g, ' ').trim() || n;
 route(/^\/scout$/, async () => {
-  const f = S.ui.scoutF = Object.assign({ age: "נערים ב'", league: '', sort: 'pct', up: false, marked: false, q: '', min: 3, show: 40, pos: '' }, S.ui.scoutF || {});
+  const f = S.ui.scoutF = Object.assign({ age: "נערים ב'", league: '', sort: 'goals', up: false, marked: false, q: '', min: 3, show: 40, pos: '' }, S.ui.scoutF || {});
   shell('סקאוטינג', '<div class="spinner"></div>', { back: '#/' });
   const all = await scoutRows(f.age);
   const { data: lgs } = await sb.from('scout_leagues').select('league_id,name,level,last_scan').eq('age', f.age);
@@ -1793,17 +1793,18 @@ route(/^\/scout$/, async () => {
   const last = leagues.map((l) => l.last_scan).filter(Boolean).sort().pop();
   const rows = all.filter((r) => (!f.league || String(r.league_id) === f.league) && (!f.up || r.up) && (!f.marked || r.rating || r.note || r.pos) && (!f.pos || r.pos === f.pos)
     && r.apps >= f.min && (!f.q || (r.name || '').includes(f.q) || (r.team_name || '').includes(f.q)));
-  const key = { pct: (r) => (r.minutes_pct || 0) * 1000 + r.goals, goals: (r) => r.goals * 1e5 + (r.minutes_pct || 0), min: (r) => r.minutes, starts: (r) => r.starts * 1e5 + r.minutes }[f.sort];
+  const key = { pct: (r) => (r.minutes_pct || 0) * 1000 + r.goals, goals: (r) => r.goals * 1e7 + (r.up ? 1e6 : 0) + r.minutes, min: (r) => r.minutes, starts: (r) => r.starts * 1e5 + r.minutes }[f.sort];
   rows.sort((a, b) => key(b) - key(a));
   const shown = rows.slice(0, f.show);
   const hi = (k) => (f.sort === k ? ' sc-hi' : '');
   const stars = (n) => (n ? `<span class="sc-stars">${'★'.repeat(n)}</span>` : '');
   const card = (r, i) => {
     const pct = r.minutes_pct != null ? Math.round(r.minutes_pct) : null;
-    return `<button class="sc-row" data-act="scOpen" data-id="${r.player_id}" data-lg="${r.league_id}">
+    return `<button class="sc-row${r.up ? ' up' : ''}" data-act="scOpen" data-id="${r.player_id}" data-lg="${r.league_id}">
       <span class="sc-rank">${i + 1}</span>
       <span class="sc-main">
-        <span class="sc-name">${r.up ? '<span class="sc-up" title="שנתון מעל">⬆</span> ' : ''}${esc(r.name || '')}${stars(r.rating)}${r.note && !r.rating ? ' <span class="sc-note">📝</span>' : ''}</span>
+        <span class="sc-name">${esc(r.name || '')}${stars(r.rating)}${r.note && !r.rating ? ' <span class="sc-note">📝</span>' : ''}</span>
+        ${r.up ? '<span class="sc-uptag">⬆ משחק בשנתון מעל</span>' : ''}
         <span class="sc-sub">${r.pos ? `<span class="sc-pos">${esc(r.pos)}</span>` : ''}${esc(scTeam(r.team_name))} · ${esc(scLeagueShort(r.league))}${r.birth_year ? ` · ${r.birth_year}` : ''}</span>
         <span class="sc-bar"><i style="width:${Math.min(100, pct || 0)}%"></i></span>
       </span>
