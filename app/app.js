@@ -1853,7 +1853,7 @@ actions.scOpen = async (el) => {
       <div class="sc-avatar">${esc(scInitials(r.name))}</div>
       <div style="flex:1;min-width:0"><div class="num" style="font-size:30px">${esc(r.name || '')}</div>
       <div class="muted" style="font-size:13px">${esc(scTeam(r.team_name))} · ${esc(r.league)}</div></div></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">${r.pos ? `<span class="sc-pill" style="background:var(--lime);color:var(--bg)">${esc(r.pos)}</span>` : ''}${r.birth_year ? `<span class="sc-pill">יליד ${r.birth_year}</span>` : ''}${r.up ? `<span class="sc-pill sc-pill-up">⬆ שנתון מעל · ${esc(r.upWhy)}</span>` : ''}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="sc-pill" data-shirt hidden></span>${r.pos ? `<span class="sc-pill" style="background:var(--lime);color:var(--bg)">${esc(r.pos)}</span>` : ''}${r.birth_year ? `<span class="sc-pill">יליד ${r.birth_year}</span>` : ''}${r.up ? `<span class="sc-pill sc-pill-up">⬆ שנתון מעל · ${esc(r.upWhy)}</span>` : ''}</div>
     <div class="sc-grid">
       <div><b>${pct != null ? pct + '%' : '–'}</b><small>מהדקות של הקבוצה</small></div>
       <div><b>${r.goals}</b><small>שערים</small></div>
@@ -1869,6 +1869,13 @@ actions.scOpen = async (el) => {
     <button class="btn" data-save>שמירה</button>
     <a class="btn2" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${IFA_PLAYER(r.player_id)}" target="_blank" rel="noopener">הפרופיל באתר ההתאחדות ↗</a>
     <button class="btn2" data-close>סגירה</button>`);
+  // shirt number: the one he wore most this season (and the latest one when it changes)
+  sb.from('scout_apps').select('shirt,game_id').eq('player_id', r.player_id).not('shirt', 'is', null).order('game_id', { ascending: false }).then(({ data }) => {
+    const el = m.querySelector('[data-shirt]'); if (!el || !data?.length) return;
+    const cnt = {}; for (const x of data) cnt[x.shirt] = (cnt[x.shirt] || 0) + 1;
+    const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0], last = data[0].shirt;
+    el.textContent = `👕 חולצה ${top}${last !== top ? ` (במשחק האחרון ${last})` : ''}`; el.hidden = false;
+  });
   const paint = () => m.querySelectorAll('[data-stars] span').forEach((x) => x.classList.toggle('on', +x.dataset.n <= rating));
   m.querySelectorAll('[data-stars] span').forEach((sp) => sp.onclick = () => { rating = +sp.dataset.n === rating ? 0 : +sp.dataset.n; paint(); });
   m.querySelectorAll('[data-poslist] button').forEach((b) => b.onclick = () => { pos = pos === b.dataset.p ? '' : b.dataset.p; m.querySelectorAll('[data-poslist] button').forEach((x) => x.classList.toggle('on', x.dataset.p === pos)); });
