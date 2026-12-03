@@ -1208,9 +1208,9 @@ function chatSave() { /* not persisted on purpose */ }
 S.chat = []; S.chatFiles = [];
 
 // ---------------------------------------------------------------- assistant disclaimer
-// Before using either assistant the user must confirm this notice once (per wording version). The confirmation is
+// Before using the regulations assistant the user must confirm this notice once (per wording version). The confirmation is
 // kept in assistant_consents (who, which version, when). Changing the wording = new version = asked again.
-const CONSENT_VERSION = '2026-12-03';
+const CONSENT_VERSION = '2026-12-03b';
 async function assistantGate() {
   if (S.consentOk === CONSENT_VERSION) return;
   if (document.querySelector('.consent-bg')) return;
@@ -1221,11 +1221,9 @@ async function assistantGate() {
   bg.innerHTML = `<div class="consent" role="dialog" aria-modal="true" aria-labelledby="cTitle">
     <div id="cTitle" class="consent-title"><span class="consent-ic">❗</span>הודעה חשובה</div>
     <div class="consent-text">
-      <p>הניתוחים, התשובות וההמלצות של העוזר נועדו <b>להפניה ולהכוונה כללית בלבד</b>, והם בגדר המלצה בלבד. הם <b>אינם ייעוץ משפטי</b>, אינם חוות דעת משפטית ואינם תחליף להתייעצות עם עורך דין.</p>
-      <p>המידע עשוי להיות חלקי, לא מעודכן או שגוי. יש לבדוק כל עניין מול הנוסח הרשמי של התקנון או המסמך, ובמידת הצורך מול עורך דין.</p>
-      <p>אין להסתמך על הניתוח במסגרת הליך משפטי, משמעתי או אחר, ואין להציג אותו כראיה או כחוות דעת.</p>
-      <p>מפעילי האפליקציה <b>אינם נושאים באחריות</b> לכל נזק, הפסד או החלטה שנעשו על סמך השימוש בעוזר, ולמשתמש לא תהיה כל טענה, דרישה או תביעה כלפיהם בקשר לכך.</p>
-      <p><b>המשתמש מקבל על עצמו את מלוא האחריות</b> לכל החלטה ופעולה שיעשה על סמך הניתוח.</p>
+      <p>עוזר התקנונים נועד לעזור לך להתמצא בתקנוני ההתאחדות ולהפנות אותך לסעיפים הרלוונטיים.</p>
+      <p>התשובות הן בגדר <b>הכוונה והמלצה כללית בלבד</b>, ואינן מהוות ייעוץ משפטי או תחליף לבדיקה מול הנוסח הרשמי של התקנון או מול עורך דין. כמו כל כלי מבוסס בינה מלאכותית, העוזר עלול לטעות – לכן בכל תשובה יש קישור לסעיף עצמו.</p>
+      <p>השימוש בעוזר ובתשובותיו הוא באחריות המשתמש, ומפעילי האפליקציה אינם אחראים להחלטות שיתקבלו על סמכן.</p>
     </div>
     <label class="consent-check"><input type="checkbox" id="cAgree"><span>קראתי, הפנמתי, אני מבין ומסכים</span></label>
     <button class="btn" id="cGo" disabled>המשך</button>
@@ -1246,7 +1244,7 @@ async function assistantGate() {
   });
 }
 // leaving the assistant page (back / another tab) removes a notice that is still open
-window.addEventListener('hashchange', () => { if (!/^#\/(bot|regsbot)/.test(location.hash)) document.querySelector('.consent-bg')?.remove(); });
+window.addEventListener('hashchange', () => { if (!/^#\/regsbot/.test(location.hash)) document.querySelector('.consent-bg')?.remove(); });
 
 route(/^\/bot$/, () => {
   const bubbles = S.chat.map((m) => `<div class="bubble ${m.role === 'user' ? 'me' : 'bot'}">${esc(m.text)}${m.atts?.length ? `<div class="att">📎 ${m.atts.map(esc).join(', ')}</div>` : ''}${m.contract ? `<div style="margin-top:8px"><button class="btn" style="height:38px;font-size:13px" data-act="botContract" data-i="${S.chat.indexOf(m)}">פתיחת טופס החוזה לאישור</button></div>` : ''}</div>`).join('');
@@ -1268,7 +1266,6 @@ route(/^\/bot$/, () => {
   ta.oninput = () => { S.chatDraft = ta.value; ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
   document.getElementById('botfile').onchange = (e) => { S.chatFiles.push(...e.target.files); render(); };
   window.scrollTo(0, document.body.scrollHeight);
-  assistantGate();
 });
 // anything the agent asked the assistant to delete is confirmed in a window first
 function confirmWin(title, html, yes, run) {
@@ -1312,7 +1309,6 @@ actions.botContract = (el) => {
   actions.editContract({ dataset: { p: String(player_id), t: contract_type }, prefill: rest });
 };
 actions.botSend = async () => {
-  if (S.consentOk !== CONSENT_VERSION) return assistantGate();
   const text = (S.chatDraft || '').trim(); const files = S.chatFiles.slice();
   if (!text && !files.length) return;
   S.chatBusy = true; S.chatDraft = ''; S.chatFiles = [];
