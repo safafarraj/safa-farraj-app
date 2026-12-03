@@ -1,0 +1,37 @@
+name: Scouting scan
+# every youth league (נוער – נערים ג', על / לאומית / ארצית): new games, minutes, goals; birth years of standout players.
+# started weekly from the database (pg_cron -> dispatch) and by hand
+on:
+  workflow_dispatch:
+    inputs:
+      max_mb:
+        description: "proxy traffic budget for this run (MB)"
+        required: false
+        default: "450"
+      league_id:
+        description: "only this league (optional)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: scout
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r scraper/requirements.txt
+      - env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          IL_PROXY: ${{ secrets.IL_PROXY }}
+          SCOUT_MAX_MB: ${{ github.event.inputs.max_mb || '450' }}
+          SCOUT_LEAGUE: ${{ github.event.inputs.league_id }}
+        run: |
+          [[ "$SCOUT_MAX_MB" =~ ^[0-9]+$ ]] || { echo "bad budget"; exit 1; }
+          [[ -z "$SCOUT_LEAGUE" || "$SCOUT_LEAGUE" =~ ^[0-9]+$ ]] || { echo "bad league"; exit 1; }
+          python -m scraper.scout
