@@ -282,7 +282,7 @@ route(/^\/?$/, () => {
       <span class="htile-go">←</span></button>
     <button data-go="#/regs" class="htile">
       <span class="htile-ic">${ICON.book}</span>
-      <span style="flex:1;min-width:0"><b>תקנונים</b><span class="htile-sub muted">רישום, קטינים, העברת זכויות, סוכנים</span></span>
+      <span style="flex:1;min-width:0"><b>תקנונים</b><span class="htile-sub muted">רישום, קטינים, סוכנים, חוזים ומחלוקות</span></span>
       <span class="htile-go">←</span></button>
     <p class="sec">היום</p>
     <div id="today" class="stack"><div class="spinner"></div></div>
@@ -1462,7 +1462,7 @@ async function renderWindows() {
 }
 actions.winOpen = (el) => { S.ui.winOpen = S.ui.winOpen === el.dataset.lg ? null : el.dataset.lg; renderWindows(); };
 actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
-// regulations assistant: answers only from the four regulations, with the regulation and section of each point
+// regulations assistant: answers only from the regulations, with the regulation and section of each point
 const regMsg = (m) => m.role === 'user'
   ? `<div class="bubble me">${esc(m.text)}</div>`
   : `<div class="bubble bot">${m.wait ? '<span class="muted">מחפש בתקנונים…</span>' : `<div style="white-space:pre-line">${esc(m.text)}</div>${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · ${/פסקה/.test(x.section) ? '' : 'סעיף '}${esc(x.section)}${/פסקה/.test(x.section) ? ` (עמ' ${x.page})` : ''}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
@@ -1607,8 +1607,10 @@ const IFA = 'https://www.football.org.il/files/';
 const REGS = [
   ['📋 תקנון הרישום', 'נובמבר 2026', 'תקופות הרישום (חלונות ההעברות), רישום שחקן בקבוצה, השאלות ומגבלות. הבסיס של כל העברה.', IFA + 'takanon/2026/%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%94%D7%A8%D7%99%D7%A9%D7%95%D7%9D%20-%20%D7%A0%D7%95%D7%91%D7%9E%D7%91%D7%A8%202026.pdf'],
   ['🧒 תקנון מעמד והעברות שחקנים קטינים', 'אוגוסט 2026', 'העברות של שחקנים עד גיל 17: מגבלות, פיצוי ותגמול לקבוצה המעבירה, כמה שחקנים קבוצה יכולה לקלוט.', IFA + '%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%9E%D7%A2%D7%9E%D7%93%20%D7%95%D7%94%D7%A2%D7%91%D7%A8%D7%95%D7%AA%20%D7%A9%D7%9C%20%D7%A9%D7%97%D7%A7%D7%A0%D7%99%D7%9D%20%D7%A7%D7%98%D7%99%D7%A0%D7%99%D7%9D%20%20-%20%D7%90%D7%95%D7%92%D7%95%D7%A1%D7%98%202026.pdf'],
-  ['⇄ תקנון העברת זכויות', 'יולי 2026', 'העברת זכויות בעלות בקבוצת כדורגל לרוכש חדש: אישור הוועדה, התנאים והערבויות.', IFA + 'takanon/negisim/%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%94%D7%A2%D7%91%D7%A8%D7%AA%20%D7%96%D7%9B%D7%95%D7%99%D7%95%D7%AA%20-%20%D7%99%D7%95%D7%9C%D7%99%202026.pdf'],
   ['🤝 תקנון סוכני כדורגל', 'יולי 2026', 'החובות והזכויות של סוכן: רישיון, הסכמי ייצוג ועמלות.', IFA + 'takanon/negisim/%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%A1%D7%95%D7%9B%D7%A0%D7%99%20%D7%9B%D7%93%D7%95%D7%A8%D7%92%D7%9C%20-%20%D7%99%D7%95%D7%9C%D7%99%202026%20(%D7%A1%D7%95%D7%A4%D7%99%20%D7%94%D7%91%D7%94%D7%A8%D7%95%D7%AA).pdf'],
+  ['💰 תקנון בקרת התקציבים', 'יולי 2026', 'הסכמי שחקנים בליגת העל ובליגה הלאומית: טופס ההסכם, אישור הרשות לבקרת תקציבים, תקציבי הקבוצות ועונשים.', IFA + 'takanon/negisim/%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%91%D7%A7%D7%A8%D7%AA%20%D7%AA%D7%A7%D7%A6%D7%99%D7%91%D7%99%D7%9D%20-%20%D7%99%D7%95%D7%9C%D7%99%202026.pdf'],
+  ['📑 תקנון פיקוח ובקרה ליגה א\'', 'יולי 2026', "הסכמי שחקנים ותשלומים בליגה א': חובות הקבוצות והשחקנים, תקרת שכר, בטוחות ודיווחים.", IFA + 'takanon/negisim/%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%A4%D7%99%D7%A7%D7%95%D7%97%20%D7%95%D7%91%D7%A7%D7%A8%D7%94%20%D7%9C%D7%99%D7%92%D7%94%20%D7%90%20-%20%D7%99%D7%95%D7%9C%D7%99%202026.pdf'],
+  ['⚖️ תקנון המוסד ליישוב מחלוקות', 'ספטמבר 2026', 'סכסוכים בין שחקנים, קבוצות וסוכנים: המוסד לבוררות וגישור, סדרי הדין והמוסד למעמד השחקן.', IFA + 'takanon/2026/%D7%AA%D7%A7%D7%A0%D7%95%D7%9F%20%D7%94%D7%9E%D7%95%D7%A1%D7%93%20%D7%9C%D7%99%D7%99%D7%A9%D7%95%D7%91%20%D7%9E%D7%97%D7%9C%D7%95%D7%A7%D7%95%D7%AA%20-%20%D7%A1%D7%A4%D7%98%D7%9E%D7%91%D7%A8%202026.pdf'],
 ];
 const regsList = () => `<div class="card">${REGS.map(([t, d, about, url]) => `<a class="row" href="${url}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;align-items:center;gap:12px">
   <span style="flex:1;min-width:0"><span style="display:block;font-weight:700">${t}</span><span class="muted" style="font-size:12px">עדכון ${d}</span><span style="display:block;font-size:13px;line-height:1.45;margin-top:3px">${about}</span></span>
@@ -1631,7 +1633,7 @@ route(/^\/legal$/, () => {
   shell('מקורות מידע וזכויות יוצרים', `<div class="stack"><div class="card legal" style="padding:16px">
     <h3>מקורות המידע</h3>
     <p><b>נתוני משחקים, שחקנים, קבוצות וליגות</b> – מתוך האתר הרשמי של ההתאחדות לכדורגל בישראל (football.org.il). הנתונים מתעדכנים אוטומטית ועלולים להתעכב או לכלול אי-דיוקים; הנתונים הרשמיים הם אלה שבאתר ההתאחדות.</p>
-    <p><b>תקנוני ההתאחדות</b> – תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון העברת זכויות ותקנון סוכני כדורגל. הקישורים מובילים לקבצים הרשמיים באתר ההתאחדות, והנוסח המחייב הוא הנוסח הרשמי שם.</p>
+    <p><b>תקנוני ההתאחדות</b> – תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון סוכני כדורגל, תקנון בקרת התקציבים, תקנון פיקוח ובקרה ליגה א' ותקנון המוסד ליישוב מחלוקות. הקישורים מובילים לקבצים הרשמיים באתר ההתאחדות, והנוסח המחייב הוא הנוסח הרשמי שם.</p>
     <p><b>תמונות שחקנים וסמלי קבוצות</b> – מוצגים לצורך זיהוי בלבד.</p>
     <h3>זכויות יוצרים וסימני מסחר</h3>
     <p>כל הזכויות בתקנונים, בנתונים ובתכנים שמקורם בהתאחדות לכדורגל בישראל שמורות להתאחדות. שמות הקבוצות, סמליהן וסימני המסחר שלהן הם של בעליהם.</p>
