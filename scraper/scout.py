@@ -42,10 +42,13 @@ class Scout:
     def leagues(self) -> list[dict]:
         menu = menu_leagues(self.c.get(f"/leagues/league/?league_id=40&season_id={SEASON_ID}"), SEASON_ID)
         have = {l["league_id"]: l for l in self.db.select("scout_leagues", f"season_id=eq.{SEASON_ID}&select=*")}
-        out = []
+        out, seen = [], set()
         for age in AGES:
             for level in LEVELS:
                 for lid, name in menu.get(age, {}).get(level, []):
+                    if lid in seen:  # the site menu lists every league twice
+                        continue
+                    seen.add(lid)
                     row = have.get(lid) or {"league_id": lid, "season_id": SEASON_ID, "name": name, "age": age, "level": level}
                     if not re.search(r"[א-ת]{2}", row["name"]):
                         row["name"] = name if re.search(r"[א-ת]{2}", name) else f"{age} {level}"
