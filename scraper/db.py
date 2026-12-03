@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any, Optional
 
 import requests
@@ -32,7 +33,16 @@ class DB:
         return self._check(self.s.post(f"{self.base}/rpc/{fn}", json=args or {}))
 
     def select(self, table: str, query: str = "select=*") -> list[dict]:
-        return self._check(self.s.get(f"{self.base}/{table}?{query}")).json()
+        """All matching rows: the API returns at most 1000 per request, so bigger results are read page by page."""
+        if re.search(r"(^|&)limit=", query):
+            return self._check(self.s.get(f"{self.base}/{table}?{query}")).json()
+        out, page = [], 1000
+        while True:
+            r = self._check(self.s.get(f"{self.base}/{table}?{query}", headers={"Range-Unit": "items", "Range": f"{len(out)}-{len(out) + page - 1}"}))
+            rows = r.json()
+            out += rows
+            if len(rows) < page:
+                return out
 
     def upsert(self, table: str, rows: list[dict] | dict, on_conflict: str, returning: bool = True) -> list[dict]:
         if isinstance(rows, dict):
