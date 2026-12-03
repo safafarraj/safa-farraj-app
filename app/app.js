@@ -1765,8 +1765,14 @@ const SC_SORT = [['goals', 'שערים'], ['pct', '% דקות'], ['min', 'דקו
 async function scoutRows(age) {
   S.ui.scout = S.ui.scout || {};
   if (S.ui.scout.rows && S.ui.scout.rowsAge === age && Date.now() - S.ui.scout.at < 5 * 60e3) return S.ui.scout.rows;
-  const { data } = await sb.rpc('scout_table', { p_age: age, p_league: null });
-  const rows = data || [];
+  // the server returns at most 1000 rows per request – an age group has more players, so read it page by page
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.rpc('scout_table', { p_age: age, p_league: null }).order('player_id').order('league_id').range(from, from + 999);
+    if (error || !data) break;
+    rows.push(...data);
+    if (data.length < 1000) break;
+  }
   // the league's own birth year = the most common one among its players with a known year; younger = playing up
   const by = {};
   for (const r of rows) if (r.birth_year) { (by[r.league_id] = by[r.league_id] || {}); by[r.league_id][r.birth_year] = (by[r.league_id][r.birth_year] || 0) + 1; }
