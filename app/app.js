@@ -873,7 +873,7 @@ const POS_EN = [[/שוער/, 'GK', 'Goalkeeper'], [/בלם/, 'CB', 'Center Back'
 const FOOT_EN = { 'ימין': 'Right', 'שמאל': 'Left', 'שתיהן': 'Both', 'שתי הרגליים': 'Both' };
 const NAT_EN = { 'ישראל': ['Israel', '🇮🇱'] };
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const SHARE_BASE = location.origin + '/p/';
+const SHARE_BASE = 'https://player-highlights-il.vercel.app/p/';  // the public domain for shared profiles (also served by this project)
 // the link carries the player's English name: /p/ahmad-ghanayem-51f9b734a6ba
 const shareSlug = (f, p, token) => `${String(f.name_en || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'player'}-${String(token).replace(/-/g, '').slice(0, 12)}`;
 const IFA_PLAYER = (id) => `https://www.football.org.il/players/player/?player_id=${id}`;
