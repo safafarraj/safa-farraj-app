@@ -217,7 +217,9 @@ const route = (re, fn) => routes.push([re, fn]);
 function go(hash) { location.hash = hash; }
 window.addEventListener('hashchange', render);
 
-function shell(title, body, { back = false, tab = 'home', fab = null } = {}) {
+// source line for pages built on IFA data (notice 3)
+const SRC_NOTE = '<div class="src-note">מקור הנתונים: אתר ההתאחדות לכדורגל בישראל. ייתכנו עיכובים או אי-דיוקים; הנתונים הרשמיים הם אלה שבאתר ההתאחדות.</div>';
+function shell(title, body, { back = false, tab = 'home', fab = null, src = false } = {}) {
   $app.innerHTML = `
   <header class="top">
     ${back ? `<button class="icon" aria-label="חזרה" data-act="back" data-to="${typeof back === 'string' ? back : ''}">${ICON.back}</button>` : ''}
@@ -225,7 +227,7 @@ function shell(title, body, { back = false, tab = 'home', fab = null } = {}) {
     <div class="title num ell">${esc(title)}</div>
     <button class="icon" aria-label="מרכז התראות" data-go="#/alerts">${ICON.bell}${S.unread ? `<span class="badge">${S.unread > 99 ? '99+' : S.unread}</span>` : ''}</button>
   </header>
-  <main>${body}</main>
+  <main>${body}${src ? SRC_NOTE : ''}</main>
   ${tab === 'bot' ? '' : fab ? `<button class="fab" data-go="${fab.go}" aria-label="${fab.label}">${fab.icon}</button>` : `<button class="fab" data-go="#/bot" aria-label="עוזר">${ICON.bot}</button>`}
   <nav class="bottom">
     <button class="${tab === 'home' ? 'on' : ''}" data-go="#/">${ICON.home}<span>בית</span></button>
@@ -380,7 +382,7 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
     </div>
     <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${TABS.map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
     <div id="tab"><div class="spinner"></div></div>
-  </div>`, { back: p.kind === 'tracked' ? '#/tracked' : '#/mine' });
+  </div>`, { back: p.kind === 'tracked' ? '#/tracked' : '#/mine', src: true });
   fitText();
   const html = await ({ info: tabInfo, games: tabGames, stats: tabStats, contracts: tabContracts, media: tabMedia, notes: tabNotes }[tab] || tabInfo)(p);
   const el = document.getElementById('tab'); if (el) el.innerHTML = html;  // the user may have moved on meanwhile
@@ -930,7 +932,7 @@ function myScheduleView() {
     ${rows ? `<div class="card" style="overflow:hidden">${rows}</div>` : '<div class="card muted" style="padding:14px;font-size:14px;line-height:1.6">עדיין לא בחרת משחקים. בלשוניות "שחקנים שלי" ו"שחקנים במעקב" לוחצים על + ליד משחק כדי להוסיף אותו לכאן.</div>'}
     <div class="muted" style="font-size:12px">משחקים שעברו יורדים מהרשימה אוטומטית</div>
     <div style="font-size:13px;font-weight:700;color:#FFD400">ש = שחקן שלי · מ = שחקן במעקב</div>
-  </div>`, { tab: 'schedule' });
+  </div>`, { tab: 'schedule', src: true });
 }
 actions.myToggle = async (el) => {
   const all = String(el.dataset.g).split(',').map(Number);
@@ -1114,7 +1116,7 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
     ${byGame.length ? `<div class="card" style="overflow:hidden">${byGame.map(row).join('')}</div>` : ''}
     ${noGame.length && ps.length ? `<div style="font-size:13px;font-weight:700;color:#F5C542;background:rgba(245,197,66,.10);border:1px solid rgba(245,197,66,.35);border-radius:14px;padding:10px 12px;line-height:1.5">אין משחק במחזור השבוע: ${noGame.map((p) => esc(p.name)).join(', ')}</div>` : ''}
     <div class="muted" style="font-size:12px">משחקים עתידיים נוספים מופיעים בפרופיל של כל שחקן</div>
-  </div>`, { tab: 'schedule' });
+  </div>`, { tab: 'schedule', src: true });
 });
 
 // ---------------------------------------------------------------- reading documents on the phone (free, private)
@@ -1476,7 +1478,8 @@ const REG_EXAMPLES = ['שחקן בן 14 רוצה לעזוב את הקבוצה. �
 route(/^\/regs$/, () => {
   shell('תקנונים', `<div class="stack">
     <div class="muted" style="font-size:12px">תקנוני ההתאחדות לכדורגל שנוגעים להעברות. לחיצה פותחת את הקובץ הרשמי. לשאלות על התקנונים – הכפתור למטה פותח את עוזר התקנונים.</div>
-    ${regsList()}</div>`, { back: true, fab: { go: '#/regsbot', label: 'עוזר התקנונים', icon: ICON.book } });
+    ${regsList()}
+    <div class="src-note">התקנונים הם של ההתאחדות לכדורגל בישראל, וכל הזכויות בהם שמורות לה. הנוסח המחייב הוא הנוסח הרשמי באתר ההתאחדות. האפליקציה אינה קשורה להתאחדות ואינה פועלת מטעמה.</div></div>`, { back: true, fab: { go: '#/regsbot', label: 'עוזר התקנונים', icon: ICON.book } });
 });
 route(/^\/regsbot$/, () => {
   const empty = !(S.regChat || []).length;
@@ -1489,14 +1492,14 @@ route(/^\/regsbot$/, () => {
   <div class="composer"><div class="rowc">
     <textarea id="rqin" rows="1" placeholder="שאלה על התקנונים…"></textarea>
     <button class="ic send" data-act="regAsk" aria-label="שליחה">${ICON.send}</button>
-  </div></div>`, { tab: 'bot', back: true });
+  </div><div class="src-note" style="text-align:center;margin:6px 0 0">התשובות מבוססות על תקנוני ההתאחדות לכדורגל בישראל © · הנוסח המחייב באתר ההתאחדות</div></div>`, { tab: 'bot', back: true });
   const ta = document.getElementById('rqin');
   ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
   drawRegChat();
   assistantGate();
 });
 route(/^\/windows$/, async () => {
-  shell('חלונות העברות', `<div class="stack"><div class="muted" style="font-size:12px">עונת 2026/27 · לחיצה על ליגה פותחת את המועדים והשחקנים</div><div id="wlist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
+  shell('חלונות העברות', `<div class="stack"><div class="muted" style="font-size:12px">עונת 2026/27 · לחיצה על ליגה פותחת את המועדים והשחקנים</div><div id="wlist" class="stack"><div class="spinner"></div></div></div>`, { back: true, src: true });
   if (!S.alertOff) await loadAlertSwitches();
   renderWindows();
 });
@@ -1613,6 +1616,29 @@ route(/^\/policy$/, async () => {
 actions.policyTab = (el) => { S.ui.policyTab = el.dataset.t; render(); };
 
 // ---------------------------------------------------------------- settings & push
+route(/^\/legal$/, () => {
+  shell('מקורות מידע וזכויות יוצרים', `<div class="stack"><div class="card legal" style="padding:16px">
+    <h3>מקורות המידע</h3>
+    <p><b>נתוני משחקים, שחקנים, קבוצות וליגות</b> – מתוך האתר הרשמי של ההתאחדות לכדורגל בישראל (football.org.il). הנתונים מתעדכנים אוטומטית ועלולים להתעכב או לכלול אי-דיוקים; הנתונים הרשמיים הם אלה שבאתר ההתאחדות.</p>
+    <p><b>תקנוני ההתאחדות</b> – תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון העברת זכויות ותקנון סוכני כדורגל. הקישורים מובילים לקבצים הרשמיים באתר ההתאחדות, והנוסח המחייב הוא הנוסח הרשמי שם.</p>
+    <p><b>תמונות שחקנים וסמלי קבוצות</b> – מוצגים לצורך זיהוי בלבד.</p>
+    <h3>זכויות יוצרים וסימני מסחר</h3>
+    <p>כל הזכויות בתקנונים, בנתונים ובתכנים שמקורם בהתאחדות לכדורגל בישראל שמורות להתאחדות. שמות הקבוצות, סמליהן וסימני המסחר שלהן הם של בעליהם.</p>
+    <p>האפליקציה אינה קשורה להתאחדות לכדורגל בישראל או לקבוצות, אינה פועלת מטעמן ואינה מאושרת על ידן.</p>
+    <h3>הסרת תוכן</h3>
+    <p>בעל זכויות הסבור שתוכן כלשהו באפליקציה פוגע בזכויותיו מוזמן לפנות אלינו, והתוכן ייבדק ויוסר במידת הצורך.</p>
+  </div></div>`, { back: '#/settings', tab: 'settings' });
+});
+// "all of today's reports are ready" opens today's game reports
+route(/^\/reports(?:\?aud=(\w+))?$/, async (m) => {
+  const aud = m[1] || 'mine';
+  shell('דוחות היום', '<div class="spinner"></div>', { back: true, src: true });
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const { data } = await sb.from('notifications').select('*').eq('kind', 'report').eq('audience', aud).gte('created_at', start.toISOString()).order('created_at', { ascending: false });
+  const el = document.querySelector('main'); if (!el || !location.hash.startsWith('#/reports')) return;
+  el.innerHTML = `<div class="stack"><div class="seg"><button class="${aud === 'mine' ? 'on' : ''}" data-go="#/reports?aud=mine">שחקנים שלי</button><button class="${aud === 'tracked' ? 'on' : ''}" data-go="#/reports?aud=tracked">שחקנים במעקב</button></div>
+    ${(data || []).length ? data.map(alertCard).join('') : '<div class="card muted" style="padding:14px">אין עדיין דוחות משחק היום.</div>'}</div>${SRC_NOTE}`;
+});
 route(/^\/settings$/, async () => {
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
@@ -1627,6 +1653,7 @@ route(/^\/settings$/, async () => {
     <p class="sec">סנכרון מול ההתאחדות</p>
     <div class="card" style="padding:14px;font-size:14px">עדכון אחרון: ${last?.value?.at ? new Date(last.value.at + 'Z').toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }) : '-'}<br><span class="muted" style="font-size:12px">הנתונים מתעדכנים אוטומטית כל 10 דקות.</span></div>
     <button class="btn2" data-act="changePassword">שינוי סיסמה</button>
+    <button class="btn2" data-go="#/legal">מקורות מידע וזכויות יוצרים</button>
     <button class="btn2" data-act="logout">התנתקות</button>
   </div>`, { tab: 'settings' });
 });
