@@ -162,3 +162,21 @@ nav.bottom button.on{color:var(--lime)}
 .sphoto small{font-size:10px;font-weight:700}
 .sphoto.on{border-color:var(--lime);color:var(--lime)}
 .wa-bubble{background:#1f2c34;color:#e9edef;border-radius:12px 12px 12px 4px;padding:10px 12px;font-size:14px;line-height:1.55;direction:ltr;text-align:left;white-space:normal;word-break:break-word;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+
+/* calendar */
+.calnav{display:flex;align-items:center;gap:8px}
+.calnav .icon{font-size:26px;font-weight:700;color:var(--lime)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:8px}
+.cdow{text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding:2px 0 6px}
+.cday{height:46px;border:0;border-radius:12px;background:transparent;color:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:15px;font-weight:700;padding:0}
+.cday.out{opacity:.35}
+.cday.today span:first-child{color:var(--lime)}
+.cday.sel{background:var(--lime);color:var(--bg)}
+.cday.sel.today span:first-child{color:var(--bg)}
+.cdots{display:flex;gap:3px;height:6px}
+.cdots i,.cleg{display:inline-block;width:6px;height:6px;border-radius:3px}
+.cdots i.g,.cleg.g{background:var(--lime)}
+.cdots i.e,.cleg.e{background:#fff}
+.cday.sel .cdots i.g{background:var(--bg)}
+.cday.sel .cdots i.e{background:var(--bg);opacity:.6}
+.ctime{width:52px;flex-shrink:0;text-align:center;font-size:14px;font-weight:800;color:var(--lime)}

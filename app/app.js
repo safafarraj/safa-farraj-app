@@ -78,6 +78,7 @@ const ICON = {
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   bell: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
   home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><circle cx="12" cy="12" r="3"/></svg>',
+  calendar: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h2M14 14h2M8 17.5h2"/></svg>',
   cal: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
   gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   logo: '<svg width="34" height="34" viewBox="0 0 100 100" role="img" aria-label="SAFA FARRAJ"><rect width="100" height="100" rx="28" fill="#C8F03C"/><text x="35" y="80" text-anchor="middle" direction="ltr" font-family="Karantina, Rubik, sans-serif" font-weight="700" font-size="84" fill="#0C1712">S</text><path d="M58 20v62M58 22h28M58 50h18" stroke="#0C1712" stroke-width="8" stroke-linecap="round" fill="none"/><circle cx="80" cy="76" r="12.5" fill="#F2F5EE" stroke="#0C1712" stroke-width="3.5"/><path d="M80 71L84.76 74.45L82.94 80.05L77.06 80.05L75.24 74.45Z" fill="#0C1712"/><path d="M80 71V65M84.76 74.45L90.5 72.6M82.94 80.05L86.5 85M77.06 80.05L73.5 85M75.24 74.45L69.5 72.6" stroke="#0C1712" stroke-width="2.2" stroke-linecap="round"/></svg>',
@@ -276,6 +277,10 @@ route(/^\/?$/, () => {
       <button data-go="#/tracked" class="pitch" style="text-align:right;border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:16px;height:168px;display:flex;flex-direction:column;justify-content:space-between">
         <span style="font-size:13px;font-weight:700">שחקנים במעקב</span><span class="num" style="font-size:88px;color:var(--lime)">${tracked.length}</span><span class="muted" style="font-size:12px;font-weight:600">כל השחקנים ←</span></button>
     </div>
+    <button data-go="#/calendar" class="htile">
+      <span class="htile-ic">${ICON.calendar}</span>
+      <span style="flex:1;min-width:0"><b>יומן</b><span id="calNext" class="htile-sub muted">הסידורים שלך והמשחקים מהלוח שלי</span></span>
+      <span class="htile-go">←</span></button>
     <button data-go="#/windows" class="htile">
       <span class="htile-ic">${ICON.transfer}</span>
       <span style="flex:1;min-width:0"><b>חלונות העברות</b><span id="winNext" class="htile-sub" style="color:var(--lime)">מועדים לפי ליגה ושנתון</span></span>
@@ -287,7 +292,7 @@ route(/^\/?$/, () => {
     <p class="sec">היום</p>
     <div id="today" class="stack"><div class="spinner"></div></div>
   </div>`);
-  loadToday(); loadWindowsHint();
+  loadToday(); loadWindowsHint(); loadCalHint();
 });
 
 function greeting() {
@@ -1056,7 +1061,7 @@ actions.addMedia = (el) => {
   const label = (g) => { const v = perspective(p, g); return `נגד ${v.opp} · ${fmtDate(g.game_date)}${v.ours != null ? ` · ${v.ours}:${v.theirs}` : ''}`; };
   const m = modal(`<div class="num" style="font-size:30px">סרטון / תמונה</div>
     <label class="lbl">קובץ<input class="field" type="file" name="file" accept="video/*,image/*" style="padding-top:10px"></label>
-    <div class="lbl">סוג הקטע<div class="seg" data-kind style="margin-top:6px">${CLIP_KINDS.map(([k, l], i) => `<button type="button" class="${i ? '' : 'on'}" data-k="${k}">${l}</button>`).join('')}</div></div>
+    <div class="lbl">סוג הקטע<div class="seg" data-kind style="margin-top:6px;grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l], i) => `<button type="button" class="${i ? '' : 'on'}" data-k="${k}">${l}</button>`).join('')}</div></div>
     <label class="lbl">באיזה משחק?<select class="field" name="game_id">
       ${games.map((g) => `<option value="${g.id}">${esc(label(g))}</option>`).join('')}
       <option value="">משחק אחר / אימון</option></select></label>
@@ -1729,6 +1734,7 @@ const POLICY = [
   ['📊 דוח משחק', 'ברגע שכל פרטי המשחק עולים לאתר ההתאחדות: תוצאה (ניצחון בירוק, הפסד באדום), הרכב, דקות ושערים של השחקן.', 'report'],
   ['📈 כל הדוחות מוכנים', 'בימי שישי ושבת ב־20:00, אם באותו יום היו משחקים: כמה דוחות משחק מחכים לך, בנפרד לשחקנים שלי ולשחקנים במעקב.', 'reports_ready'],
   ['🗓️ סיכום שבועי', 'מיד אחרי שהמשחק האחרון של השבוע הסתיים וכל פרטיו באתר: לכל שחקן – תוצאה, דקות ושערים בכל משחק. אם לא היו משחקים – ביום ראשון ב־08:00. נשאר גלוי עד סוף המחזור הבא.', 'weekly_summary'],
+  ['🗓️ תזכורות מהיומן', 'לכל סידור ביומן לפי מה שבוחרים בו: בזמן, רבע שעה, חצי שעה, שעה, שעתיים או יום לפני. בסידור של כל היום – ב־08:00 בבוקר.', 'agenda'],
   ['🎂 ימי הולדת', 'ב־08:00 בבוקר ביום ההולדת של שחקן או של המאמן שלו (כשתאריך הלידה המלא שמור באפליקציה).', 'birthday'],
 ];
 // important alerts: kept forever under "התראות חשובות"
@@ -1748,6 +1754,129 @@ const POLICY_IMP = [
 
 // two pages behind the bell: this round's alerts (cleared when the round is over) and the important ones (kept)
 const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'minutes_color', 'team_change', 'token', 'window'];
+// ---------------------------------------------------------------- calendar
+// the agent's own entries + every game picked for "הלוח שלי" (read live from the board, so it is always in sync)
+const MONTHS_HE = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+const isoDay = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoDay(d); };
+const REMIND = [['', 'בלי תזכורת'], ['0', 'בזמן האירוע'], ['15', '15 דקות לפני'], ['30', 'חצי שעה לפני'], ['60', 'שעה לפני'], ['120', 'שעתיים לפני'], ['1440', 'יום לפני']];
+function boardGames(from, to) {
+  const out = [];
+  for (const g of S.games) {
+    if (!S.myGames.has(g.id) || g.game_date < from || g.game_date > to) continue;
+    if (out.some((x) => x.g.id === g.id || sameGame(x.g, g))) continue;
+    const ids = S.games.filter((x) => x.id === g.id || sameGame(x, g)).map((x) => x.id);
+    out.push({ g, ps: S.players.filter((p) => teamGames(p).some((x) => ids.includes(x.id))) });
+  }
+  return out;
+}
+async function agendaBetween(from, to) {
+  const { data } = await sb.from('agent_events').select('*').gte('event_date', from).lte('event_date', to).order('event_date').order('start_time', { nullsFirst: true });
+  return data || [];
+}
+const hhmm = (t) => (t ? t.slice(0, 5) : '');
+route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
+  const sel = m[1] || S.ui.calDay || todayIso(); S.ui.calDay = sel;
+  const today = todayIso();
+  const first = new Date(sel.slice(0, 7) + '-01T12:00:00');
+  const gridStart = addDays(isoDay(first), -first.getDay());
+  const last = new Date(first); last.setMonth(last.getMonth() + 1); last.setDate(0);
+  const gridEnd = addDays(isoDay(last), 6 - last.getDay());
+  shell('יומן', '<div class="spinner"></div>', { back: '#/' });
+  const evs = await agendaBetween(gridStart, gridEnd); S.ui.calEvents = evs;
+  const games = boardGames(gridStart, gridEnd);
+  const cells = [];
+  for (let d = gridStart; d <= gridEnd; d = addDays(d, 1)) {
+    const g = games.filter((x) => x.g.game_date === d).length, e = evs.filter((x) => x.event_date === d).length;
+    cells.push(`<button class="cday${d.slice(0, 7) !== sel.slice(0, 7) ? ' out' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-go="#/calendar?d=${d}">
+      <span>${+d.slice(8)}</span><span class="cdots">${g ? '<i class="g"></i>' : ''}${e ? '<i class="e"></i>' : ''}</span></button>`);
+  }
+  const prev = new Date(first); prev.setMonth(prev.getMonth() - 1);
+  const next = new Date(first); next.setMonth(next.getMonth() + 1);
+  // the selected day: games and entries by time (all-day / no time first)
+  const items = [
+    ...games.filter((x) => x.g.game_date === sel).map((x) => ({ t: x.g.kickoff_time && x.g.kickoff_time.slice(0, 5) !== '00:00' ? hhmm(x.g.kickoff_time) : '', html: `
+      <button class="row" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;align-items:flex-start" data-act="game" data-p="${x.ps[0] ? x.ps[0].id : ''}" data-g="${x.g.id}">
+        <div class="ctime">${x.g.kickoff_time && x.g.kickoff_time.slice(0, 5) !== '00:00' ? hhmm(x.g.kickoff_time) : '<span class="muted" style="font-size:10px">שעה טרם נקבעה</span>'}</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">⚽ ${esc(x.g.home_team)} – ${esc(x.g.away_team)}</div>
+        <div class="ell" style="font-size:12px;margin-top:2px">${x.ps.map((p) => esc(p.name)).join(', ')}</div>
+        <div class="muted ell" style="font-size:11px">${x.g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(x.g.venue || 'מגרש טרם נקבע')}</div></div></button>` })),
+    ...evs.filter((x) => x.event_date === sel).map((x) => { const p = x.player_id && playerById(x.player_id); return { t: hhmm(x.start_time), html: `
+      <button class="row" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;align-items:flex-start" data-act="calEdit" data-id="${x.id}">
+        <div class="ctime">${x.start_time ? hhmm(x.start_time) + (x.end_time ? `<div class="muted" style="font-size:11px;font-weight:600">עד ${hhmm(x.end_time)}</div>` : '') : '<span class="muted" style="font-size:11px">כל היום</span>'}</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">${esc(x.title)}</div>
+        ${x.location ? `<div class="ell" style="font-size:12px;margin-top:2px">📍 ${esc(x.location)}</div>` : ''}
+        ${p ? `<div class="ell" style="font-size:12px">👤 ${esc(p.name)}</div>` : ''}
+        ${x.notes ? `<div class="muted" style="font-size:12px;white-space:pre-line">${esc(x.notes)}</div>` : ''}
+        ${x.remind_min != null ? `<div class="muted" style="font-size:11px">🔔 ${x.start_time ? esc((REMIND.find((r) => r[0] === String(x.remind_min)) || [, x.remind_min + ' דק׳ לפני'])[1]) : 'בבוקר, 08:00'}</div>` : ''}</div></button>` }; }),
+  ].sort((a, b) => (a.t || '').localeCompare(b.t || ''));
+  shell('יומן', `<div class="stack">
+    <div class="calnav">
+      <button class="icon" data-go="#/calendar?d=${isoDay(prev).slice(0, 7)}-01" aria-label="החודש הקודם">›</button>
+      <div class="num" style="font-size:26px;flex:1;text-align:center">${MONTHS_HE[first.getMonth()]} ${first.getFullYear()}</div>
+      <button class="icon" data-go="#/calendar?d=${isoDay(next).slice(0, 7)}-01" aria-label="החודש הבא">‹</button>
+    </div>
+    <div class="cal card">
+      ${['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'].map((d) => `<div class="cdow">${d}</div>`).join('')}
+      ${cells.join('')}
+    </div>
+    <div style="display:flex;gap:14px;font-size:12px" class="muted"><span><i class="cleg g"></i> משחק מהלוח שלי</span><span><i class="cleg e"></i> סידור שלך</span>${sel !== today ? `<button data-go="#/calendar?d=${today}" style="margin-inline-start:auto;background:none;border:0;color:var(--lime);font-weight:700;font-size:12px">חזרה להיום</button>` : ''}</div>
+    <p class="sec" style="margin:0">יום ${dayName(sel)} · ${fmtDateFull(sel)}</p>
+    ${items.length ? `<div class="card" style="overflow:hidden">${items.map((x) => x.html).join('')}</div>` : '<div class="card muted" style="padding:14px;font-size:14px">אין סידורים ביום הזה.</div>'}
+    <button class="btn" data-act="calAdd" data-d="${sel}">＋ סידור חדש ביום הזה</button>
+    <div class="muted" style="font-size:12px;line-height:1.5">משחקים שמסמנים ב"לוח משחקים ← הלוח שלי" מופיעים כאן אוטומטית, ויורדים מהיומן כשמסירים אותם מהלוח.</div>
+  </div>`, { back: '#/' });
+});
+function calForm(ev, date) {
+  const players = [...S.players].sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, 'he') : a.kind === 'mine' ? -1 : 1));
+  const allDay = ev ? !ev.start_time : false;
+  const m = modal(`<div class="num" style="font-size:28px">${ev ? 'עריכת סידור' : 'סידור חדש'}</div>
+    <label class="lbl">מה<input class="field" name="title" value="${esc(ev?.title || '')}" placeholder="למשל: פגישה עם מנהל מקצועי"></label>
+    <label class="lbl">תאריך<input class="field" type="date" name="event_date" value="${esc(ev?.event_date || date)}"></label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600"><input type="checkbox" name="allday" ${allDay ? 'checked' : ''} style="width:18px;height:18px"> כל היום (בלי שעה)</label>
+    <div data-times class="grid2" style="${allDay ? 'display:none' : ''}">
+      <label class="lbl">משעה<input class="field" type="time" name="start_time" value="${esc(hhmm(ev?.start_time) || '10:00')}"></label>
+      <label class="lbl">עד שעה<input class="field" type="time" name="end_time" value="${esc(hhmm(ev?.end_time))}"></label></div>
+    <label class="lbl">מקום<input class="field" name="location" value="${esc(ev?.location || '')}" placeholder="לא חובה"></label>
+    <label class="lbl">שחקן קשור<select class="field" name="player_id"><option value="">—</option>${players.map((p) => `<option value="${p.id}" ${ev?.player_id === p.id ? 'selected' : ''}>${esc(p.name)}${p.kind === 'tracked' ? ' (במעקב)' : ''}</option>`).join('')}</select></label>
+    <label class="lbl">תזכורת<select class="field" name="remind_min">${REMIND.map(([v, l]) => `<option value="${v}" ${String(ev ? (ev.remind_min ?? '') : '60') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="muted" data-allnote style="font-size:12px;margin-top:-6px;${allDay ? '' : 'display:none'}">בסידור של כל היום התזכורת נשלחת ב־08:00 בבוקר של אותו יום.</div>
+    <label class="lbl">הערות<textarea class="field" name="notes" rows="3" style="height:auto;padding-top:10px">${esc(ev?.notes || '')}</textarea></label>
+    <button class="btn" data-save>שמירה</button>
+    ${ev ? '<button class="btn2" data-del style="color:var(--red)">מחיקה</button>' : ''}
+    <button class="btn2" data-close>ביטול</button>`);
+  const ad = m.querySelector('[name=allday]');
+  ad.onchange = () => { m.querySelector('[data-times]').style.display = ad.checked ? 'none' : ''; m.querySelector('[data-allnote]').style.display = ad.checked ? '' : 'none'; };
+  m.querySelector('[data-save]').onclick = async (e) => {
+    const v = (n) => m.querySelector(`[name=${n}]`).value.trim();
+    if (!v('title')) return toast('כתוב מה הסידור');
+    if (!v('event_date')) return toast('בחר תאריך');
+    const row = { title: v('title'), event_date: v('event_date'), start_time: ad.checked ? null : v('start_time') || null, end_time: ad.checked ? null : v('end_time') || null,
+      location: v('location') || null, notes: v('notes') || null, player_id: v('player_id') ? +v('player_id') : null, remind_min: v('remind_min') === '' ? null : +v('remind_min'), updated_at: new Date().toISOString() };
+    if (row.start_time && row.end_time && row.end_time <= row.start_time) return toast('שעת הסיום לפני שעת ההתחלה');
+    e.target.disabled = true;
+    const r = ev ? await sb.from('agent_events').update(row).eq('id', ev.id) : await sb.from('agent_events').insert(row);
+    if (r.error) { e.target.disabled = false; return toast('שגיאה בשמירה'); }
+    m.remove(); toast('נשמר ביומן'); S.ui.calDay = row.event_date; const to = `#/calendar?d=${row.event_date}`; if (location.hash === to) render(); else go(to);
+  };
+  if (ev) m.querySelector('[data-del]').onclick = async () => {
+    if (!confirm('למחוק את הסידור מהיומן?')) return;
+    await sb.from('agent_events').delete().eq('id', ev.id); m.remove(); toast('נמחק'); render();
+  };
+}
+actions.calAdd = (el) => calForm(null, el.dataset.d || todayIso());
+actions.calEdit = (el) => calForm((S.ui.calEvents || []).find((x) => String(x.id) === el.dataset.id), null);
+async function loadCalHint() {
+  const el = document.getElementById('calNext'); if (!el) return;
+  const today = todayIso();
+  const evs = await agendaBetween(today, addDays(today, 60));
+  const games = boardGames(today, addDays(today, 60));
+  const tday = evs.filter((x) => x.event_date === today).length + games.filter((x) => x.g.game_date === today).length;
+  if (tday) { el.textContent = `היום: ${tday === 1 ? 'סידור אחד' : tday + ' סידורים'}`; el.style.color = 'var(--lime)'; el.classList.remove('muted'); return; }
+  const nxt = [...evs.map((x) => ({ d: x.event_date, t: x.title })), ...games.map((x) => ({ d: x.g.game_date, t: `${x.g.home_team} – ${x.g.away_team}` }))].sort((a, b) => a.d.localeCompare(b.d))[0];
+  if (nxt) el.textContent = `הבא: ${nxt.t} · יום ${dayName(nxt.d)} ${fmtDate(nxt.d)}`;
+}
+
 route(/^\/alerts$/, async () => {
   const t = S.ui.alertsTab || 'all';
   shell('מרכז התראות', `<div class="stack">
