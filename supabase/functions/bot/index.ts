@@ -495,7 +495,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   const chosen = chosenRows.map((h) => +h.id);
   const ordered = [...chosenRows, ...cand.filter((h) => !chosen.includes(+h.id))];
   const pick: any[] = []; let size = 0;
-  for (const h of ordered.slice(0, modelPicked ? chosen.length + 2 : chosen.length + 8)) { if (size + h.text.length > 9500) continue; pick.push(h); size += h.text.length; }
+  for (const h of ordered.slice(0, modelPicked ? chosen.length + 2 : chosen.length + 8)) { if (size + h.text.length > 8200) continue; pick.push(h); size += h.text.length; }
   // sections the picked text points to ("בכפוף להוראות סעיף 14") are pulled in too, from the same regulation
   const refs = new Map<string, Set<string>>();
   for (const h of pick) for (const m of h.text.matchAll(/סעיפים?\s*(?:קטן\s*)?\(?([0-9]{1,3})/g)) {
@@ -503,9 +503,9 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   }
   for (const [reg, secs] of refs) {
     const { data: more } = await admin.from("reg_chunks").select("id,reg_name,chapter,section,title,page,text").eq("reg_name", reg).in("section", [...secs]).limit(12);
-    for (const h of more || []) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 10500) continue; pick.push(h); size += h.text.length; }
+    for (const h of more || []) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 8800) continue; pick.push(h); size += h.text.length; }
   }
-  if (!modelPicked) for (const h of ordered.slice(chosen.length + 8)) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 9500) continue; pick.push(h); size += h.text.length; }
+  if (!modelPicked) for (const h of ordered.slice(chosen.length + 8)) { if (pick.some((x) => x.id === h.id) || size + h.text.length > 8200) continue; pick.push(h); size += h.text.length; }
   if (!pick.length) return { answer: "לא מצאתי בתקנונים סעיף שעוסק בזה. נסה לנסח את השאלה במילים אחרות, או לפתוח את התקנון הרלוונטי.", sources: [] };
   const secName = (x: string) => /פסקה/.test(x) ? x : `סעיף ${x}`;
   const where = (h: any) => `${h.reg_name}${h.section ? ` · ${secName(h.section)}${/פסקה/.test(h.section) ? ` (עמ' ${h.page})` : ""}` : ""}`;
@@ -516,7 +516,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     "ktinim|44": "הערת קריאה: המענקים משולמים רק כשהקבוצה קלטה את השחקן מכוח סעיפים 10(א), 10(ג), 10(ד), 11 או 12 – לא לשחקן שגדל בקבוצה עצמה בלי שנקלט ממנה. כשהמענק חל: אחרי 5 משחקי ליגה מקצוענית בשורות הקבוצה הקולטת (45(א)), לכל הקבוצות שבהן שיחק בין 12 ל־21 (45(ד)), לפי הסכום לכל שנה בטבלת מענק ההשתלבות.",
   };
   const passages = pick.map((h) => `[#${h.id}] ${where(h)}\n${h.text}${NOTES[`${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)}|${h.section}`] ? `\n(${NOTES[`${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)}|${h.section}`]})` : ""}`).join("\n\n");
-  const ask = (extra = "") => groqCall(groqKey, { temperature: 0, max_tokens: 3000, response_format: { type: "json_object" }, messages: [
+  const ask = (extra = "") => groqCall(groqKey, { temperature: 0, max_tokens: 2300, response_format: { type: "json_object" }, messages: [
     { role: "system", content: `אתה עוזר תקנונים לסוכני כדורגל בישראל. ענה אך ורק לפי קטעי התקנונים של ההתאחדות לכדורגל שמצורפים (תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון סוכני כדורגל, תקנון בקרת התקציבים, תקנון פיקוח ובקרה ליגה א', תקנון המוסד ליישוב מחלוקות).
 כללים:
 - עברית פשוטה וברורה: משפט או שניים של תשובה ישירה, ואחריהם הפרטים בנקודות קצרות. כל נקודה בשורה נפרדת (הפרד ב-\\n) ומתחילה ב-"• ".
