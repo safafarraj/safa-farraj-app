@@ -7,15 +7,20 @@ jobs:
   list:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Links on the IFA regulations page
         env:
           IL_PROXY: ${{ secrets.IL_PROXY }}
         run: |
-          curl -fsSL --retry 3 ${IL_PROXY:+--proxy "$IL_PROXY"} -A "Mozilla/5.0" https://www.football.org.il/association/aboutassociation/rules/ -o rules.html
+          pip install -q requests beautifulsoup4
           python3 - <<'PY'
-          import re, html, urllib.parse
-          s = open('rules.html', encoding='utf-8', errors='ignore').read()
+          import os, re, html, urllib.parse
+          from scraper.ifa import IFAClient
+          s = IFAClient(proxy=os.environ.get('IL_PROXY')).get('/association/aboutassociation/rules/')
           for href, text in re.findall(r'<a[^>]+href="([^"]+\.pdf)"[^>]*>(.*?)</a>', s, re.S):
               t = re.sub(r'<[^>]+>|\s+', ' ', html.unescape(text)).strip()
-              print(t, '|', urllib.parse.urljoin('https://www.football.org.il/', html.unescape(href)))
+              print('LINK', t, '|', urllib.parse.urljoin('https://www.football.org.il/', html.unescape(href)))
           PY
