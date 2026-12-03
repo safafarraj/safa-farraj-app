@@ -509,7 +509,13 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
   if (!pick.length) return { answer: "לא מצאתי בתקנונים סעיף שעוסק בזה. נסה לנסח את השאלה במילים אחרות, או לפתוח את התקנון הרלוונטי.", sources: [] };
   const secName = (x: string) => /פסקה/.test(x) ? x : `סעיף ${x}`;
   const where = (h: any) => `${h.reg_name}${h.section ? ` · ${secName(h.section)}${/פסקה/.test(h.section) ? ` (עמ' ${h.page})` : ""}` : ""}`;
-  const passages = pick.map((h) => `[#${h.id}] ${where(h)}\n${h.text}`).join("\n\n");
+  // reading notes for closed lists the model tends to misread (facts about the text itself, not interpretation)
+  const NOTES: Record<string, string> = {
+    "ktinim|18": "הערת קריאה: זו רשימה סגורה ('אך ורק'). מעבר בהסכמת הקבוצה המעבירה (סעיף 10(ב)) אינו נמנה בה – במעבר כזה התקנון אינו מקנה זכות לפיצוי, והתשלום נקבע בהסכמה בין הקבוצות.",
+    "ktinim|15": "הערת קריאה: הסעיף מונה את 10(ג), 10(ד), 11 ו־12 כסעיפים שלא יחולו בתקופת הסכם הכשרה. מעבר בהסכמת הקבוצה (10(ב)) אינו ביניהם.",
+    "ktinim|44": "הערת קריאה: המענקים משולמים רק כשהקבוצה קלטה את השחקן מכוח סעיפים 10(א), 10(ג), 10(ד), 11 או 12 – לא לשחקן שגדל בקבוצה עצמה בלי שנקלט ממנה.",
+  };
+  const passages = pick.map((h) => `[#${h.id}] ${where(h)}\n${h.text}${NOTES[`${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)}|${h.section}`] ? `\n(${NOTES[`${Object.keys(REGS).find((k) => REGS[k] === h.reg_name)}|${h.section}`]})` : ""}`).join("\n\n");
   const ask = (extra = "") => groqCall(groqKey, { temperature: 0, max_tokens: 3000, response_format: { type: "json_object" }, messages: [
     { role: "system", content: `אתה עוזר תקנונים לסוכני כדורגל בישראל. ענה אך ורק לפי קטעי התקנונים של ההתאחדות לכדורגל שמצורפים (תקנון הרישום, תקנון מעמד והעברות שחקנים קטינים, תקנון סוכני כדורגל, תקנון בקרת התקציבים, תקנון פיקוח ובקרה ליגה א', תקנון המוסד ליישוב מחלוקות).
 כללים:
