@@ -78,6 +78,7 @@ const ICON = {
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   bell: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
   home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><circle cx="12" cy="12" r="3"/></svg>',
+  scout: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg>',
   calendarSm: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h2M14 14h2M8 17.5h2"/></svg>',
   calendar: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h2M14 14h2M8 17.5h2"/></svg>',
   cal: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
@@ -286,6 +287,10 @@ route(/^\/?$/, () => {
     <button data-go="#/regs" class="htile">
       <span class="htile-ic">${ICON.book}</span>
       <span style="flex:1;min-width:0"><b>תקנונים</b><span class="htile-sub muted">רישום, קטינים, סוכנים, חוזים ומחלוקות</span></span>
+      <span class="htile-go">←</span></button>
+    <button data-go="#/scout" class="htile">
+      <span class="htile-ic">${ICON.scout}</span>
+      <span style="flex:1;min-width:0"><b>סקאוטינג</b><span class="htile-sub muted">כל שחקני הנוער והנערים – דקות, שערים ושנתון</span></span>
       <span class="htile-go">←</span></button>
     <p class="sec">היום</p>
     <div id="today" class="stack"><div class="spinner"></div></div>
@@ -1752,6 +1757,91 @@ const POLICY_IMP = [
 
 // two pages behind the bell: this round's alerts (cleared when the round is over) and the important ones (kept)
 const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'minutes_color', 'team_change', 'token', 'window'];
+// ---------------------------------------------------------------- scouting
+// every player of the youth leagues (נוער – נערים ג', על / לאומית / ארצית), from the weekly scan of the IFA site
+const SC_AGES = ["נוער", "נערים א'", "נערים ב'", "נערים ג'"];
+const SC_SORT = [['pct', 'אחוז דקות'], ['goals', 'שערים'], ['min', 'דקות'], ['starts', 'פתח בהרכב']];
+async function scoutRows(age) {
+  S.ui.scout = S.ui.scout || {};
+  if (S.ui.scout.rows && S.ui.scout.rowsAge === age && Date.now() - S.ui.scout.at < 5 * 60e3) return S.ui.scout.rows;
+  const { data } = await sb.rpc('scout_table', { p_age: age, p_league: null });
+  const rows = data || [];
+  // the league's own birth year = the most common one among its players with a known year; younger = playing up
+  const by = {};
+  for (const r of rows) if (r.birth_year) { (by[r.league_id] = by[r.league_id] || {}); by[r.league_id][r.birth_year] = (by[r.league_id][r.birth_year] || 0) + 1; }
+  const main = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +Object.entries(v).sort((a, b) => b[1] - a[1])[0][0]]));
+  for (const r of rows) {
+    const younger = (r.other_ages || '').split(', ').some((a) => SC_AGES.indexOf(a) > SC_AGES.indexOf(r.age));
+    r.up = (r.birth_year && main[r.league_id] && r.birth_year > main[r.league_id]) || younger;
+    r.upWhy = r.birth_year && main[r.league_id] && r.birth_year > main[r.league_id] ? `יליד ${r.birth_year} בליגה של ${main[r.league_id]}` : younger ? `משחק גם ב${r.other_ages}` : '';
+  }
+  Object.assign(S.ui.scout, { rows, rowsAge: age, at: Date.now() });
+  return rows;
+}
+route(/^\/scout$/, async () => {
+  const f = S.ui.scoutF = S.ui.scoutF || { age: "נערים ב'", level: '', sort: 'pct', up: false, q: '', min: 3 };
+  shell('סקאוטינג', '<div class="spinner"></div>', { back: '#/' });
+  const all = await scoutRows(f.age);
+  const { data: lgs } = await sb.from('scout_leagues').select('league_id,name,level,last_scan').eq('age', f.age);
+  const last = (lgs || []).map((l) => l.last_scan).filter(Boolean).sort().pop();
+  let rows = all.filter((r) => (!f.level || r.level === f.level) && (!f.up || r.up) && r.apps >= f.min && (!f.q || (r.name || '').includes(f.q) || (r.team_name || '').includes(f.q)));
+  const key = { pct: (r) => r.minutes_pct || 0, goals: (r) => r.goals * 1000 + (r.minutes_pct || 0), min: (r) => r.minutes, starts: (r) => r.starts * 1000 + r.minutes }[f.sort];
+  rows.sort((a, b) => key(b) - key(a));
+  const shown = rows.slice(0, 80);
+  const lvlShort = (l) => ({ 'על': 'על', 'לאומית': 'לאומית', 'ארצית': 'ארצית' }[l] || l);
+  const stars = (n) => n ? `<span style="color:#FFD400">${'★'.repeat(n)}</span>` : '';
+  shell('סקאוטינג', `<div class="stack">
+    <div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${SC_AGES.map((a) => `<button class="${a === f.age ? 'on' : ''}" data-act="scF" data-k="age" data-v="${a}">${a}</button>`).join('')}</div>
+    <div class="scroll-x">${[['', 'כל הליגות'], ['על', 'על'], ['לאומית', 'לאומית'], ['ארצית', 'ארצית']].map(([v, l]) => `<button class="chip${f.level === v ? ' on' : ''}" data-act="scF" data-k="level" data-v="${v}">${l}</button>`).join('')}
+      <button class="chip${f.up ? ' on' : ''}" data-act="scF" data-k="up" data-v="${f.up ? '' : '1'}">⬆️ משחקים בשנתון מעל</button></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <select class="field" data-scsort style="flex:1">${SC_SORT.map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>מיון: ${l}</option>`).join('')}</select>
+      <select class="field" data-scmin style="width:130px">${[1, 3, 5, 8].map((n) => `<option value="${n}" ${f.min === n ? 'selected' : ''}>${n}+ הופעות</option>`).join('')}</select></div>
+    <input class="field" data-scq placeholder="חיפוש שם או קבוצה" value="${esc(f.q)}">
+    <div class="muted" style="font-size:12px">${rows.length} שחקנים${rows.length > shown.length ? ` · מוצגים ${shown.length} הראשונים` : ''}${last ? ` · עודכן ${fmtDateFull(last.slice(0, 10))}` : ''}</div>
+    ${shown.length ? `<div class="card" style="overflow:hidden">${shown.map((r, i) => `
+      <button class="row" data-act="scOpen" data-id="${r.player_id}" data-lg="${r.league_id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;align-items:center">
+        <div class="num muted" style="width:26px;font-size:18px;text-align:center">${i + 1}</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">${esc(r.name || '')} ${r.up ? '<span title="שנתון מעל">⬆️</span>' : ''} ${stars(r.rating)}</div>
+          <div class="ell muted" style="font-size:12px">${esc(r.team_name || '')} · ${lvlShort(r.level)}${r.birth_year ? ` · ${r.birth_year}` : ''}</div></div>
+        <div style="text-align:center;width:52px"><div class="num" style="font-size:22px;color:var(--lime)">${r.minutes_pct != null ? Math.round(r.minutes_pct) + '%' : '–'}</div><div class="muted" style="font-size:10px">${r.minutes} דק׳</div></div>
+        <div style="text-align:center;width:38px"><div class="num" style="font-size:22px">${r.goals}</div><div class="muted" style="font-size:10px">שערים</div></div>
+      </button>`).join('')}</div>`
+    : `<div class="card muted" style="padding:14px;font-size:14px;line-height:1.6">${all.length ? 'אין שחקנים שמתאימים לסינון.' : 'הסריקה של השנתון הזה עוד לא הסתיימה. הנתונים יופיעו כאן אחרי הסריקה הראשונה.'}</div>`}
+    <div class="muted" style="font-size:12px;line-height:1.5">נתונים מאתר ההתאחדות: ליגות על, לאומית וארצית. מתעדכן פעם בשבוע. ⬆️ = משחק בשנתון מעל הגיל שלו (שנת לידה צעירה מזו של רוב הליגה, או משחק גם בשנתון הצעיר יותר). שנת לידה נבדקת לשחקנים הבולטים בכל ליגה.</div>
+  </div>`, { back: '#/', src: true });
+  const sel = document.querySelector('[data-scsort]'); if (sel) sel.onchange = () => { f.sort = sel.value; render(); };
+  const mn = document.querySelector('[data-scmin]'); if (mn) mn.onchange = () => { f.min = +mn.value; render(); };
+  const q = document.querySelector('[data-scq]'); if (q) q.onchange = () => { f.q = q.value.trim(); render(); };
+});
+actions.scF = (el) => { const f = S.ui.scoutF; const k = el.dataset.k; f[k] = k === 'up' ? !!el.dataset.v : el.dataset.v; render(); };
+actions.scOpen = async (el) => {
+  const r = (S.ui.scout?.rows || []).find((x) => String(x.player_id) === el.dataset.id && String(x.league_id) === el.dataset.lg); if (!r) return;
+  const others = (S.ui.scout.rows || []).filter((x) => x.player_id === r.player_id && x.league_id !== r.league_id);
+  let rating = r.rating || 0;
+  const m = modal(`<div class="num" style="font-size:30px">${esc(r.name || '')}</div>
+    <div class="muted" style="font-size:13px">${esc(r.team_name || '')} · ${esc(r.league)}${r.birth_year ? ` · יליד ${r.birth_year}` : ''}</div>
+    ${r.up ? `<div style="font-size:13px;font-weight:700;color:#FFD400">⬆️ משחק בשנתון מעל – ${esc(r.upWhy)}</div>` : ''}
+    <div class="grid2" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      ${[['הופעות', `${r.apps}/${r.team_games}`], ['פתח בהרכב', r.starts], ['דקות', r.minutes], ['אחוז דקות', r.minutes_pct != null ? r.minutes_pct + '%' : '–'], ['שערים', r.goals], ['צהובים / אדומים', `${r.yellow} / ${r.red}`]]
+        .map(([l, v]) => `<div class="card" style="padding:10px;text-align:center"><div class="num" style="font-size:24px;color:var(--lime)">${v}</div><div class="muted" style="font-size:11px">${l}</div></div>`).join('')}</div>
+    ${others.length ? `<div style="font-size:13px">גם ב${others.map((o) => `${esc(o.league)}: ${o.apps} הופעות, ${o.minutes} דק׳, ${o.goals} שערים`).join(' · ')}</div>` : ''}
+    <div class="lbl">דירוג<div data-stars style="font-size:30px;letter-spacing:4px;margin-top:4px">${[1, 2, 3, 4, 5].map((n) => `<span data-n="${n}" style="cursor:pointer;color:${n <= rating ? '#FFD400' : 'rgba(255,255,255,.25)'}">★</span>`).join('')}</div></div>
+    <label class="lbl">הערות סקאוטינג<textarea class="field" name="note" rows="4" style="height:auto;padding-top:10px" placeholder="מה ראית: עמדה, רגל, יכולות, איפה לראות אותו…">${esc(r.note || '')}</textarea></label>
+    <button class="btn" data-save>שמירה</button>
+    <a class="btn2" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${IFA_PLAYER(r.player_id)}" target="_blank" rel="noopener">הפרופיל באתר ההתאחדות ↗</a>
+    <button class="btn2" data-close>סגירה</button>`);
+  m.querySelectorAll('[data-stars] span').forEach((sp) => sp.onclick = () => { rating = +sp.dataset.n === rating ? 0 : +sp.dataset.n; m.querySelectorAll('[data-stars] span').forEach((x) => { x.style.color = +x.dataset.n <= rating ? '#FFD400' : 'rgba(255,255,255,.25)'; }); });
+  m.querySelector('[data-save]').onclick = async () => {
+    const note = m.querySelector('[name=note]').value.trim();
+    const res = rating || note ? await sb.from('scout_notes').upsert({ player_id: r.player_id, rating: rating || null, note: note || null, updated_at: new Date().toISOString() })
+      : await sb.from('scout_notes').delete().eq('player_id', r.player_id);
+    if (res.error) return toast('שגיאה בשמירה');
+    for (const x of S.ui.scout.rows) if (x.player_id === r.player_id) { x.rating = rating || null; x.note = note || null; }
+    m.remove(); toast('נשמר'); render();
+  };
+};
+
 // ---------------------------------------------------------------- calendar
 // the agent's own entries + every game picked for "הלוח שלי" (read live from the board, so it is always in sync)
 const MONTHS_HE = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
