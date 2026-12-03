@@ -1796,8 +1796,6 @@ route(/^\/scout$/, async () => {
   const key = { pct: (r) => (r.minutes_pct || 0) * 1000 + r.goals, goals: (r) => r.goals * 1e7 + (r.up ? 1e6 : 0) + r.minutes, min: (r) => r.minutes, starts: (r) => r.starts * 1e5 + r.minutes }[f.sort];
   rows.sort((a, b) => key(b) - key(a));
   const shown = rows.slice(0, f.show);
-  // the players playing up get their own highlighted box at the top, so they are seen right away
-  const ups = f.up ? [] : rows.filter((r) => r.up).sort((a, b) => b.goals - a.goals || b.minutes - a.minutes);
   const hi = (k) => (f.sort === k ? ' sc-hi' : '');
   const stars = (n) => (n ? `<span class="sc-stars">${'★'.repeat(n)}</span>` : '');
   const card = (r, i) => {
@@ -1820,7 +1818,7 @@ route(/^\/scout$/, async () => {
     <div class="scroll-x">${[['', 'כל הליגות'], ...leagues.map((l) => [String(l.league_id), scLeagueShort(l.name)])].map(([v, l]) => `<button class="chip${f.league === v ? ' on' : ''}" data-act="scF" data-k="league" data-v="${v}">${esc(l)}</button>`).join('')}</div>
     <div class="sc-tools">
       <div class="sc-search">🔍<input data-scq placeholder="שם שחקן או קבוצה" value="${esc(f.q)}"></div>
-      <button class="chip${f.up ? ' on' : ''}" data-act="scF" data-k="up">⬆ שנתון מעל</button>
+      <button class="chip${f.up ? ' on' : ''}" data-act="scF" data-k="up">⬆ משחקים עם שנתון מעל</button>
       <button class="chip${f.marked ? ' on' : ''}" data-act="scF" data-k="marked">★ שסימנתי</button>
     </div>
     <div class="sc-sort">
@@ -1829,11 +1827,6 @@ route(/^\/scout$/, async () => {
       <select data-scpos aria-label="תפקיד" style="margin-inline-start:auto"><option value="">כל התפקידים</option>${SC_POS.map((x) => `<option ${f.pos === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
       <select data-scmin aria-label="מינימום הופעות" style="margin-inline-start:0">${[1, 3, 5, 8].map((n) => `<option value="${n}" ${f.min === n ? 'selected' : ''}>${n}+ הופעות</option>`).join('')}</select>
     </div>
-    ${ups.length ? `<div class="sc-upbox">
-      <div class="sc-upbox-h"><b>⬆ משחקים בשנתון מעל</b><span>${ups.length} שחקנים</span></div>
-      <div class="card sc-list">${ups.slice(0, 5).map(card).join('')}</div>
-      ${ups.length > 5 ? `<button class="sc-upbox-all" data-act="scF" data-k="up">לכל ${ups.length} השחקנים בשנתון מעל ←</button>` : ''}
-    </div>` : ''}
     <div class="muted" style="font-size:12px;display:flex;justify-content:space-between"><span>${rows.length} שחקנים</span>${last ? `<span>עודכן ${fmtDateFull(last.slice(0, 10))}</span>` : ''}</div>
     ${shown.length ? `<div class="card sc-list">${shown.map(card).join('')}</div>
       ${rows.length > shown.length ? `<button class="btn2" data-act="scMore">עוד ${Math.min(40, rows.length - shown.length)} שחקנים</button>` : ''}`
