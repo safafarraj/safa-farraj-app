@@ -458,6 +458,10 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     { role: "user", content: `השאלה: ${q}\n${parts.length > 1 ? `חלקי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}\n` : ""}\nתוכן העניינים:\n${tocText}\n\nתוצאות חיפוש:\n${hitsText}` }] }, ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
   let chosenSecs: { reg: string; section: string }[] = [];
   try { chosenSecs = (jsonIn(rr.data.choices[0].message.content).pick || []).filter((x: any) => REGS[x.reg] && x.section).slice(0, 10).map((x: any) => ({ reg: x.reg, section: String(x.section).trim() })); } catch { /* search order only */ }
+  // an agent dealing with a minor: the minors' rules of the agents regulation always apply (contact window, CDP, no fee before the first employment contract)
+  const minor = /קטין|נער|ילד|בן\s*1[0-7](?!\d)|בת\s*1[0-7](?!\d)|גיל\s*1[0-7](?!\d)/.test(q);
+  if (minor && /סוכן|עמל|ייצוג|מייצג/.test(q))
+    for (const sec of ["21", "22", "28"]) if (!chosenSecs.some((c) => c.reg === "sochnim" && c.section === sec)) chosenSecs.push({ reg: "sochnim", section: sec });
   console.log("regs plan", JSON.stringify({ parts: parts.map((p) => p.q), picked: chosenSecs }));
   const chosenRows: any[] = [];
   for (const c of chosenSecs) {
@@ -505,6 +509,8 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
 - שים לב לחריגים, תנאים והפניות בין סעיפים ("בכפוף ל…", "על אף האמור…") וכלול אותם כשהם רלוונטיים.
 - החל כל מגבלה על העובדות שבשאלה עצמה: למשל ספור במפורש באילו קבוצות השחקן רשום ובאילו שיחק העונה (גם קבוצת האם אם שיחק בה לפני ההשאלה), ואמור אם התרחיש עומד במגבלה או חורג ממנה ומה המשמעות המעשית.
 - סעיף חל רק על המצב שהוא עוסק בו (למשל סעיף על "השאלת משנה" אינו חל על השאלה רגילה). אל תרחיב סעיף למצב אחר ואל תכתוב "רלוונטי גם ל…"; אם אין הוראה מפורשת למצב – אמור שאין.
+- הגדרה חלה רק כפי שהיא כתובה: אל תכניס אדם או מצב להגדרה (למשל "אדם קשור") אם הוא לא עומד באחת החלופות שבה במפורש; אם לא – אמור שהוא לא נכלל בהגדרה ובדוק אם חובה כללית אחרת עדיין חלה.
+- תתי-סעיפים תמיד באותיות עבריות כמו בתקנון: (א), (ב), (ג)… – לעולם לא (a), (b).
 - "בשורה התחתונה" חייבת להתאים לניתוח שמעליה ולא לסתור אף סעיף שציטטת.
 - לפני שאתה קובע שזכות או חובה קיימת, בדוק את תנאי הסף של הסעיף (על מי ובאילו נסיבות הוא חל, למשל "ככל שקבוצה קלטה שחקן מכוח סעיפים…", מספר משחקים, גיל) ואמור במפורש אם הם מתקיימים בעובדות שבשאלה או תלויים בעובדה שלא נמסרה.
 - טבלת סכומים: הסבר מה כל שורה/עמודה מייצגת בדיוק כפי שכתוב (למשל סכום לכל שנת אימון לפי גיל), ואל תמציא דוגמאות חישוב שלא נובעות מהעובדות.
@@ -518,7 +524,7 @@ async function regsAnswer(b: { text: string; history?: { role: string; text: str
     { role: "user", content: `${hist ? `השיחה עד עכשיו:\n${hist}\n\n` : ""}השאלה: ${q}${parts.length > 1 ? `\n\nרכיבי השאלה:\n${parts.map((p, i) => `${i + 1}. ${p.q}`).join("\n")}` : ""}\n\nקטעי התקנונים:\n${passages}` }] }, GROQ_MODELS);
   if (!res.ok) return { error: res.status === 429 || res.status === 413 ? "busy" : "model", answer: "", sources: [] };
   let answer = "", used: number[] = [];
-  try { const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); answer = String(o.answer || "").replace(/\s+•\s*/g, "\n• ").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* empty */ }
+  try { const o = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); answer = String(o.answer || "").replace(/\(([a-i])\)/g, (_m: string, l: string) => `(${"אבגדהוזחט"["abcdefghi".indexOf(l)]})`).replace(/\s+•\s*/g, "\n• ").replace(/\s*[–-]?\s*#\d+/g, "").replace(/\[\s*\]/g, "").trim(); used = (o.used || []).map((x: any) => +String(x).replace(/\D/g, "")); } catch { /* empty */ }
   if (answer && !/[\u05D0-\u05EA]/.test(answer)) answer = "עוזר התקנונים עונה רק על שאלות לפי תקנוני ההתאחדות. לשאלות אחרות – העוזר הכללי של האפליקציה.";
   const urls: Record<string, string> = {};
   const { data: u } = await admin.from("reg_chunks").select("reg_name,url").in("id", pick.map((h) => h.id));
