@@ -1,0 +1,50 @@
+name: Highlights end-to-end test (one-off)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
+          pip install -q requests pillow
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc=size=1920x1080:rate=25 -f lavfi -i sine=frequency=440 -t 3 -c:v libx264 -c:a aac c1.mp4
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1080x1920:rate=60 -t 2 -c:v libx264 c2.mov
+          python3 - <<'PY'
+          import subprocess, requests
+          from scraper.db import DB
+          from scraper import highlights
+          db = DB(); st = db.base.replace("/rest/v1", "/storage/v1"); pid = 6
+          before = db.select("player_profiles", f"player_id=eq.{pid}&select=*")[0]
+          ids = []
+          try:
+              for i, (f, ct) in enumerate([("c1.mp4", "video/mp4"), ("c2.mov", "video/quicktime")], 1):
+                  db.upload("media", f"test-hl/{f}", open(f, "rb").read(), ct)
+                  r = db.s.post(f"{db.base}/media", json={"player_id": pid, "file_path": f"test-hl/{f}", "media_type": "video", "game_description": "TEST", "action_type": "שער"}, headers={"Prefer": "return=representation"})
+                  ids.append(r.json()[0]["id"])
+              highlights.main(pid)
+              prof = db.select("player_profiles", f"player_id=eq.{pid}&select=highlights_status,highlights_path,highlights_clips")[0]
+              print("PROFILE", prof)
+              url = f"{st}/object/public/highlights/{prof['highlights_path']}"
+              v = requests.get(url); print("PUBLIC", v.status_code, v.headers.get("content-type"), len(v.content))
+              open("out.mp4", "wb").write(v.content)
+              print("PROBE", subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=width,height", "-of", "compact", "out.mp4"], capture_output=True, text=True).stdout)
+          finally:
+              for i in ids: db.delete("media", f"id=eq.{i}")
+              db.s.delete(f"{st}/object/media", json={"prefixes": ["test-hl/c1.mp4", "test-hl/c2.mov"]})
+              p = db.select("player_profiles", f"player_id=eq.{pid}&select=highlights_path")[0]
+              if p.get("highlights_path"):
+                  db.s.delete(f"{st}/object/highlights", json={"prefixes": [p["highlights_path"]]})
+              db.update("player_profiles", f"player_id=eq.{pid}", {k: before.get(k) for k in ["highlights_path", "highlights_status", "highlights_error", "highlights_updated_at", "highlights_clips"]})
+              left = db.select("media", f"player_id=eq.{pid}&select=id")
+              print("CLEANUP media rows left for player:", len(left))
+          PY
