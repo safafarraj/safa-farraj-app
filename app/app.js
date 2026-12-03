@@ -78,6 +78,7 @@ const ICON = {
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   bell: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
   home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><circle cx="12" cy="12" r="3"/></svg>',
+  calendarSm: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h2M14 14h2M8 17.5h2"/></svg>',
   calendar: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h2M14 14h2M8 17.5h2"/></svg>',
   cal: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
   gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -226,6 +227,8 @@ function shell(title, body, { back = false, tab = 'home', fab = null, src = fals
     ${back ? `<button class="icon" aria-label="חזרה" data-act="back" data-to="${typeof back === 'string' ? back : ''}">${ICON.back}</button>` : ''}
     ${ICON.logo}
     <div class="title num ell">${esc(title)}</div>
+    <button class="icon${tab === 'policy' ? ' on' : ''}" aria-label="מדיניות התראות" data-go="#/policy">${ICON.doc}</button>
+    <button class="icon${tab === 'settings' ? ' on' : ''}" aria-label="הגדרות" data-go="#/settings">${ICON.gear}</button>
     <button class="icon" aria-label="מרכז התראות" data-go="#/alerts">${ICON.bell}${S.unread ? `<span class="badge">${S.unread > 99 ? '99+' : S.unread}</span>` : ''}</button>
   </header>
   <main>${body}${src ? SRC_NOTE : ''}</main>
@@ -233,10 +236,9 @@ function shell(title, body, { back = false, tab = 'home', fab = null, src = fals
   <nav class="bottom">
     <button class="${tab === 'home' ? 'on' : ''}" data-go="#/">${ICON.home}<span>בית</span></button>
     <button class="${tab === 'schedule' ? 'on' : ''}" data-go="#/schedule">${ICON.cal}<span>לוח משחקים</span></button>
+    <button class="${tab === 'calendar' ? 'on' : ''}" data-go="#/calendar">${ICON.calendarSm}<span>יומן</span></button>
     <button class="${tab === 'contacts' ? 'on' : ''}" data-go="#/contacts">${ICON.people}<span>אנשי קשר</span></button>
     <button class="${tab === 'openings' ? 'on' : ''}" data-go="#/openings">${ICON.search}<span>דרושים</span></button>
-    <button class="${tab === 'policy' ? 'on' : ''}" data-go="#/policy">${ICON.doc}<span>מדיניות</span></button>
-    <button class="${tab === 'settings' ? 'on' : ''}" data-go="#/settings">${ICON.gear}<span>הגדרות</span></button>
   </nav>`;
 }
 
@@ -277,10 +279,6 @@ route(/^\/?$/, () => {
       <button data-go="#/tracked" class="pitch" style="text-align:right;border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:16px;height:168px;display:flex;flex-direction:column;justify-content:space-between">
         <span style="font-size:13px;font-weight:700">שחקנים במעקב</span><span class="num" style="font-size:88px;color:var(--lime)">${tracked.length}</span><span class="muted" style="font-size:12px;font-weight:600">כל השחקנים ←</span></button>
     </div>
-    <button data-go="#/calendar" class="htile">
-      <span class="htile-ic">${ICON.calendar}</span>
-      <span style="flex:1;min-width:0"><b>יומן</b><span id="calNext" class="htile-sub muted">הסידורים שלך והמשחקים מהלוח שלי</span></span>
-      <span class="htile-go">←</span></button>
     <button data-go="#/windows" class="htile">
       <span class="htile-ic">${ICON.transfer}</span>
       <span style="flex:1;min-width:0"><b>חלונות העברות</b><span id="winNext" class="htile-sub" style="color:var(--lime)">מועדים לפי ליגה ושנתון</span></span>
@@ -292,7 +290,7 @@ route(/^\/?$/, () => {
     <p class="sec">היום</p>
     <div id="today" class="stack"><div class="spinner"></div></div>
   </div>`);
-  loadToday(); loadWindowsHint(); loadCalHint();
+  loadToday(); loadWindowsHint();
 });
 
 function greeting() {
@@ -1782,7 +1780,7 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
   const gridStart = addDays(isoDay(first), -first.getDay());
   const last = new Date(first); last.setMonth(last.getMonth() + 1); last.setDate(0);
   const gridEnd = addDays(isoDay(last), 6 - last.getDay());
-  shell('יומן', '<div class="spinner"></div>', { back: '#/' });
+  shell('יומן', '<div class="spinner"></div>', { tab: 'calendar' });
   const evs = await agendaBetween(gridStart, gridEnd); S.ui.calEvents = evs;
   const games = boardGames(gridStart, gridEnd);
   const cells = [];
@@ -1825,7 +1823,7 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
     ${items.length ? `<div class="card" style="overflow:hidden">${items.map((x) => x.html).join('')}</div>` : '<div class="card muted" style="padding:14px;font-size:14px">אין סידורים ביום הזה.</div>'}
     <button class="btn" data-act="calAdd" data-d="${sel}">＋ סידור חדש ביום הזה</button>
     <div class="muted" style="font-size:12px;line-height:1.5">משחקים שמסמנים ב"לוח משחקים ← הלוח שלי" מופיעים כאן אוטומטית, ויורדים מהיומן כשמסירים אותם מהלוח.</div>
-  </div>`, { back: '#/' });
+  </div>`, { tab: 'calendar' });
 });
 function calForm(ev, date) {
   const players = [...S.players].sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, 'he') : a.kind === 'mine' ? -1 : 1));
