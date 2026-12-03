@@ -223,3 +223,6 @@ nav.bottom button.on{color:var(--lime)}
 .sc-card{display:inline-block;width:10px;height:14px;border-radius:2px;margin:0 3px 0 2px;vertical-align:1px}
 .sc-card.y{background:#FFD400}
 .sc-card.r{background:var(--red)}
+.sc-pos{display:inline-block;font-size:10.5px;font-weight:800;color:var(--bg);background:var(--lime);border-radius:5px;padding:0 5px;margin-inline-end:5px;vertical-align:1px}
+.sc-poslist{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.sc-poslist .chip{height:34px;font-size:13px;padding:0 11px}
