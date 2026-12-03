@@ -228,3 +228,8 @@ nav.bottom button.on{color:var(--lime)}
 .sc-poslist .chip{height:34px;font-size:13px;padding:0 11px}
 .sc-row.up{background:linear-gradient(270deg,rgba(255,212,0,.16),rgba(255,212,0,.04));box-shadow:inset -4px 0 0 #FFD400}
 .sc-uptag{align-self:flex-start;font-size:10.5px;font-weight:800;color:#0C1712;background:#FFD400;border-radius:6px;padding:1px 7px;margin:1px 0}
+.sc-upbox{border:1.5px solid #FFD400;border-radius:20px;padding:10px;background:rgba(255,212,0,.06);display:flex;flex-direction:column;gap:8px}
+.sc-upbox-h{display:flex;justify-content:space-between;align-items:center;color:#FFD400;font-size:14px;padding:0 4px}
+.sc-upbox-h span{font-size:12px;font-weight:700}
+.sc-upbox .sc-rank{visibility:hidden;width:4px}
+.sc-upbox-all{border:0;background:#FFD400;color:#0C1712;font-weight:800;font-size:13px;border-radius:12px;height:38px}
