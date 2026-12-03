@@ -1207,6 +1207,47 @@ try { localStorage.removeItem(CHAT_KEY); } catch { /* storage unavailable */ }
 function chatSave() { /* not persisted on purpose */ }
 S.chat = []; S.chatFiles = [];
 
+// ---------------------------------------------------------------- assistant disclaimer
+// Before using either assistant the user must confirm this notice once (per wording version). The confirmation is
+// kept in assistant_consents (who, which version, when). Changing the wording = new version = asked again.
+const CONSENT_VERSION = '2026-12-03';
+async function assistantGate() {
+  if (S.consentOk === CONSENT_VERSION) return;
+  if (document.querySelector('.consent-bg')) return;
+  const { data: { user } } = await sb.auth.getUser();
+  const { data } = await sb.from('assistant_consents').select('id').eq('user_id', user?.id).eq('version', CONSENT_VERSION).limit(1);
+  if (data && data.length) { S.consentOk = CONSENT_VERSION; return; }
+  const bg = document.createElement('div'); bg.className = 'consent-bg';
+  bg.innerHTML = `<div class="consent" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+    <div id="cTitle" class="consent-title"><span class="consent-ic">❗</span>הודעה חשובה</div>
+    <div class="consent-text">
+      <p>הניתוחים, התשובות וההמלצות של העוזר נועדו <b>להפניה ולהכוונה כללית בלבד</b>, והם בגדר המלצה בלבד. הם <b>אינם ייעוץ משפטי</b>, אינם חוות דעת משפטית ואינם תחליף להתייעצות עם עורך דין.</p>
+      <p>המידע עשוי להיות חלקי, לא מעודכן או שגוי. יש לבדוק כל עניין מול הנוסח הרשמי של התקנון או המסמך, ובמידת הצורך מול עורך דין.</p>
+      <p>אין להסתמך על הניתוח במסגרת הליך משפטי, משמעתי או אחר, ואין להציג אותו כראיה או כחוות דעת.</p>
+      <p>מפעילי האפליקציה <b>אינם נושאים באחריות</b> לכל נזק, הפסד או החלטה שנעשו על סמך השימוש בעוזר, ולמשתמש לא תהיה כל טענה, דרישה או תביעה כלפיהם בקשר לכך.</p>
+      <p><b>המשתמש מקבל על עצמו את מלוא האחריות</b> לכל החלטה ופעולה שיעשה על סמך הניתוח.</p>
+    </div>
+    <label class="consent-check"><input type="checkbox" id="cAgree"><span>קראתי, הפנמתי, אני מבין ומסכים</span></label>
+    <button class="btn" id="cGo" disabled>המשך</button>
+    <button class="btn2" id="cBack">חזרה</button>
+  </div>`;
+  document.body.appendChild(bg);
+  const chk = bg.querySelector('#cAgree'), go_ = bg.querySelector('#cGo');
+  chk.onchange = () => { go_.disabled = !chk.checked; };
+  bg.querySelector('#cBack').onclick = () => { bg.remove(); history.length > 1 ? history.back() : go('#/'); };
+  return new Promise((resolve) => {
+    go_.onclick = async () => {
+      if (!chk.checked) return;
+      go_.disabled = true;
+      const { error } = await sb.from('assistant_consents').insert({ version: CONSENT_VERSION, user_agent: navigator.userAgent.slice(0, 200) });
+      if (error) { go_.disabled = false; return toast('השמירה נכשלה, נסה שוב'); }
+      S.consentOk = CONSENT_VERSION; bg.remove(); resolve();
+    };
+  });
+}
+// leaving the assistant page (back / another tab) removes a notice that is still open
+window.addEventListener('hashchange', () => { if (!/^#\/(bot|regsbot)/.test(location.hash)) document.querySelector('.consent-bg')?.remove(); });
+
 route(/^\/bot$/, () => {
   const bubbles = S.chat.map((m) => `<div class="bubble ${m.role === 'user' ? 'me' : 'bot'}">${esc(m.text)}${m.atts?.length ? `<div class="att">📎 ${m.atts.map(esc).join(', ')}</div>` : ''}${m.contract ? `<div style="margin-top:8px"><button class="btn" style="height:38px;font-size:13px" data-act="botContract" data-i="${S.chat.indexOf(m)}">פתיחת טופס החוזה לאישור</button></div>` : ''}</div>`).join('');
   shell('עוזר', `<div class="chat" id="chat">
@@ -1227,6 +1268,7 @@ route(/^\/bot$/, () => {
   ta.oninput = () => { S.chatDraft = ta.value; ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
   document.getElementById('botfile').onchange = (e) => { S.chatFiles.push(...e.target.files); render(); };
   window.scrollTo(0, document.body.scrollHeight);
+  assistantGate();
 });
 // anything the agent asked the assistant to delete is confirmed in a window first
 function confirmWin(title, html, yes, run) {
@@ -1270,6 +1312,7 @@ actions.botContract = (el) => {
   actions.editContract({ dataset: { p: String(player_id), t: contract_type }, prefill: rest });
 };
 actions.botSend = async () => {
+  if (S.consentOk !== CONSENT_VERSION) return assistantGate();
   const text = (S.chatDraft || '').trim(); const files = S.chatFiles.slice();
   if (!text && !files.length) return;
   S.chatBusy = true; S.chatDraft = ''; S.chatFiles = [];
@@ -1420,6 +1463,7 @@ function drawRegChat() {
   window.scrollTo(0, document.body.scrollHeight);
 }
 actions.regAsk = async (el) => {
+  if (S.consentOk !== CONSENT_VERSION) return assistantGate();
   const box = document.getElementById('rqin'); const q = (box?.value || el.dataset.q || '').trim();
   if (!q || S.regBusy) return;
   S.regChat = S.regChat || []; S.regBusy = true;
@@ -1453,6 +1497,7 @@ route(/^\/regsbot$/, () => {
   const ta = document.getElementById('rqin');
   ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };
   drawRegChat();
+  assistantGate();
 });
 route(/^\/windows$/, async () => {
   shell('חלונות העברות', `<div class="stack"><div class="muted" style="font-size:12px">עונת 2026/27 · לחיצה על ליגה פותחת את המועדים והשחקנים</div><div id="wlist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
