@@ -60,9 +60,23 @@ class Sync:
         return (lg or {}).get("game_length_min") or 90
 
     # ------------------------------------------------------------------
+    # a copy of the IFA photo in the app's storage (media/ifa/<player>.jpg): the shared profile page uses it for the
+    # WhatsApp link preview, since the IFA site does not serve images to servers abroad
+    def cache_photo(self, p: dict, url: Optional[str]) -> None:
+        if not url or self.db.get_state(f"ifa_photo:{p['id']}") == url:
+            return
+        try:
+            r = self.client.s.get(url, timeout=45)
+            if r.status_code == 200 and r.headers.get("content-type", "").startswith("image") and len(r.content) > 500:
+                self.db.upload("media", f"ifa/{p['id']}.jpg", r.content, r.headers["content-type"])
+                self.db.set_state(f"ifa_photo:{p['id']}", url)
+        except Exception as e:  # a photo is never worth failing the sync
+            print("photo cache", p["id"], e)
+
     def sync_profiles(self) -> None:
         for p in self.players:
             prof = ifa.parse_player_page(self.client.player_page(p["ifa_player_id"], SEASON_ID))
+            self.cache_photo(p, prof.photo_url or p.get("photo_url"))
             upd = {"name": prof.name or p["name"], "photo_url": prof.photo_url or p.get("photo_url"),
                    "birth_month_year": prof.birth_month_year, "citizenship": prof.citizenship,
                    "current_season_id": SEASON_ID, "updated_at": datetime.utcnow().isoformat()}

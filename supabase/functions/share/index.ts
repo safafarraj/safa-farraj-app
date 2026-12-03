@@ -22,6 +22,10 @@ Deno.serve(async (req) => {
       const { data: f } = await admin.storage.from("media").download(p.photo_path);
       if (f) return new Response(f, { headers: { ...cors, "Content-Type": f.type || "image/jpeg", "Cache-Control": "public, max-age=3600" } });
     }
+    {  // the copy of the IFA photo that the sync keeps in storage
+      const { data: f } = await admin.storage.from("media").download(`ifa/${p.player_id}.jpg`);
+      if (f) return new Response(f, { headers: { ...cors, "Content-Type": f.type || "image/jpeg", "Cache-Control": "public, max-age=3600" } });
+    }
     if (p.ifa_photo) {
       try {
         const r = await fetch(p.ifa_photo, { headers: { "User-Agent": "Mozilla/5.0" } });
@@ -36,7 +40,7 @@ Deno.serve(async (req) => {
     const { data: s } = await admin.storage.from("media").createSignedUrl(v.path, 6 * 3600);
     if (s?.signedUrl) videos.push({ url: s.signedUrl, game: v.game, action: v.action, date: v.date });
   }
-  const { photo_path: _a, ifa_photo: _b, videos: _c, ...pub } = p;
+  const { photo_path: _a, ifa_photo: _b, videos: _c, player_id: _d, ...pub } = p;
   return new Response(JSON.stringify({ ...pub, has_photo: !!(p.photo_path || p.ifa_photo), videos }), {
     headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });

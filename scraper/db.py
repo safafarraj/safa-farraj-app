@@ -23,6 +23,11 @@ class DB:
             raise RuntimeError(f"DB {r.request.method} {r.url.split('?')[0]} -> {r.status_code}: {r.text[:300]}")
         return r
 
+    def upload(self, bucket: str, path: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+        """Upload (or replace) a file in Supabase Storage."""
+        url = self.base.replace("/rest/v1", "/storage/v1") + f"/object/{bucket}/{path}"
+        self._check(self.s.post(url, data=data, headers={"Content-Type": content_type, "x-upsert": "true"}))
+
     def rpc(self, fn: str, args: dict | None = None):
         return self._check(self.s.post(f"{self.base}/rpc/{fn}", json=args or {}))
 
