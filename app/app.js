@@ -1386,6 +1386,29 @@ try { localStorage.removeItem(CHAT_KEY); } catch { /* storage unavailable */ }
 function chatSave() { /* not persisted on purpose */ }
 S.chat = []; S.chatFiles = [];
 
+// ---------------------------------------------------------------- automatic update
+// An app opened from the home screen can stay in memory for days. When it comes back to the foreground (and every
+// 15 minutes) it checks whether a new version was published, and reloads itself - unless the user is typing.
+async function appVersion() {
+  try {
+    const r = await fetch('/app.js', { method: 'HEAD', cache: 'no-store' });
+    return r.headers.get('etag') || r.headers.get('last-modified') || null;
+  } catch { return null; }
+}
+async function watchForUpdates() {
+  const first = await appVersion(); if (!first) return;
+  const check = async () => {
+    const now = await appVersion();
+    if (!now || now === first) return;
+    const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (typing || document.querySelector('.modal-bg, .consent-bg')) return;   // try again next time
+    toast('גרסה חדשה – מתעדכן…');
+    setTimeout(() => location.reload(), 700);
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  setInterval(() => { if (document.visibilityState === 'visible') check(); }, 15 * 60 * 1000);
+}
+
 // ---------------------------------------------------------------- assistant disclaimer
 // Before using the regulations assistant the user must confirm this notice once (per wording version). The confirmation is
 // kept in assistant_consents (who, which version, when). Changing the wording = new version = asked again.
@@ -1939,6 +1962,7 @@ async function render() {
 
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  watchForUpdates();
   const { data: { session } } = await sb.auth.getSession();
   if (recoveryMode && session) return newPasswordView();
   if (RECOVERY && !session) { recoveryMode = false; history.replaceState(null, '', '/'); }  // an old or used link
