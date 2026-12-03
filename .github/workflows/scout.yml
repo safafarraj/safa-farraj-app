@@ -12,6 +12,10 @@ on:
         description: "only this league (optional)"
         required: false
         default: ""
+      players:
+        description: "read again the games of these IFA player ids (comma separated, optional)"
+        required: false
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -31,7 +35,9 @@ jobs:
           IL_PROXY: ${{ secrets.IL_PROXY }}
           SCOUT_MAX_MB: ${{ github.event.inputs.max_mb || '450' }}
           SCOUT_LEAGUE: ${{ github.event.inputs.league_id }}
+          SCOUT_PLAYERS: ${{ github.event.inputs.players }}
         run: |
           [[ "$SCOUT_MAX_MB" =~ ^[0-9]+$ ]] || { echo "bad budget"; exit 1; }
           [[ -z "$SCOUT_LEAGUE" || "$SCOUT_LEAGUE" =~ ^[0-9]+$ ]] || { echo "bad league"; exit 1; }
+          [[ -z "$SCOUT_PLAYERS" || "$SCOUT_PLAYERS" =~ ^[0-9,]+$ ]] || { echo "bad players"; exit 1; }
           python -m scraper.scout

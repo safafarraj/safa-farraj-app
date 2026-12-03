@@ -93,7 +93,7 @@ class Scout:
                 apps.append({"game_id": r.game_id, "player_id": p.ifa_player_id,
                              "team_id": g.home_team_id if p.side == "home" else g.away_team_id,
                              "team_name": g.home_team if p.side == "home" else g.away_team,
-                             "status": p.status, "minutes": mins,
+                             "status": p.status, "minutes": mins, "shirt": p.shirt or None,
                              "goals": sum(1 for k in ev if k in ("goal", "penalty_goal")),
                              "yellow": sum(1 for k in ev if k in ("yellow", "second_yellow")),
                              "red": sum(1 for k in ev if k in ("red", "second_yellow"))})
@@ -131,7 +131,29 @@ class Scout:
             self.db.upsert("scout_people", {"player_id": pid, "birth_year": yrs[0] if yrs else None,
                                             "birth_checked_at": datetime.now(timezone.utc).isoformat()}, "player_id", returning=False)
 
+    def reread_players(self, ids: list[int]) -> None:
+        """Read again the games of these players (shirt numbers of games read before the field existed)."""
+        gids = sorted({a["game_id"] for a in self.db.select("scout_apps", f"player_id=in.({','.join(map(str, ids))})&select=game_id")})
+        lens = {l["league_id"]: l["game_length"] for l in self.db.select("scout_leagues", f"season_id=eq.{SEASON_ID}&select=league_id,game_length")}
+        games = {g["game_id"]: g for g in self.db.select("scout_games", f"game_id=in.({','.join(map(str, gids))})&select=game_id,league_id")} if gids else {}
+        log("games to read again:", len(gids))
+        for gid in gids:
+            g = ifa.parse_game_page(self.c.game_page(gid, SEASON_ID), gid)
+            rows = []
+            for p in g.players:
+                mins, _, _ = ifa.minutes_played(p, lens.get(games[gid]["league_id"], 80))
+                ev = [k for k, _ in p.events]
+                rows.append({"game_id": gid, "player_id": p.ifa_player_id, "team_id": g.home_team_id if p.side == "home" else g.away_team_id,
+                             "team_name": g.home_team if p.side == "home" else g.away_team, "status": p.status, "minutes": mins, "shirt": p.shirt or None,
+                             "goals": sum(1 for k in ev if k in ("goal", "penalty_goal")),
+                             "yellow": sum(1 for k in ev if k in ("yellow", "second_yellow")), "red": sum(1 for k in ev if k in ("red", "second_yellow"))})
+            self.db.upsert("scout_apps", rows, "game_id,player_id", returning=False)
+
     def run(self) -> None:
+        if os.environ.get("SCOUT_PLAYERS"):
+            self.reread_players([int(x) for x in os.environ["SCOUT_PLAYERS"].split(",") if x.strip().isdigit()])
+            log(f"traffic: {self.c.bytes_received / 1e6:.1f} MB")
+            return
         lgs = self.leagues()
         only = os.environ.get("SCOUT_LEAGUE")
         if only:
