@@ -182,4 +182,5 @@ nav.bottom button.on{color:var(--lime)}
 .ctime{width:52px;flex-shrink:0;text-align:center;font-size:14px;font-weight:800;color:var(--lime)}
 .top .icon.on{color:var(--lime)}
 .top{gap:2px}
-.top .icon{width:40px}
+.top .icon{width:36px}
+.top .title{font-size:27px}
