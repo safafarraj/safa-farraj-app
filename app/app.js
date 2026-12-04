@@ -1759,7 +1759,7 @@ const POLICY_IMP = [
 const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'minutes_color', 'team_change', 'token', 'window'];
 // ---------------------------------------------------------------- scouting
 // every player of the youth leagues (נוער – נערים ג', על / לאומית / ארצית), from the weekly scan of the IFA site
-const SC_AGES = ["נוער", "נערים א'", "נערים ב'", "נערים ג'"];
+const SC_AGES = ["נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'"];
 const SC_POS = ['שוער', 'בלם', 'מגן ימני', 'מגן שמאלי', 'קשר אחורי', 'קשר', 'קשר התקפי', 'כנף ימין', 'כנף שמאל', 'חלוץ'];
 const SC_SORT = [['goals', 'שערים'], ['pct', '% דקות'], ['min', 'דקות'], ['starts', 'בהרכב']];
 async function scoutRows(age) {
@@ -1810,7 +1810,7 @@ async function scoutRows(age) {
 // a short league name inside an age group: "ליגה לאומית לנוער דרום" -> "לאומית דרום", "ליגת העל לנוער" -> "על"
 const scTeam = (n) => (n || '').replace(/["״]?צו פיוס["״]?/g, '').replace(/''[^']*''/g, '').replace(/\s+/g, ' ').trim();
 const scInitials = (n) => (n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('');
-const scLeagueShort = (n) => (n || '').replace(/ליגת|ליגה|לנוער|נוער|נערים\s*[אבג]['׳]?|ה(?=על)/g, ' ').replace(/\s+/g, ' ').trim() || n;
+const scLeagueShort = (n) => (n || '').replace(/ליגת|ליגה|לנוער|נוער|נערים\s*[אבג]['׳]?|ילדים\s*[אב]['׳]?|ה(?=על)/g, ' ').replace(/\s+/g, ' ').trim() || n;
 // scouting home: a search box and one tile per age group – every tap opens the next screen
 route(/^\/scout$/, async () => {
   const f = scoutState();
@@ -1822,10 +1822,10 @@ route(/^\/scout$/, async () => {
   shell('סקאוטינג', `<div class="stack" style="gap:12px">
     <form class="sc-search sc-search-big" data-scsearch>🔍<input name="q" type="search" enterkeyhint="search" placeholder="חיפוש שחקן או קבוצה בכל השנתונים"></form>
     <p class="sec" style="margin:4px 0 0">בחירת שנתון</p>
-    <div class="sc-agegrid">${SC_AGES.map((a, i) => `<button class="sc-agetile" data-go="#/scout/${i}"><b>${a}</b><span>${per(a)} ליגות · על, לאומית, ארצית</span><i>←</i></button>`).join('')}</div>
+    <div class="sc-agegrid">${SC_AGES.map((a, i) => `<button class="sc-agetile" data-go="#/scout/${i}"><b>${a}</b><span>${per(a)} ליגות · ${a.startsWith('ילדים') ? 'ליגות אזוריות' : 'על, לאומית, ארצית'}</span><i>←</i></button>`).join('')}</div>
     <button class="htile" data-go="#/scout/marked"><span class="htile-ic" style="color:#FFD400;font-size:22px">★</span><span style="flex:1;min-width:0"><b>השחקנים שסימנתי</b><span class="htile-sub muted">${marked ? `${marked} שחקנים עם דירוג, תפקיד או הערה` : 'שחקנים שדירגת, סימנת תפקיד או כתבת עליהם'}</span></span><span class="htile-go">←</span></button>
     <button class="htile" data-act="scAdvAll"><span class="htile-ic" style="font-size:22px">🎯</span><span style="flex:1;min-width:0"><b>חיפוש מתקדם</b><span class="htile-sub muted">לפי שנת לידה, שערים, דקות, תפקיד ועוד – בכל השנתונים</span></span><span class="htile-go">←</span></button>
-    <div class="muted" style="font-size:11.5px;line-height:1.5">כל שחקני ליגות העל, הלאומית והארצית מנוער ועד נערים ג', מאתר ההתאחדות${last ? ` · עודכן ${fmtDateFull(last.slice(0, 10))}` : ''} · מתעדכן כל יום שני.</div>
+    <div class="muted" style="font-size:11.5px;line-height:1.5">כל שחקני ליגות העל, הלאומית והארצית מנוער ועד נערים ג', וכל ליגות ילדים א', מאתר ההתאחדות${last ? ` · עודכן ${fmtDateFull(last.slice(0, 10))}` : ''} · מתעדכן כל יום שני.</div>
   </div>`, { back: '#/', src: true });
   document.querySelector('[data-scsearch]').onsubmit = (e) => {
     e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return;
@@ -1845,7 +1845,7 @@ route(/^\/scout\/(\d|all|marked)$/, async (m) => {
   const A = f.adv || {};
   const all = age ? await scoutRows(age) : (await Promise.all(SC_AGES.map(scoutRows))).flat();
   const { data: lgs } = age ? await sb.from('scout_leagues').select('league_id,name,level,last_scan').eq('age', age) : { data: [] };
-  const order = { 'על': 0, 'לאומית': 1, 'ארצית': 2 };
+  const order = { 'על': 0, 'לאומית': 1, 'ארצית': 2, 'אזורית': 3 };
   const leagues = (lgs || []).sort((x, y) => order[x.level] - order[y.level] || x.name.localeCompare(y.name, 'he'));
   S.ui.scLeagues = leagues;
   const rows = all.filter((r) => (!f.league || String(r.league_id) === f.league) && (!f.up || r.up) && (mode !== 'marked' || r.rating || r.note || r.pos)
@@ -1932,7 +1932,7 @@ function scFilterSheet(after) {
     </div>
     <div class="sc-boxes">
       ${sel('by', 'שנת לידה', years.map((y) => [y, y]))}
-      ${sel('level', 'רמת ליגה', [['על', 'על'], ['לאומית', 'לאומית'], ['ארצית', 'ארצית']])}
+      ${sel('level', 'רמת ליגה', [['על', 'על'], ['לאומית', 'לאומית'], ['ארצית', 'ארצית'], ['אזורית', 'אזורית (ילדים)']])}
       ${box('upn', 'פעמים בשנתון מעל לפחות', 'למשל 3')}
       ${box('goals', 'שערים לפחות', 'למשל 5')}
       ${box('pct', 'אחוז דקות לפחות', 'למשל 70')}

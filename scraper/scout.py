@@ -19,9 +19,11 @@ from .contact_leagues import menu_leagues
 from .db import DB
 from .sync import SEASON_ID
 
-AGES = ("נוער", "נערים א'", "נערים ב'", "נערים ג'")
+AGES = ("נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'")
+# children's leagues are regional only (no על / לאומית / ארצית): every one of them is read
+REGIONAL_AGES = ("ילדים א'",)
 LEVELS = ("על", "לאומית", "ארצית")
-DEFAULT_LEN = {"נוער": 90, "נערים א'": 80, "נערים ב'": 80, "נערים ג'": 80}
+DEFAULT_LEN = {"נוער": 90, "נערים א'": 80, "נערים ב'": 80, "נערים ג'": 80, "ילדים א'": 80}
 BIRTH_TOP = 25          # standout players per league whose birth year is read
 MAX_BYTES = int(float(os.environ.get("SCOUT_MAX_MB", "450")) * 1_000_000)
 
@@ -40,11 +42,21 @@ class Scout:
         return self.c.bytes_received >= MAX_BYTES
 
     def leagues(self) -> list[dict]:
-        menu = menu_leagues(self.c.get(f"/leagues/league/?league_id=40&season_id={SEASON_ID}"), SEASON_ID)
+        page = self.c.get(f"/leagues/league/?league_id=40&season_id={SEASON_ID}")
+        menu = menu_leagues(page, SEASON_ID)
+        import html as H
+        for lid, txt in re.findall(rf'href="/leagues/league/\?league_id=(\d+)&(?:amp;)?season_id={SEASON_ID}"[^>]*>\s*(?:<span>)?([^<]+)<', page):
+            name = re.sub(r"\s+", " ", H.unescape(txt)).strip()
+            for age in REGIONAL_AGES:
+                base = age.split()[0]  # "ילדים"
+                if re.search(rf"{base}\s*{age.split()[1][0]}['׳]?(\s|$)", name) and "טרום" not in name and "ילדות" not in name:
+                    lst = menu.setdefault(age, {}).setdefault("אזורית", [])
+                    if int(lid) not in [x[0] for x in lst]:
+                        lst.append((int(lid), name))
         have = {l["league_id"]: l for l in self.db.select("scout_leagues", f"season_id=eq.{SEASON_ID}&select=*")}
         out, seen = [], set()
         for age in AGES:
-            for level in LEVELS:
+            for level in (("אזורית",) if age in REGIONAL_AGES else LEVELS):
                 for lid, name in menu.get(age, {}).get(level, []):
                     if lid in seen:  # the site menu lists every league twice
                         continue
