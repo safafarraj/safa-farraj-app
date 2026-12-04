@@ -242,3 +242,16 @@ nav.bottom button.on{color:var(--lime)}
 .sc-help>div{display:flex;gap:10px;align-items:flex-start}
 .sc-help>div>:first-child{flex-shrink:0;min-width:46px;text-align:center}
 .sc-help p{margin:0;font-size:14px;line-height:1.5}
+.sc-boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sc-box{display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:8px 10px}
+.sc-box span{font-size:11.5px;font-weight:700;color:var(--muted)}
+.sc-box input,.sc-box select{border:0;background:transparent;color:inherit;font-size:16px;font-weight:700;outline:0;width:100%;padding:0}
+.sc-box select option{color:#000}
+.sc-box:focus-within{border-color:var(--lime)}
+.sc-check{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.sc-check input{width:18px;height:18px}
+.sc-advsum{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sc-advsum span{font-size:12px;font-weight:700;background:rgba(200,240,60,.14);color:var(--lime);border-radius:999px;padding:4px 10px}
+.sc-advsum button{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:700;margin-inline-start:auto}
+.sc-box input::-webkit-outer-spin-button,.sc-box input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.sc-box input[type=number]{-moz-appearance:textfield}
