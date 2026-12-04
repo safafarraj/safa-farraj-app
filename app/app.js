@@ -1777,13 +1777,23 @@ async function scoutRows(age) {
   const by = {};
   for (const r of rows) if (r.birth_year) { (by[r.league_id] = by[r.league_id] || {}); by[r.league_id][r.birth_year] = (by[r.league_id][r.birth_year] || 0) + 1; }
   const main = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +Object.entries(v).sort((a, b) => b[1] - a[1])[0][0]]));
+  // a player who plays in two age groups belongs to the list of his own (younger) age group, marked as playing up;
+  // he is left out of the older age group's list (unless his birth year shows he is of that age)
+  const ix = (a) => SC_AGES.indexOf(a), here = ix(age);
+  const out = [];
   for (const r of rows) {
-    const younger = (r.other_ages || '').split(', ').some((a) => SC_AGES.indexOf(a) > SC_AGES.indexOf(r.age));
-    r.up = (r.birth_year && main[r.league_id] && r.birth_year > main[r.league_id]) || younger;
-    r.upWhy = r.birth_year && main[r.league_id] && r.birth_year > main[r.league_id] ? `יליד ${r.birth_year} בליגה של ${main[r.league_id]}` : younger ? `משחק גם ב${r.other_ages}` : '';
+    const ages = (r.other_ages || '').split(', ').filter(Boolean);
+    const older = ages.filter((a) => ix(a) >= 0 && ix(a) < here), younger = ages.some((a) => ix(a) > here);
+    const ofThisAge = r.birth_year && main[r.league_id] && r.birth_year === main[r.league_id];
+    if (younger && !ofThisAge) continue;
+    const bornLater = r.birth_year && main[r.league_id] && r.birth_year > main[r.league_id];
+    const olderPlayer = r.birth_year && main[r.league_id] && r.birth_year < main[r.league_id];
+    r.up = bornLater || (older.length > 0 && !olderPlayer);
+    r.upWhy = bornLater ? `יליד ${r.birth_year} בליגה של ${main[r.league_id]}` : r.up ? `משחק גם ב${older.join(' וב')}` : '';
+    out.push(r);
   }
-  Object.assign(S.ui.scout, { rows, rowsAge: age, at: Date.now() });
-  return rows;
+  Object.assign(S.ui.scout, { rows: out, rowsAge: age, at: Date.now() });
+  return out;
 }
 // a short league name inside an age group: "ליגה לאומית לנוער דרום" -> "לאומית דרום", "ליגת העל לנוער" -> "על"
 const scTeam = (n) => (n || '').replace(/["״]?צו פיוס["״]?/g, '').replace(/''[^']*''/g, '').replace(/\s+/g, ' ').trim();
@@ -1838,7 +1848,7 @@ route(/^\/scout$/, async () => {
     ${shown.length ? `<div class="card sc-list">${shown.map(card).join('')}</div>
       ${rows.length > shown.length ? `<button class="btn2" data-act="scMore">עוד ${Math.min(40, rows.length - shown.length)} שחקנים</button>` : ''}`
     : `<div class="card muted" style="padding:16px;font-size:14px;line-height:1.6">${all.length ? 'אין שחקנים שמתאימים לסינון.' : 'הסריקה של השנתון הזה עוד לא הסתיימה – הנתונים יופיעו כאן בקרוב.'}</div>`}
-    <div class="muted" style="font-size:11.5px;line-height:1.55">ליגות על, לאומית וארצית מאתר ההתאחדות, מתעדכן כל יום שני. <b>דקות</b> = אחוז מהדקות של הקבוצה; <b>בהרכב</b> = פתח בהרכב מתוך משחקי הקבוצה. <b>⬆ שנתון מעל</b> = צעיר משנתון הליגה או משחק גם בשנתון הצעיר.</div>
+    <div class="muted" style="font-size:11.5px;line-height:1.55">ליגות על, לאומית וארצית מאתר ההתאחדות, מתעדכן כל יום שני. <b>דקות</b> = אחוז מהדקות של הקבוצה; <b>בהרכב</b> = פתח בהרכב מתוך משחקי הקבוצה. <b>⬆ שנתון מעל</b> = צעיר משנתון הליגה, או משחק גם בשנתון המבוגר (מופיע ברשימה של השנתון שלו).</div>
   </div>`, { back: '#/', src: true });
   const mn = document.querySelector('[data-scmin]'); if (mn) mn.onchange = () => { f.min = +mn.value; f.show = 40; render(); };
   const ps = document.querySelector('[data-scpos]'); if (ps) ps.onchange = () => { f.pos = ps.value; f.show = 40; render(); };
@@ -1852,7 +1862,7 @@ actions.scF = (el) => {
 };
 actions.scHelp = () => modal(`<div class="num" style="font-size:28px">מה הסימנים אומרים</div>
   <div class="sc-help">
-    <div><span class="sc-legend-up"></span><p><b>שורה צהובה + "⬆ משחק בשנתון מעל"</b> – שחקן צעיר מהשנתון של הליגה שהוא משחק בה: שנת הלידה שלו מאוחרת מזו של רוב שחקני הליגה, או שהוא משחק גם בשנתון הצעיר יותר. אצל שחקנים עם אותה כמות שערים הוא מופיע ראשון.</p></div>
+    <div><span class="sc-legend-up"></span><p><b>שורה צהובה + "⬆ משחק בשנתון מעל"</b> – שחקן צעיר מהשנתון של הליגה שהוא משחק בה: שנת הלידה שלו מאוחרת מזו של רוב שחקני הליגה, או שהוא משחק גם בשנתון המבוגר יותר. שחקן שמשחק בשני שנתונים מופיע ברשימה של השנתון שלו. אצל שחקנים עם אותה כמות שערים הוא מופיע ראשון.</p></div>
     <div><span style="color:#FFD400;font-size:18px">★★★</span><p><b>כוכבים</b> – הדירוג שנתת לשחקן בכרטיס שלו.</p></div>
     <div><span class="sc-pos" style="font-size:12px">חלוץ</span><p><b>תגית ירוקה</b> – התפקיד שבחרת לשחקן.</p></div>
     <div><span class="sc-bar" style="width:46px;margin:8px 0 0"><i style="width:70%"></i></span><p><b>פס ירוק</b> – אחוז הדקות ששיחק מתוך הדקות של הקבוצה.</p></div>
@@ -1863,7 +1873,7 @@ actions.scHelp = () => modal(`<div class="num" style="font-size:28px">מה הס�
 actions.scMore = () => { S.ui.scoutF.show += 40; const y = scrollY; render(); setTimeout(() => scrollTo(0, y), 120); };
 actions.scOpen = async (el) => {
   const r = (S.ui.scout?.rows || []).find((x) => String(x.player_id) === el.dataset.id && String(x.league_id) === el.dataset.lg); if (!r) return;
-  const others = (S.ui.scout.rows || []).filter((x) => x.player_id === r.player_id && x.league_id !== r.league_id);
+  const others = [];
   let rating = r.rating || 0, pos = r.pos || '';
   const pct = r.minutes_pct != null ? Math.round(r.minutes_pct) : null;
   const m = modal(`<div style="display:flex;align-items:center;gap:12px">
@@ -1879,13 +1889,22 @@ actions.scOpen = async (el) => {
       <div><b>${r.starts}</b><small>פתח בהרכב</small></div>
       <div><b><span class="sc-card y"></span>${r.yellow} <span class="sc-card r"></span>${r.red}</b><small>כרטיסים</small></div>
     </div>
-    ${others.length ? `<div class="card" style="padding:10px 12px;font-size:13px;line-height:1.6">משחק גם ב${others.map((o) => `<b>${esc(o.league)}</b>: ${o.apps} הופעות · ${o.minutes} דק׳ · ${o.goals} שערים`).join('<br>')}</div>` : ''}
+    <div data-others></div>
     <div class="lbl">תפקיד<div class="sc-poslist" data-poslist>${SC_POS.map((x) => `<button type="button" class="chip${pos === x ? ' on' : ''}" data-p="${x}">${x}</button>`).join('')}</div></div>
     <div class="lbl">הדירוג שלי<div data-stars class="sc-rate">${[1, 2, 3, 4, 5].map((n) => `<span data-n="${n}" class="${n <= rating ? 'on' : ''}">★</span>`).join('')}</div></div>
     <label class="lbl">הערות סקאוטינג<textarea class="field" name="note" rows="4" style="height:auto;padding-top:10px" placeholder="עמדה, רגל, יכולות, איפה ומתי לראות אותו…">${esc(r.note || '')}</textarea></label>
     <button class="btn" data-save>שמירה</button>
     <a class="btn2" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${IFA_PLAYER(r.player_id)}" target="_blank" rel="noopener">הפרופיל באתר ההתאחדות ↗</a>
     <button class="btn2" data-close>סגירה</button>`);
+  // his games in the other leagues (also in another age group)
+  Promise.all([sb.from('scout_apps').select('minutes,goals,status,scout_games(league_id)').eq('player_id', r.player_id).in('status', ['starter', 'sub_in']),
+    sb.from('scout_leagues').select('league_id,name')]).then(([a, l]) => {
+    const el = m.querySelector('[data-others]'); if (!el || !a.data) return;
+    const nm = Object.fromEntries((l.data || []).map((x) => [x.league_id, x.name])), t = {};
+    for (const x of a.data) { const k = x.scout_games?.league_id; if (!k || k === r.league_id) continue; t[k] = t[k] || { apps: 0, min: 0, goals: 0 }; t[k].apps++; t[k].min += x.minutes; t[k].goals += x.goals; }
+    const list = Object.entries(t);
+    if (list.length) el.outerHTML = `<div class="card" style="padding:10px 12px;font-size:13px;line-height:1.6">משחק גם ב${list.map(([k, v]) => `<b>${esc(nm[k] || '')}</b>: ${v.apps} הופעות · ${v.min} דק׳ · ${v.goals} שערים`).join('<br>')}</div>`;
+  });
   // shirt number: the one he wore most this season (and the latest one when it changes)
   sb.from('scout_apps').select('shirt,game_id').eq('player_id', r.player_id).not('shirt', 'is', null).order('game_id', { ascending: false }).then(({ data }) => {
     const el = m.querySelector('[data-shirt]'); if (!el || !data?.length) return;
