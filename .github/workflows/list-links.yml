@@ -1,0 +1,32 @@
+name: List IFA links (one-off)
+on:
+  workflow_dispatch:
+    inputs:
+      path: { description: "page", required: true, default: "/" }
+      grep: { description: "regex on link text or href", required: false, default: "" }
+permissions: { contents: read }
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r scraper/requirements.txt
+      - env: { IL_PROXY: "${{ secrets.IL_PROXY }}", P: "${{ inputs.path }}", G: "${{ inputs.grep }}" }
+        run: |
+          python - <<'PY'
+          import os, re, html
+          from scraper import ifa
+          c = ifa.IFAClient()
+          h = c.get(os.environ["P"])
+          seen = set()
+          for href, txt in re.findall(r'<a[^>]+href="([^"#][^"]*)"[^>]*>(.*?)</a>', h, re.S):
+              t = re.sub(r"<[^>]+>|\s+", " ", html.unescape(txt)).strip()
+              if not t or (href, t) in seen: continue
+              seen.add((href, t))
+              if os.environ["G"] and not re.search(os.environ["G"], t + " " + href): continue
+              print("LINK", t[:80], "|", href[:160])
+          print("bytes", c.bytes_received)
+          PY
