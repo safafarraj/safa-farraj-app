@@ -18,7 +18,10 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = '/#' + ((event.notification.data && event.notification.data.url) || '/');
+  const raw = (event.notification.data && event.notification.data.url) || '/';
+  // a publication on another site (e.g. juniorleague.co.il) opens that page itself
+  if (/^https?:\/\//.test(raw)) { event.waitUntil(self.clients.openWindow(raw)); return; }
+  const url = '/#' + raw;
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of all) {

@@ -1718,10 +1718,15 @@ route(/^\/windows$/, async () => {
 function alertCard(n) {
   const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)', day_eve: 'var(--lime)', day_morning: 'var(--lime)', window: '#F5C542' }[n.kind] || 'var(--lime)';
   const when = new Date(n.scheduled_for || n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  return `<button class="card" data-go="#${esc(n.url || '/')}" style="width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;${n.read_at ? 'opacity:.75' : ''}">
-    <span class="dot" style="background:${color}"></span>
+  const ext = n.payload?.link || (/^https?:\/\//.test(n.url || '') ? n.url : '');
+  const inner = `<span class="dot" style="background:${color}"></span>
     <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="display:flex;justify-content:space-between;font-size:12px" class="muted"><b>${esc(n.title)}</b><span>${when}</span></span>
-    <span style="font-size:14px;line-height:1.45;white-space:pre-line">${esc(n.body || '')}</span></span></button>`;
+    <span style="font-size:14px;line-height:1.45;white-space:pre-line">${esc(n.body || '')}</span>
+    ${ext ? `<span class="ext-link">🔗 לפרסום המלא באתר ←</span>` : ''}</span>`;
+  const st = `width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;color:inherit;text-decoration:none;${n.read_at ? 'opacity:.75' : ''}`;
+  // publications from another site open the publication itself
+  if (ext) return `<a class="card" href="${esc(ext)}" target="_blank" rel="noopener" style="${st}">${inner}</a>`;
+  return `<button class="card" data-go="#${esc(n.url || '/')}" style="${st}">${inner}</button>`;
 }
 
 // routine alerts: shown under "כל ההתראות" and cleared at the end of each round (Monday–Sunday)
@@ -2082,7 +2087,8 @@ route(/^\/news$/, async () => {
     <div class="muted" style="font-size:12.5px;line-height:1.5">הפרסומים האחרונים של אתר ג'וניורליג (כדורגל נוער ומטה). הודעות על ביטולים, דחיות ושינויים מסומנות באדום ונשלחות גם כהתראה.</div>
     ${items.length ? items.map((n) => `<a class="card news-item${n.relevant ? ' hot' : ''}" href="${esc(n.link || '#')}" target="_blank" rel="noopener">
       <div style="display:flex;justify-content:space-between;gap:8px"><b>${n.relevant ? '❌ ' : ''}${esc(n.title)}</b><span class="muted" style="font-size:11px;flex-shrink:0">${n.published_at ? fmtDate(n.published_at.slice(0, 10)) : ''}</span></div>
-      ${n.summary ? `<div class="muted" style="font-size:12.5px;line-height:1.5;margin-top:4px">${esc(n.summary)}</div>` : ''}</a>`).join('')
+      ${n.summary ? `<div class="muted" style="font-size:12.5px;line-height:1.5;margin-top:4px">${esc(n.summary)}</div>` : ''}
+      ${n.link ? '<div class="ext-link">🔗 לפרסום המלא באתר ←</div>' : ''}</a>`).join('')
     : '<div class="card muted" style="padding:14px">עוד אין הודעות.</div>'}
     <div class="muted" style="font-size:11px">מקור: juniorleague.co.il · נבדק כל 10 דקות.</div>
   </div>`, { back: '#/alerts' });
