@@ -1778,6 +1778,9 @@ async function scoutRows(age) {
   const by = {};
   for (const r of rows) if (r.birth_year) { (by[r.league_id] = by[r.league_id] || {}); by[r.league_id][r.birth_year] = (by[r.league_id][r.birth_year] || 0) + 1; }
   const main = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +Object.entries(v).sort((a, b) => b[1] - a[1])[0][0]]));
+  // the players I marked with the quick mark
+  const { data: fl } = await sb.from('scout_notes').select('player_id').eq('flag', true);
+  const flagged = new Set((fl || []).map((x) => x.player_id));
   // how many times each player of this age group played in an older one
   const olderN = {};
   for (let from = 0; ; from += 1000) {
@@ -1797,6 +1800,7 @@ async function scoutRows(age) {
     if (younger && !ofThisAge) continue;
     const bornLater = r.birth_year && main[r.league_id] && r.birth_year > main[r.league_id];
     const olderPlayer = r.birth_year && main[r.league_id] && r.birth_year < main[r.league_id];
+    r.flag = flagged.has(r.player_id);
     r.up = bornLater || (older.length > 0 && !olderPlayer);
     // times he played up: every game in this league when he is younger than it, plus his games in older age groups
     r.upN = r.up ? (bornLater ? r.apps : 0) + (olderPlayer ? 0 : olderN[r.player_id] || 0) : 0;
@@ -1822,8 +1826,8 @@ route(/^\/scout$/, async () => {
   shell('סקאוטינג', `<div class="stack" style="gap:12px">
     <form class="sc-search sc-search-big" data-scsearch>🔍<input name="q" type="search" enterkeyhint="search" placeholder="חיפוש שחקן או קבוצה בכל השנתונים"></form>
     <p class="sec" style="margin:4px 0 0">בחירת שנתון</p>
-    <div class="sc-agegrid">${SC_AGES.map((a, i) => `<button class="sc-agetile" data-go="#/scout/${i}"><b>${a}</b><span>${per(a)} ליגות · ${a.startsWith('ילדים') ? 'ליגות אזוריות' : 'על, לאומית, ארצית'}</span><i>←</i></button>`).join('')}</div>
-    <button class="htile" data-go="#/scout/marked"><span class="htile-ic" style="color:#FFD400;font-size:22px">★</span><span style="flex:1;min-width:0"><b>השחקנים שסימנתי</b><span class="htile-sub muted">${marked ? `${marked} שחקנים עם דירוג, תפקיד או הערה` : 'שחקנים שדירגת, סימנת תפקיד או כתבת עליהם'}</span></span><span class="htile-go">←</span></button>
+    <div class="sc-agegrid">${SC_AGES.map((a, i) => `<button class="sc-agetile" data-go="#/scout/${i}"><b>${a}</b><span>${a.startsWith('ילדים') ? `${per(a)} ליגות אזוריות` : 'על · לאומית · ארצית'}</span><i>←</i></button>`).join('')}</div>
+    <button class="htile" data-go="#/scout/marked"><span class="htile-ic" style="color:#FFD400;font-size:22px">★</span><span style="flex:1;min-width:0"><b>השחקנים שסימנתי</b><span class="htile-sub muted">${marked ? `${marked} שחקנים` : 'מסמנים שחקן ב־＋ ברשימה, או מדרגים אותו בכרטיס'}</span></span><span class="htile-go">←</span></button>
     <button class="htile" data-act="scAdvAll"><span class="htile-ic" style="font-size:22px">🎯</span><span style="flex:1;min-width:0"><b>חיפוש מתקדם</b><span class="htile-sub muted">לפי שנת לידה, שערים, דקות, תפקיד ועוד – בכל השנתונים</span></span><span class="htile-go">←</span></button>
     <div class="muted" style="font-size:11.5px;line-height:1.5">כל שחקני ליגות העל, הלאומית והארצית מנוער ועד נערים ג', וכל ליגות ילדים א', מאתר ההתאחדות${last ? ` · עודכן ${fmtDateFull(last.slice(0, 10))}` : ''} · מתעדכן כל יום שני.</div>
   </div>`, { back: '#/', src: true });
@@ -1836,20 +1840,63 @@ actions.scAdvAll = () => { const f = scoutState(); scFilterSheet(() => go('#/sco
 function scoutState() {
   return S.ui.scoutF = Object.assign({ league: '', sort: 'goals', up: false, marked: false, q: '', min: 3, show: 40, pos: '', adv: {} }, S.ui.scoutF || {});
 }
-// a list: one age group (0–3), every age group (all), or the players I marked (marked)
-route(/^\/scout\/(\d|all|marked)$/, async (m) => {
-  const f = scoutState(), mode = m[1], age = /\d/.test(mode) ? SC_AGES[+mode] : null;
-  if (f.mode !== mode) { Object.assign(f, { mode, league: '', show: 40 }); if (mode !== 'all') f.q = ''; }
-  const title = age || (mode === 'marked' ? 'שסימנתי' : 'כל השנתונים');
-  shell(title, '<div class="spinner"></div>', { back: '#/scout' });
+// step 2: an age group -> its levels (על / לאומית / ארצית); children's leagues are regional, so straight to the regions
+const SC_LEVELS = [['על', 'ליגת העל'], ['לאומית', 'ליגה לאומית'], ['ארצית', 'ליגה ארצית'], ['אזורית', 'ליגות אזוריות']];
+async function scLeaguesOf(age) {
+  const { data } = await sb.from('scout_leagues').select('league_id,name,level,last_scan').eq('age', age);
+  return (data || []).sort((x, y) => x.name.localeCompare(y.name, 'he'));
+}
+const scRegion = (n) => scLeagueShort(n).replace(/^(על|לאומית|ארצית)\s*/, '') || 'כל הארץ';
+route(/^\/scout\/(\d)$/, async (m) => {
+  const i = +m[1], age = SC_AGES[i];
+  shell(age, '<div class="spinner"></div>', { back: '#/scout' });
+  const ls = await scLeaguesOf(age);
+  const levels = SC_LEVELS.filter(([v]) => ls.some((l) => l.level === v));
+  if (levels.length === 1) return location.replace(`#/scout/${i}/${encodeURIComponent(levels[0][0])}`);
+  shell(age, `<div class="stack" style="gap:12px">
+    <p class="sec" style="margin:0">בחירת ליגה</p>
+    ${levels.map(([v, l]) => { const n = ls.filter((x) => x.level === v); return `<button class="sc-step" data-go="#/scout/${i}/${encodeURIComponent(v)}"><b>${l}</b><span>${n.length === 1 ? 'ליגה אחת · כל הארץ' : `${n.length} אזורים · ${n.map((x) => scRegion(x.name)).join(', ')}`}</span><i>←</i></button>`; }).join('')}
+    <button class="sc-step sc-step-soft" data-go="#/scout/${i}/l/all"><b>כל הליגות בשנתון</b><span>כל השחקנים של ${age} ברשימה אחת</span><i>←</i></button>
+  </div>`, { back: '#/scout' });
+});
+// step 3: a level -> its regions (one league = straight to the players)
+route(/^\/scout\/(\d)\/([^/]+)$/, async (m) => {
+  const i = +m[1], age = SC_AGES[i], level = decodeURIComponent(m[2]);
+  if (level === 'all' || level === 'marked') return;
+  shell(age, '<div class="spinner"></div>', { back: `#/scout/${i}` });
+  const ls = (await scLeaguesOf(age)).filter((l) => l.level === level);
+  if (ls.length === 1) return location.replace(`#/scout/${i}/l/${ls[0].league_id}`);
+  const lname = (SC_LEVELS.find(([v]) => v === level) || [, level])[1];
+  shell(`${age} · ${lname}`, `<div class="stack" style="gap:10px">
+    <p class="sec" style="margin:0">בחירת אזור</p>
+    <div class="sc-regions">${ls.map((l) => `<button class="sc-step" data-go="#/scout/${i}/l/${l.league_id}"><b>${esc(scRegion(l.name))}</b><span>${esc(l.name)}</span><i>←</i></button>`).join('')}</div>
+    <button class="sc-step sc-step-soft" data-go="#/scout/${i}/lv/${encodeURIComponent(level)}"><b>כל האזורים</b><span>כל השחקנים של ${esc(lname)} ב${age}</span><i>←</i></button>
+  </div>`, { back: AGES_BACK(i) });
+});
+const AGES_BACK = (i) => `#/scout/${i}`;
+// step 4: the players – of one league (l/<id>), a whole level (lv/<level>), the whole age group (l/all),
+// every age group (all, from the search) or the players I marked (marked)
+route(/^\/scout\/(?:(\d)\/(l|lv)\/([^/]+)|(all|marked))$/, async (m) => {
+  const f = scoutState(), i = m[1] != null ? +m[1] : null, age = i != null ? SC_AGES[i] : null;
+  const mode = age ? `${i}/${m[2]}/${m[3]}` : m[4];
+  const leagueId = m[2] === 'l' && m[3] !== 'all' ? m[3] : '', levelOnly = m[2] === 'lv' ? decodeURIComponent(m[3]) : '';
+  if (f.mode !== mode) { Object.assign(f, { mode, league: leagueId, show: 40 }); if (mode !== 'all') f.q = ''; }
+  f.league = leagueId;
+  const back = age ? (leagueId ? `#/scout/${i}/${encodeURIComponent((S.ui.scLv || {})[leagueId] || '')}` : levelOnly ? `#/scout/${i}/${encodeURIComponent(levelOnly)}` : `#/scout/${i}`) : '#/scout';
+  shell(age || (mode === 'marked' ? 'שסימנתי' : 'כל השנתונים'), '<div class="spinner"></div>', { back });
   const A = f.adv || {};
-  const all = age ? await scoutRows(age) : (await Promise.all(SC_AGES.map(scoutRows))).flat();
+  const all0 = age ? await scoutRows(age) : (await Promise.all(SC_AGES.map(scoutRows))).flat();
+  const all = levelOnly ? all0.filter((r) => r.level === levelOnly) : all0;
   const { data: lgs } = age ? await sb.from('scout_leagues').select('league_id,name,level,last_scan').eq('age', age) : { data: [] };
   const order = { 'על': 0, 'לאומית': 1, 'ארצית': 2, 'אזורית': 3 };
   const leagues = (lgs || []).sort((x, y) => order[x.level] - order[y.level] || x.name.localeCompare(y.name, 'he'));
   S.ui.scLeagues = leagues;
-  const rows = all.filter((r) => (!f.league || String(r.league_id) === f.league) && (!f.up || r.up) && (mode !== 'marked' || r.rating || r.note || r.pos)
-    && (!f.marked || r.rating || r.note || r.pos) && (!f.pos || r.pos === f.pos)
+  S.ui.scLv = Object.fromEntries(leagues.map((l) => [String(l.league_id), l.level]));
+  const lg = leagues.find((l) => String(l.league_id) === leagueId);
+  const title = age ? (lg ? `${age} · ${scLeagueShort(lg.name).replace(/^על$/, 'ליגת העל')}` : levelOnly ? `${age} · ${(SC_LEVELS.find(([v]) => v === levelOnly) || [, levelOnly])[1]}` : age) : (mode === 'marked' ? 'שסימנתי' : 'כל השנתונים');
+  const backFix = age && leagueId ? (leagues.filter((l) => l.level === (lg || {}).level).length > 1 ? `#/scout/${i}/${encodeURIComponent((lg || {}).level)}` : `#/scout/${i}`) : back;
+  const rows = all.filter((r) => (!f.league || String(r.league_id) === f.league) && (!f.up || r.up) && (mode !== 'marked' || r.flag || r.rating || r.note || r.pos)
+    && (!f.marked || r.flag || r.rating || r.note || r.pos) && (!f.pos || r.pos === f.pos)
     && r.apps >= (mode === 'marked' ? 1 : f.min) && (!f.q || (r.name || '').includes(f.q) || (r.team_name || '').includes(f.q))
     && (!A.by || String(r.birth_year) === A.by) && (!A.goals || r.goals >= +A.goals) && (!A.pct || (r.minutes_pct || 0) >= +A.pct)
     && (!A.apps || r.apps >= +A.apps) && (!A.starts || r.starts >= +A.starts) && (!A.level || r.level === A.level)
@@ -1868,12 +1915,13 @@ route(/^\/scout\/(\d|all|marked)$/, async (m) => {
       <span class="sc-rank">${i + 1}</span>
       <span class="sc-main">
         <span class="sc-name">${esc(r.name || '')}${stars(r.rating)}${r.note && !r.rating ? ' <span class="sc-note">📝</span>' : ''}</span>
-        ${r.up ? `<span class="sc-uptag">⬆ בשנתון מעל${r.upN ? ` · ${r.upN === 1 ? 'פעם אחת' : r.upN + ' פעמים'}` : ''}</span>` : ''}
+        ${r.up ? `<span class="sc-uptag">⬆ שנתון מעל${r.upN ? ` ×${r.upN}` : ''}</span>` : ''}
         <span class="sc-sub">${r.pos ? `<span class="sc-pos">${esc(r.pos)}</span>` : ''}${esc(scTeam(r.team_name))} · ${esc(age ? scLeagueShort(r.league) : r.league)}${r.birth_year ? ` · ${r.birth_year}` : ''}</span>
         <span class="sc-bar"><i style="width:${Math.min(100, pct || 0)}%"></i></span>
       </span>
       <span class="sc-stat${hi('pct')}"><b>${pct != null ? pct + '%' : '–'}</b><small>דקות</small></span>
       <span class="sc-stat${hi('goals')}"><b>${r.goals}</b><small>שערים</small></span>
+      <span class="sc-flag${r.flag ? ' on' : ''}" data-act="scFlag" data-id="${r.player_id}" role="button" aria-label="${r.flag ? 'הסרת סימון' : 'סימון שחקן'}">${r.flag ? '🔖' : '＋'}</span>
       <span class="sc-stat${hi('starts')}${hi('min')}"><b>${f.sort === 'min' ? r.minutes : `${r.starts}/${r.team_games}`}</b><small>${f.sort === 'min' ? 'דק׳' : 'בהרכב'}</small></span>
     </button>`;
   };
@@ -1881,8 +1929,8 @@ route(/^\/scout\/(\d|all|marked)$/, async (m) => {
   const lgName = f.league ? scLeagueShort((leagues.find((l) => String(l.league_id) === f.league) || {}).name) : 'כל הליגות';
   const sortName = (SC_SORT.find(([v]) => v === sortBy) || [])[1];
   shell(title, `<div class="stack" style="gap:8px">
+    ${lg ? `<div class="muted" style="font-size:12px">${esc(lg.name)}</div>` : ''}
     <div class="sc-controls">
-      ${age ? `<button data-act="scPickLeague"><small>ליגה</small><b>${esc(lgName)}</b><i>▾</i></button>` : ''}
       <button data-act="scPickSort"><small>מיון</small><b>${sortName}</b><i>▾</i></button>
       <button class="${tags.length ? 'on' : ''}" data-act="scAdv"><small>סינון</small><b>${tags.length ? `${tags.length} פעילים` : 'הכל'}</b><i>🎯</i></button>
     </div>
@@ -1892,7 +1940,7 @@ route(/^\/scout\/(\d|all|marked)$/, async (m) => {
     ${shown.length ? `<div class="card sc-list">${shown.map(card).join('')}</div>
       ${rows.length > shown.length ? `<button class="btn2" data-act="scMore">עוד ${Math.min(40, rows.length - shown.length)} שחקנים (${shown.length} מתוך ${rows.length})</button>` : ''}`
     : `<div class="card muted" style="padding:16px;font-size:14px;line-height:1.6">${all.length ? (mode === 'marked' ? 'עוד לא סימנת שחקנים. בכרטיס של שחקן אפשר לדרג אותו, לבחור תפקיד ולכתוב הערה.' : 'אין שחקנים שמתאימים לסינון.') : 'הנתונים עוד לא נסרקו.'}</div>`}
-  </div>`, { back: '#/scout', src: true });
+  </div>`, { back: backFix, src: true });
 });
 const scTags = (f) => [...scAdvSummary(f.adv || {}), f.q && `"${f.q}"`, f.up && '⬆ שנתון מעל', f.marked && '★ שסימנתי', f.pos && `תפקיד: ${f.pos}`, f.min !== 3 && `${f.min}+ הופעות`].filter(Boolean);
 actions.scPickLeague = () => {
@@ -1959,6 +2007,14 @@ function scFilterSheet(after) {
     m.remove(); after();
   };
 }
+actions.scFlag = async (el) => {
+  const id = +el.dataset.id, pool = Object.values(S.ui.scout?.cache || {}).flatMap((c) => c.rows);
+  const on = !pool.find((x) => x.player_id === id)?.flag;
+  const { error } = await sb.from('scout_notes').upsert({ player_id: id, flag: on, updated_at: new Date().toISOString() }, { onConflict: 'player_id' });
+  if (error) return toast('שגיאה');
+  for (const x of pool) if (x.player_id === id) x.flag = on;
+  el.classList.toggle('on', on); el.textContent = on ? '🔖' : '＋'; toast(on ? 'סומן – נמצא ב"השחקנים שסימנתי"' : 'הסימון הוסר');
+};
 actions.scMore = () => { S.ui.scoutF.show += 40; const y = scrollY; render(); setTimeout(() => scrollTo(0, y), 120); };
 actions.scOpen = async (el) => {
   const pool = Object.values(S.ui.scout?.cache || {}).flatMap((c) => c.rows);
@@ -2007,7 +2063,7 @@ actions.scOpen = async (el) => {
   m.querySelectorAll('[data-poslist] button').forEach((b) => b.onclick = () => { pos = pos === b.dataset.p ? '' : b.dataset.p; m.querySelectorAll('[data-poslist] button').forEach((x) => x.classList.toggle('on', x.dataset.p === pos)); });
   m.querySelector('[data-save]').onclick = async () => {
     const note = m.querySelector('[name=note]').value.trim();
-    const res = rating || note || pos ? await sb.from('scout_notes').upsert({ player_id: r.player_id, rating: rating || null, note: note || null, pos: pos || null, updated_at: new Date().toISOString() })
+    const res = rating || note || pos || r.flag ? await sb.from('scout_notes').upsert({ player_id: r.player_id, rating: rating || null, note: note || null, pos: pos || null, flag: !!r.flag, updated_at: new Date().toISOString() })
       : await sb.from('scout_notes').delete().eq('player_id', r.player_id);
     if (res.error) return toast('שגיאה בשמירה');
     for (const x of pool) if (x.player_id === r.player_id) { x.rating = rating || null; x.note = note || null; x.pos = pos || null; }

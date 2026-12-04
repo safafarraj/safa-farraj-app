@@ -228,7 +228,7 @@ nav.bottom button.on{color:var(--lime)}
 .sc-poslist{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .sc-poslist .chip{height:34px;font-size:13px;padding:0 11px}
 .sc-row.up{background:linear-gradient(270deg,rgba(255,212,0,.16),rgba(255,212,0,.04));box-shadow:inset -4px 0 0 #FFD400}
-.sc-uptag{align-self:flex-start;font-size:10.5px;font-weight:800;color:#0C1712;background:#FFD400;border-radius:6px;padding:1px 7px;margin:1px 0}
+.sc-uptag{align-self:flex-start;white-space:nowrap;font-size:10.5px;font-weight:800;color:#0C1712;background:#FFD400;border-radius:6px;padding:1px 7px;margin:1px 0}
 .sc-upbox{border:1.5px solid #FFD400;border-radius:20px;padding:10px;background:rgba(255,212,0,.06);display:flex;flex-direction:column;gap:8px}
 .sc-upbox-h{display:flex;justify-content:space-between;align-items:center;color:#FFD400;font-size:14px;padding:0 4px}
 .sc-upbox-h span{font-size:12px;font-weight:700}
@@ -299,3 +299,14 @@ nav.bottom button.on{color:var(--lime)}
 .sc-toggle.up input{accent-color:#FFD400}
 .sc-toggle:has(input:checked){border-color:var(--lime)}
 .sc-toggle.up:has(input:checked){border-color:#FFD400;color:#FFD400}
+.sc-step{position:relative;width:100%;text-align:right;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:var(--surface);color:inherit;padding:16px 16px 16px 40px;display:flex;flex-direction:column;gap:4px}
+.sc-step b{font-size:19px;font-weight:800}
+.sc-step span{font-size:12.5px;color:var(--muted);line-height:1.4}
+.sc-step i{position:absolute;left:16px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--lime);font-size:18px}
+.sc-step-soft{background:transparent;border-style:dashed}
+.sc-regions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sc-regions .sc-step{padding:14px 12px 14px 30px}
+.sc-regions .sc-step b{font-size:16px}
+.sc-regions .sc-step i{left:10px}
+.sc-flag{flex-shrink:0;width:30px;height:30px;border-radius:10px;border:1px solid rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--muted)}
+.sc-flag.on{border-color:#FFD400;background:rgba(255,212,0,.12)}
