@@ -179,7 +179,7 @@ class Sync:
                 continue
             row = {"season_id": SEASON_ID, "ifa_team_id": team_id, "competition": "league",
                    "game_date": r.game_date.isoformat(), "kickoff_time": r.kickoff, "venue": r.venue or None,
-                   "home_team": r.home_team, "away_team": r.away_team}
+                   "home_team": r.home_team, "away_team": r.away_team, "site_note": r.note}
             if r.game_id:
                 row["ifa_game_id"] = r.game_id
                 with_id.append(row)

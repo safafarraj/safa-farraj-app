@@ -232,6 +232,7 @@ class ScheduleRow:
     venue: str
     kickoff: Optional[str]  # "HH:MM" or None when not set yet
     is_bye: bool
+    note: Optional[str] = None  # words the site shows instead of a time/result, e.g. "נדחה", "בוטל"
 
 
 def parse_team_games(html: str) -> list[ScheduleRow]:
@@ -252,7 +253,8 @@ def parse_team_games(html: str) -> list[ScheduleRow]:
         t = _text(cols[3])
         kickoff = t if re.fullmatch(r"\d{2}:\d{2}", t or "") and t != "00:00" else None
         bye = "חופשית" in (teams[0] + teams[1])
-        out.append(ScheduleRow(gid if gid and gid > 0 else None, d, teams[0], teams[1], venue, kickoff, bye))
+        note = t if t and re.search(r"[א-ת]{2}", t) else None
+        out.append(ScheduleRow(gid if gid and gid > 0 else None, d, teams[0], teams[1], venue, kickoff, bye, note))
     return out
 
 

@@ -1737,6 +1737,8 @@ const POLICY = [
   ['📊 דוח משחק', 'ברגע שכל פרטי המשחק עולים לאתר ההתאחדות: תוצאה (ניצחון בירוק, הפסד באדום), הרכב, דקות ושערים של השחקן.', 'report'],
   ['📈 כל הדוחות מוכנים', 'בימי שישי ושבת ב־20:00, אם באותו יום היו משחקים: כמה דוחות משחק מחכים לך, בנפרד לשחקנים שלי ולשחקנים במעקב.', 'reports_ready'],
   ['🗓️ סיכום שבועי', 'מיד אחרי שהמשחק האחרון של השבוע הסתיים וכל פרטיו באתר: לכל שחקן – תוצאה, דקות ושערים בכל משחק. אם לא היו משחקים – ביום ראשון ב־08:00. נשאר גלוי עד סוף המחזור הבא.', 'weekly_summary'],
+  ['❌ ביטול, דחייה או שינוי שעה של משחק', 'מיד כשאתר ההתאחדות משנה משחק של שחקן שלך: שעה חדשה, תאריך חדש, "נדחה" / "בוטל", או משחק שירד מהלוח.', 'game_change'],
+  ['📢 הודעות על ביטולים (ג\'וניורליג)', 'פרסומים של אתר ג\'וניורליג (כדורגל נוער ומטה) על ביטול או דחיית משחקים, מזג אוויר ושינויים בלוח – תוך 10 דקות מהפרסום.', 'youth_news'],
   ['🗓️ תזכורות מהיומן', 'לכל סידור ביומן לפי מה שבוחרים בו: בזמן, רבע שעה, חצי שעה, שעה, שעתיים או יום לפני. בסידור של כל היום – ב־08:00 בבוקר.', 'agenda'],
   ['🎂 ימי הולדת', 'ב־08:00 בבוקר ביום ההולדת של שחקן או של המאמן שלו (כשתאריך הלידה המלא שמור באפליקציה).', 'birthday'],
 ];
@@ -2071,6 +2073,21 @@ actions.scOpen = async (el) => {
   };
 };
 
+// ---------------------------------------------------------------- youth news (juniorleague.co.il)
+route(/^\/news$/, async () => {
+  shell('הודעות נוער', '<div class="spinner"></div>', { back: '#/alerts' });
+  const { data } = await sb.from('youth_news').select('title,link,published_at,summary,relevant').order('published_at', { ascending: false }).limit(40);
+  const items = data || [];
+  shell('הודעות נוער', `<div class="stack" style="gap:8px">
+    <div class="muted" style="font-size:12.5px;line-height:1.5">הפרסומים האחרונים של אתר ג'וניורליג (כדורגל נוער ומטה). הודעות על ביטולים, דחיות ושינויים מסומנות באדום ונשלחות גם כהתראה.</div>
+    ${items.length ? items.map((n) => `<a class="card news-item${n.relevant ? ' hot' : ''}" href="${esc(n.link || '#')}" target="_blank" rel="noopener">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>${n.relevant ? '❌ ' : ''}${esc(n.title)}</b><span class="muted" style="font-size:11px;flex-shrink:0">${n.published_at ? fmtDate(n.published_at.slice(0, 10)) : ''}</span></div>
+      ${n.summary ? `<div class="muted" style="font-size:12.5px;line-height:1.5;margin-top:4px">${esc(n.summary)}</div>` : ''}</a>`).join('')
+    : '<div class="card muted" style="padding:14px">עוד אין הודעות.</div>'}
+    <div class="muted" style="font-size:11px">מקור: juniorleague.co.il · נבדק כל 10 דקות.</div>
+  </div>`, { back: '#/alerts' });
+});
+
 // ---------------------------------------------------------------- calendar
 // the agent's own entries + every game picked for "הלוח שלי" (read live from the board, so it is always in sync)
 const MONTHS_HE = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
@@ -2199,6 +2216,7 @@ route(/^\/alerts$/, async () => {
   shell('מרכז התראות', `<div class="stack">
     <div class="seg"><button class="${t === 'all' ? 'on' : ''}" data-act="alertsTab" data-t="all">כל ההתראות</button><button class="${t === 'imp' ? 'on' : ''}" data-act="alertsTab" data-t="imp">⭐ התראות חשובות</button></div>
     <div class="muted" style="font-size:12px">${t === 'all' ? 'התראות המחזור הנוכחי (שני עד ראשון). בסוף כל מחזור הן נמחקות – החשובות נשמרות בלשונית השנייה.' : 'חוזים שמסתיימים, השאלות, החלפת מאמן או קבוצה, דקות בחוזה, שחקן שלא שותף במשחקים.'}</div>
+    <button class="htile" data-go="#/news"><span class="htile-ic" style="font-size:20px">📢</span><span style="flex:1;min-width:0"><b>הודעות נוער – ביטולים ושינויים</b><span class="htile-sub muted">הפרסומים האחרונים של אתר ג'וניורליג</span></span><span class="htile-go">←</span></button>
     <div id="alist" class="stack"><div class="spinner"></div></div></div>`, { back: true });
   const imp = `(${IMPORTANT.join(',')})`;
   let q = sb.from('notifications').select('*').or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`);

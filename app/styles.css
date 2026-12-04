@@ -310,3 +310,6 @@ nav.bottom button.on{color:var(--lime)}
 .sc-regions .sc-step i{left:10px}
 .sc-flag{flex-shrink:0;width:30px;height:30px;border-radius:10px;border:1px solid rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--muted)}
 .sc-flag.on{border-color:#FFD400;background:rgba(255,212,0,.12)}
+.news-item{display:block;padding:12px 14px;color:inherit;text-decoration:none}
+.news-item b{font-size:14.5px;line-height:1.4}
+.news-item.hot{border:1px solid rgba(255,80,80,.45)}
