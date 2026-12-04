@@ -1778,6 +1778,14 @@ async function scoutRows(age) {
   const by = {};
   for (const r of rows) if (r.birth_year) { (by[r.league_id] = by[r.league_id] || {}); by[r.league_id][r.birth_year] = (by[r.league_id][r.birth_year] || 0) + 1; }
   const main = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +Object.entries(v).sort((a, b) => b[1] - a[1])[0][0]]));
+  // how many times each player of this age group played in an older one
+  const olderN = {};
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.rpc('scout_older_apps', { p_age: age }).order('player_id').range(from, from + 999);
+    if (error || !data) break;
+    for (const x of data) olderN[x.player_id] = x.older_apps;
+    if (data.length < 1000) break;
+  }
   // a player who plays in two age groups belongs to the list of his own (younger) age group, marked as playing up;
   // he is left out of the older age group's list (unless his birth year shows he is of that age)
   const ix = (a) => SC_AGES.indexOf(a), here = ix(age);
@@ -1790,6 +1798,8 @@ async function scoutRows(age) {
     const bornLater = r.birth_year && main[r.league_id] && r.birth_year > main[r.league_id];
     const olderPlayer = r.birth_year && main[r.league_id] && r.birth_year < main[r.league_id];
     r.up = bornLater || (older.length > 0 && !olderPlayer);
+    // times he played up: every game in this league when he is younger than it, plus his games in older age groups
+    r.upN = r.up ? (bornLater ? r.apps : 0) + (olderPlayer ? 0 : olderN[r.player_id] || 0) : 0;
     r.upWhy = bornLater ? `יליד ${r.birth_year} בליגה של ${main[r.league_id]}` : r.up ? `משחק גם ב${older.join(' וב')}` : '';
     out.push(r);
   }
@@ -1843,7 +1853,7 @@ route(/^\/scout\/(\d|all|marked)$/, async (m) => {
     && r.apps >= (mode === 'marked' ? 1 : f.min) && (!f.q || (r.name || '').includes(f.q) || (r.team_name || '').includes(f.q))
     && (!A.by || String(r.birth_year) === A.by) && (!A.goals || r.goals >= +A.goals) && (!A.pct || (r.minutes_pct || 0) >= +A.pct)
     && (!A.apps || r.apps >= +A.apps) && (!A.starts || r.starts >= +A.starts) && (!A.level || r.level === A.level)
-    && (!A.team || (r.team_name || '').includes(A.team)) && (!A.rating || (r.rating || 0) >= +A.rating));
+    && (!A.team || (r.team_name || '').includes(A.team)) && (!A.rating || (r.rating || 0) >= +A.rating) && (!A.upn || (r.upN || 0) >= +A.upn));
   const key = { pct: (r) => (r.minutes_pct || 0) * 1000 + r.goals, goals: (r) => r.goals * 1e7 + (r.up ? 1e6 : 0) + r.minutes, min: (r) => r.minutes, starts: (r) => r.starts * 1e5 + r.minutes }[f.sort];
   rows.sort((a, b) => key(b) - key(a));
   const shown = rows.slice(0, f.show);
@@ -1855,7 +1865,7 @@ route(/^\/scout\/(\d|all|marked)$/, async (m) => {
       <span class="sc-rank">${i + 1}</span>
       <span class="sc-main">
         <span class="sc-name">${esc(r.name || '')}${stars(r.rating)}${r.note && !r.rating ? ' <span class="sc-note">📝</span>' : ''}</span>
-        ${r.up ? '<span class="sc-uptag">⬆ משחק בשנתון מעל</span>' : ''}
+        ${r.up ? `<span class="sc-uptag">⬆ בשנתון מעל${r.upN ? ` · ${r.upN === 1 ? 'פעם אחת' : r.upN + ' פעמים'}` : ''}</span>` : ''}
         <span class="sc-sub">${r.pos ? `<span class="sc-pos">${esc(r.pos)}</span>` : ''}${esc(scTeam(r.team_name))} · ${esc(age ? scLeagueShort(r.league) : r.league)}${r.birth_year ? ` · ${r.birth_year}` : ''}</span>
         <span class="sc-bar"><i style="width:${Math.min(100, pct || 0)}%"></i></span>
       </span>
@@ -1904,7 +1914,7 @@ actions.scHelp = () => modal(`<div class="num" style="font-size:28px">מה הס�
     <div><span>📝</span><p>כתבת הערת סקאוטינג על השחקן.</p></div>
   </div>
   <button class="btn2" data-close>סגירה</button>`);
-const scAdvSummary = (A) => [A.by && `יליד ${A.by}`, A.level && `ליגת ${A.level}`, A.goals && `${A.goals}+ שערים`, A.pct && `${A.pct}%+ דקות`,
+const scAdvSummary = (A) => [A.upn && `${A.upn}+ פעמים בשנתון מעל`, A.by && `יליד ${A.by}`, A.level && `ליגת ${A.level}`, A.goals && `${A.goals}+ שערים`, A.pct && `${A.pct}%+ דקות`,
   A.apps && `${A.apps}+ הופעות`, A.starts && `${A.starts}+ בהרכב`, A.team && `קבוצה: ${A.team}`, A.rating && `${A.rating}+ ★`].filter(Boolean);
 actions.scAdvClear = () => { Object.assign(S.ui.scoutF, { adv: {}, pos: '', min: 3, show: 40, up: false, marked: false, q: '' }); render(); };
 actions.scAdv = () => scFilterSheet(() => render());
@@ -1923,6 +1933,7 @@ function scFilterSheet(after) {
     <div class="sc-boxes">
       ${sel('by', 'שנת לידה', years.map((y) => [y, y]))}
       ${sel('level', 'רמת ליגה', [['על', 'על'], ['לאומית', 'לאומית'], ['ארצית', 'ארצית']])}
+      ${box('upn', 'פעמים בשנתון מעל לפחות', 'למשל 3')}
       ${box('goals', 'שערים לפחות', 'למשל 5')}
       ${box('pct', 'אחוז דקות לפחות', 'למשל 70')}
       ${box('apps', 'הופעות לפחות', 'למשל 5')}
@@ -1955,7 +1966,7 @@ actions.scOpen = async (el) => {
       <div class="sc-avatar">${esc(scInitials(r.name))}</div>
       <div style="flex:1;min-width:0"><div class="num" style="font-size:30px">${esc(r.name || '')}</div>
       <div class="muted" style="font-size:13px">${esc(scTeam(r.team_name))} · ${esc(r.league)}</div></div></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="sc-pill" data-shirt hidden></span>${r.pos ? `<span class="sc-pill" style="background:var(--lime);color:var(--bg)">${esc(r.pos)}</span>` : ''}${r.birth_year ? `<span class="sc-pill">יליד ${r.birth_year}</span>` : ''}${r.up ? `<span class="sc-pill sc-pill-up">⬆ שנתון מעל · ${esc(r.upWhy)}</span>` : ''}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="sc-pill" data-shirt hidden></span>${r.pos ? `<span class="sc-pill" style="background:var(--lime);color:var(--bg)">${esc(r.pos)}</span>` : ''}${r.birth_year ? `<span class="sc-pill">יליד ${r.birth_year}</span>` : ''}${r.up ? `<span class="sc-pill sc-pill-up">⬆ שנתון מעל · ${esc(r.upWhy)}${r.upN ? ` · ${r.upN} פעמים` : ''}</span>` : ''}</div>
     <div class="sc-grid">
       <div><b>${pct != null ? pct + '%' : '–'}</b><small>מהדקות של הקבוצה</small></div>
       <div><b>${r.goals}</b><small>שערים</small></div>
