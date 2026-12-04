@@ -273,3 +273,29 @@ nav.bottom button.on{color:var(--lime)}
 .sc-meta button{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px}
 .sc-meta button b{color:var(--muted);font-size:14px}
 .sc-meta .sc-legend-up{width:14px;height:14px}
+.sc-search-big{height:50px;font-size:16px;border-radius:16px}
+.sc-search-big input{font-size:16px}
+.sc-agegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sc-agetile{position:relative;text-align:right;border:1px solid rgba(255,255,255,.1);border-radius:20px;background:var(--surface);color:inherit;padding:16px 14px;height:104px;display:flex;flex-direction:column;justify-content:space-between}
+.sc-agetile b{font-family:Karantina,Rubik,sans-serif;font-size:34px;line-height:1;color:var(--lime)}
+.sc-agetile span{font-size:11.5px;color:var(--muted);font-weight:600}
+.sc-agetile i{position:absolute;left:14px;top:14px;font-style:normal;color:var(--muted)}
+.sc-controls{display:flex;gap:8px}
+.sc-controls button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;position:relative;text-align:right;border:1px solid rgba(255,255,255,.12);background:var(--surface);color:inherit;border-radius:14px;padding:7px 12px 8px}
+.sc-controls button small{font-size:10.5px;color:var(--muted);font-weight:700}
+.sc-controls button b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.sc-controls button i{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-size:13px}
+.sc-controls button.on{border-color:var(--lime)}
+.sc-controls button.on b{color:var(--lime)}
+.sc-picklist{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto}
+.sc-picklist button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:right;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:inherit;border-radius:14px;padding:12px 14px;font-size:15px;font-weight:700}
+.sc-picklist button span{display:flex;flex-direction:column;gap:2px}
+.sc-picklist button small{font-size:12px;color:var(--muted);font-weight:500}
+.sc-picklist button.on{border-color:var(--lime);color:var(--lime)}
+.sc-picklist button i{font-style:normal}
+.sc-toggles{display:flex;gap:8px;flex-wrap:wrap}
+.sc-toggle{flex:1;min-width:140px;display:flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 12px;font-size:13.5px;font-weight:700}
+.sc-toggle input{width:18px;height:18px;accent-color:var(--lime)}
+.sc-toggle.up input{accent-color:#FFD400}
+.sc-toggle:has(input:checked){border-color:var(--lime)}
+.sc-toggle.up:has(input:checked){border-color:#FFD400;color:#FFD400}
