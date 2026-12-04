@@ -1854,10 +1854,13 @@ route(/^\/scout\/(\d|all|marked)$/, async (m) => {
     && (!A.by || String(r.birth_year) === A.by) && (!A.goals || r.goals >= +A.goals) && (!A.pct || (r.minutes_pct || 0) >= +A.pct)
     && (!A.apps || r.apps >= +A.apps) && (!A.starts || r.starts >= +A.starts) && (!A.level || r.level === A.level)
     && (!A.team || (r.team_name || '').includes(A.team)) && (!A.rating || (r.rating || 0) >= +A.rating) && (!A.upn || (r.upN || 0) >= +A.upn));
-  const key = { pct: (r) => (r.minutes_pct || 0) * 1000 + r.goals, goals: (r) => r.goals * 1e7 + (r.up ? 1e6 : 0) + r.minutes, min: (r) => r.minutes, starts: (r) => r.starts * 1e5 + r.minutes }[f.sort];
+  // children's leagues: the site records no goals – a goals order would be meaningless there, so minutes % is used
+  const noGoals = all.length > 0 && !all.some((r) => r.goals > 0);
+  const sortBy = noGoals && f.sort === 'goals' ? 'pct' : f.sort;
+  const key = { pct: (r) => (r.minutes_pct || 0) * 1000 + r.goals + (r.up ? 0.5 : 0), goals: (r) => r.goals * 1e7 + (r.up ? 1e6 : 0) + r.minutes, min: (r) => r.minutes, starts: (r) => r.starts * 1e5 + r.minutes }[sortBy];
   rows.sort((a, b) => key(b) - key(a));
   const shown = rows.slice(0, f.show);
-  const hi = (k) => (f.sort === k ? ' sc-hi' : '');
+  const hi = (k) => (sortBy === k ? ' sc-hi' : '');
   const stars = (n) => (n ? `<span class="sc-stars">${'★'.repeat(n)}</span>` : '');
   const card = (r, i) => {
     const pct = r.minutes_pct != null ? Math.round(r.minutes_pct) : null;
@@ -1876,7 +1879,7 @@ route(/^\/scout\/(\d|all|marked)$/, async (m) => {
   };
   const tags = scTags(f);
   const lgName = f.league ? scLeagueShort((leagues.find((l) => String(l.league_id) === f.league) || {}).name) : 'כל הליגות';
-  const sortName = (SC_SORT.find(([v]) => v === f.sort) || [])[1];
+  const sortName = (SC_SORT.find(([v]) => v === sortBy) || [])[1];
   shell(title, `<div class="stack" style="gap:8px">
     <div class="sc-controls">
       ${age ? `<button data-act="scPickLeague"><small>ליגה</small><b>${esc(lgName)}</b><i>▾</i></button>` : ''}
@@ -1884,6 +1887,7 @@ route(/^\/scout\/(\d|all|marked)$/, async (m) => {
       <button class="${tags.length ? 'on' : ''}" data-act="scAdv"><small>סינון</small><b>${tags.length ? `${tags.length} פעילים` : 'הכל'}</b><i>🎯</i></button>
     </div>
     ${tags.length ? `<div class="sc-advsum">${tags.map((t) => `<span>${esc(t)}</span>`).join('')}<button data-act="scAdvClear">ניקוי ✕</button></div>` : ''}
+    ${noGoals ? '<div class="muted" style="font-size:12px">בליגות הילדים ההתאחדות לא רושמת שערים, לכן הרשימה ממוינת לפי אחוז דקות.</div>' : ''}
     <div class="sc-meta"><span><b>${rows.length}</b> שחקנים</span><button data-act="scHelp"><span class="sc-legend-up"></span>בשנתון מעל <b>ⓘ</b></button></div>
     ${shown.length ? `<div class="card sc-list">${shown.map(card).join('')}</div>
       ${rows.length > shown.length ? `<button class="btn2" data-act="scMore">עוד ${Math.min(40, rows.length - shown.length)} שחקנים (${shown.length} מתוך ${rows.length})</button>` : ''}`
