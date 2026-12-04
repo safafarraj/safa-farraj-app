@@ -255,3 +255,21 @@ nav.bottom button.on{color:var(--lime)}
 .sc-advsum button{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:700;margin-inline-start:auto}
 .sc-box input::-webkit-outer-spin-button,.sc-box input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .sc-box input[type=number]{-moz-appearance:textfield}
+.sc-head{position:sticky;top:calc(var(--safe-top) + 56px);z-index:3;background:var(--bg);padding:2px 0 8px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 10px -10px rgba(0,0,0,.6)}
+.sc-searchrow{display:flex;gap:8px}
+.sc-searchrow .sc-search{flex:1}
+.sc-search input::-webkit-search-cancel-button{filter:invert(1)}
+.sc-filterbtn{flex-shrink:0;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:transparent;color:inherit;font-weight:800;font-size:14px;padding:0 12px;display:flex;align-items:center;gap:6px}
+.sc-filterbtn.on{border-color:var(--lime);color:var(--lime)}
+.sc-filterbtn i{font-style:normal;background:var(--lime);color:var(--bg);border-radius:999px;min-width:18px;height:18px;font-size:11px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
+.sc-chips .chip{height:34px;font-size:13px;padding:0 12px;flex-shrink:0}
+.sc-upchip.on{background:#FFD400;border-color:#FFD400;color:#0C1712}
+.sc-div{flex-shrink:0;width:1px;align-self:stretch;background:rgba(255,255,255,.15);margin:4px 2px}
+.sc-sort{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--surface);border-radius:12px;padding:3px}
+.sc-sort button{border:0;background:transparent;color:var(--muted);font-size:13px;font-weight:800;padding:7px 0;border-radius:9px}
+.sc-sort button.on{color:var(--bg);background:var(--lime)}
+.sc-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}
+.sc-meta b{color:var(--ink)}
+.sc-meta button{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px}
+.sc-meta button b{color:var(--muted);font-size:14px}
+.sc-meta .sc-legend-up{width:14px;height:14px}
