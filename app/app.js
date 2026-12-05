@@ -2322,7 +2322,8 @@ route(/^\/settings$/, async () => {
     <p class="sec">התראות לטלפון</p>
     ${!standalone ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6">כדי לקבל התראות באייפון, צריך קודם להתקין את האפליקציה:<br>1. בספארי, לחץ על כפתור <b>השיתוף</b> (ריבוע עם חץ).<br>2. בחר <b>"הוספה למסך הבית"</b>.<br>3. פתח את האפליקציה מהאייקון החדש, וחזור לכאן.</div>`
     : `<div class="card" style="padding:14px;font-size:14px">${perm === 'granted' && subs?.length ? '✅ ההתראות פעילות במכשיר הזה.' : 'ההתראות עדיין לא הופעלו במכשיר הזה.'}</div>
-       <button class="btn" data-act="enablePush">${perm === 'granted' && subs?.length ? 'הפעלה מחדש' : 'הפעלת התראות'}</button>`}
+       <button class="btn" data-act="enablePush">${perm === 'granted' && subs?.length ? 'חיבור מחדש של ההתראות' : 'הפעלת התראות'}</button>
+       ${perm === 'granted' && subs?.length ? '<button class="btn2" data-act="testPush">🔔 שליחת התראת בדיקה</button>' : ''}`}
     <div class="muted" style="font-size:12px">מכשירים רשומים: ${subs?.length || 0}</div>
     <p class="sec">סנכרון מול ההתאחדות</p>
     <div class="card" style="padding:14px;font-size:14px">עדכון אחרון: ${last?.value?.at ? new Date(last.value.at + 'Z').toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }) : '-'}<br><span class="muted" style="font-size:12px">הנתונים מתעדכנים אוטומטית כל 10 דקות.</span></div>
@@ -2344,13 +2345,26 @@ actions.enablePush = async () => {
     const { data } = await sb.from('app_state').select('value').eq('key', 'vapid_public_key').maybeSingle();
     if (!data?.value) return toast('השרת עוד מכין את ההתראות – נסה שוב בעוד 10 דקות');
     const reg = await navigator.serviceWorker.ready;
+    // always start from a fresh connection: an old one can be accepted by Apple and still never show on the phone
+    const old = await reg.pushManager.getSubscription();
+    if (old) {
+      await sb.from('push_subscriptions').delete().eq('endpoint', old.endpoint);
+      await old.unsubscribe().catch(() => {});
+    }
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(data.value) });
     const j = sub.toJSON();
     const { error } = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, keys: j.keys, device_label: navigator.userAgent.includes('iPhone') ? 'iPhone' : 'דפדפן' }, { onConflict: 'endpoint' });
     if (error) throw error;
-    toast('ההתראות הופעלו ✅'); render();
+    await sendTestPush();
+    toast('ההתראות הופעלו ✅ התראת בדיקה תגיע תוך דקה'); render();
   } catch (e) { toast('לא הצלחתי להפעיל התראות'); console.error(e); }
 };
+async function sendTestPush() {
+  const t = new Date().toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' });
+  await sb.from('notifications').insert({ kind: 'test', audience: 'mine', title: '🔔 בדיקת התראות', body: `נשלח ב־${t}. אם זה הופיע על המסך – ההתראות לטלפון עובדות ✅`,
+    url: '/settings', dedupe_key: 'push_test:' + Date.now(), scheduled_for: new Date().toISOString(), payload: {} });
+}
+actions.testPush = async () => { await sendTestPush(); toast('נשלחה התראת בדיקה – היא תגיע תוך דקה'); };
 actions.logout = async () => { await sb.auth.signOut(); location.hash = '#/'; location.reload(); };
 
 // ---------------------------------------------------------------- login
