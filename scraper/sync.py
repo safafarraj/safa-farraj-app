@@ -214,6 +214,8 @@ class Sync:
         upd = datetime.fromisoformat(g["updated_at"].replace("Z", "+00:00")).astimezone(self.now.tzinfo)
         age = self.now - upd
         if g["details_complete"]:
+            if not g.get("details_at") and gd >= self.today - timedelta(days=14):
+                return True  # one read to store the full game page (line-ups etc.) for the app's game screen
             return gd >= self.today - timedelta(days=2) and age > timedelta(hours=6)
         if gd < self.today:
             return gd >= self.today - timedelta(days=7) and age > timedelta(minutes=30)
@@ -229,7 +231,7 @@ class Sync:
         """Map ifa_game_id -> context for games whose details we need now."""
         team_ids = {p["ifa_team_id"] for p in self.players if p.get("ifa_team_id")}
         known = {g["ifa_game_id"]: g for g in self.db.select(
-            "games", f"season_id=eq.{SEASON_ID}&ifa_game_id=not.is.null&select=id,ifa_game_id,ifa_team_id,game_date,kickoff_time,status,details_complete,competition,updated_at")}
+            "games", f"season_id=eq.{SEASON_ID}&ifa_game_id=not.is.null&select=id,ifa_game_id,ifa_team_id,game_date,kickoff_time,status,details_complete,competition,updated_at,details_at")}
         wanted: dict[int, dict] = {}
         for gid, g in known.items():
             if g["ifa_team_id"] in team_ids and (self.full and not g["details_complete"] and g["game_date"] <= self.today.isoformat() or self._due(g)):
@@ -297,6 +299,15 @@ class Sync:
                "home_score": g.home_score, "away_score": g.away_score, "status": status, "details_complete": complete,
                "home_coach": g.home_coach or None, "away_coach": g.away_coach or None,
                "updated_at": datetime.utcnow().isoformat()}
+        if g.players or g.home_coach or g.away_coach:
+            # everything the IFA game page shows (both line-ups, benches, goals, cards, subs, coaches) for the game screen in the app
+            row["details"] = {
+                "title": g.competition_title,
+                "home": {"team_id": g.home_team_id, "coach": g.home_coach or None},
+                "guest": {"team_id": g.away_team_id, "coach": g.away_coach or None},
+                "players": [{"id": x.ifa_player_id, "side": x.side, "st": x.status, "no": x.shirt, "name": x.name,
+                             "c": x.captain, "ev": [[k, m] for k, m in x.events]} for x in g.players]}
+            row["details_at"] = datetime.utcnow().isoformat()
         saved = self.db.upsert("games", row, "ifa_game_id")
         game_row_id = saved[0]["id"]
 
@@ -409,15 +420,15 @@ class Sync:
             mins_txt = "" if status_p in ("played", "not_in_squad", "bench") else f" · {mins} דק'"
             self.notify("report", f"📊 דוח משחק · {p['name']}",
                         f"{p.get('league_name') or ''} · נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role}{mins_txt}{extra} · ללא תוצאה (ליגת ילדים)",
-                        f"report:{gid}:{p['id']}", p, f"/player/{p['id']}/games", {"result": None})
+                        f"report:{gid}:{p['id']}", p, f"/g/{gid}", {"result": None, "ifa_game_id": gid})
             return
         res = "ניצחון" if ours > theirs else "הפסד" if ours < theirs else "תיקו"
         extra = f" · {goals} שערים" if goals > 1 else (" · שער" if goals == 1 else "")
         cards = (" · 🟨" if gprow["yellow_cards"] else "") + (" · 🟥" if gprow["red_cards"] else "")
         self.notify("report", f"📊 דוח משחק · {p['name']} · {res} {ours}:{theirs}",
                     f"{p.get('league_name') or ''} · נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role} · {mins} דק'{extra}{cards}",
-                    f"report:{gid}:{p['id']}", p, f"/player/{p['id']}/games",
-                    {"result": res, "ours": ours, "theirs": theirs})
+                    f"report:{gid}:{p['id']}", p, f"/g/{gid}",
+                    {"result": res, "ours": ours, "theirs": theirs, "ifa_game_id": gid})
 
     def check_coach(self, team_id: int, coach: str, g: ifa.GameDetails, status: str) -> None:
         if not coach or status == "scheduled" or "*" in coach:  # the site hides some names as *****

@@ -12,6 +12,9 @@ let recoveryMode = RECOVERY && !LINK_ERROR;
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
 const $app = document.getElementById('app');
+// the games list without the heavy full-page details (those are read per game, on the game screen)
+const GAME_COLS = 'id,round,venue,status,away_team,game_date,season_id,site_note,away_coach,away_score,home_coach,home_score,home_team,updated_at,competition,ifa_game_id,ifa_team_id,kickoff_time,competition_name,details_complete,details_at';
+const IFA_GAME = (g) => `https://www.football.org.il/leagues/games/game/?season_id=${g.season_id || 28}&game_id=${g.ifa_game_id}`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'שישי', 'שבת'];
 const fmtDate = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}`; };
@@ -110,7 +113,7 @@ async function loadCore() {
   const [p, l, g, gp, ps, nc, op, mg, cc, cs, n] = await Promise.all([
     sb.from('players').select('*').eq('active', true).order('id'),
     fetchAll(() => sb.from('leagues').select('*').order('id')),
-    fetchAll(() => sb.from('games').select('*').order('game_date').order('kickoff_time', { nullsFirst: true }).order('id')),
+    fetchAll(() => sb.from('games').select(GAME_COLS).order('game_date').order('kickoff_time', { nullsFirst: true }).order('id')),
     fetchAll(() => sb.from('game_players').select('*').order('id')),
     fetchAll(() => sb.from('player_seasons').select('*').order('season_id', { ascending: false }).order('id')),
     sb.from('network_contacts').select('*').order('club').order('name'),
@@ -634,6 +637,8 @@ actions.game = (el) => {
     <label class="lbl" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" name="excluded_from_contract" ${gp.excluded_from_contract ? 'checked' : ''} style="width:22px;height:22px">לא לספור את המשחק בחישוב דקות החוזה (פציעה, נבחרת...)</label>
     <button class="btn" data-save>שמירה</button>` : ''}
     ${g.status !== 'final' ? `<a class="btn2" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit" href="${icsHref(p, g)}" download="game.ics">+ הוספה ליומן</a>` : ''}
+    <button class="btn2" data-go="#/game/${g.id}" data-close>כל פרטי המשחק (הרכבים, שערים, כרטיסים)</button>
+    ${g.ifa_game_id ? `<a class="btn2" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit" href="${IFA_GAME(g)}" target="_blank" rel="noopener">לדף המשחק באתר ההתאחדות ↗</a>` : ''}
     <button class="btn2" data-close>סגירה</button>`);
   const save = m.querySelector('[data-save]');
   if (save) save.onclick = async () => {
@@ -642,6 +647,49 @@ actions.game = (el) => {
     if (error) return toast('שגיאה בשמירה'); Object.assign(gp, vals); m.remove(); toast('נשמר'); render();
   };
 };
+
+// ---------------------------------------------------------------- game screen (as on the IFA game page)
+const EV_ICON = { goal: '⚽', penalty_goal: '⚽(פ)', own_goal: '⚽(ע)', yellow: '🟨', second_yellow: '🟨🟥', red: '🟥', sub_in: '🔼', sub_out: '🔽' };
+async function gameScreen(q) {
+  shell('פרטי המשחק', '<div class="spinner"></div>', { back: true });
+  const { data: g } = await q;
+  if (!g) return shell('פרטי המשחק', '<div class="card muted" style="padding:14px">המשחק לא נמצא.</div>', { back: true });
+  const d = g.details || {};
+  const ours = new Set(S.players.map((p) => p.ifa_player_id));
+  const ourNames = Object.fromEntries(S.players.map((p) => [p.ifa_player_id, p]));
+  const score = g.home_score == null ? (g.status === 'final' ? '<span class="muted" style="font-size:14px">ללא תוצאה</span>' : '<span class="muted" style="font-size:18px">–</span>')
+    : `<span class="num" style="font-size:44px" dir="ltr">${g.away_score} : ${g.home_score}</span>`;
+  const pl = (x) => {
+    const mine = ours.has(x.id);
+    const ev = (x.ev || []).filter(([k]) => k !== 'sub_in' || x.st === 'sub_in').map(([k, m]) => `<span class="gev">${EV_ICON[k] || k}${m != null ? ` ${m}'` : ''}</span>`).join('');
+    const inner = `<span class="gno">${esc(x.no || '')}</span><span class="gname">${esc(x.name)}${x.c ? ' <span class="muted">(C)</span>' : ''}</span><span class="gevs">${ev}</span>`;
+    return mine ? `<div class="gpl mine" data-go="#/player/${ourNames[x.id].id}">${inner}</div>` : `<div class="gpl">${inner}</div>`;
+  };
+  const side = (s, team) => {
+    const ps = (d.players || []).filter((x) => x.side === s);
+    const grp = (st, label) => { const a = ps.filter((x) => x.st === st); return a.length ? `<div class="gsub muted">${label}</div>${a.map(pl).join('')}` : ''; };
+    const coach = d[s]?.coach || (s === 'home' ? g.home_coach : g.away_coach);
+    return `<div class="card gside"><div class="gteam">${esc(team)}</div>
+      ${ps.length ? grp('starter', 'הרכב פותח') + grp('sub_in', 'מחליפים שנכנסו') + grp('bench', 'ספסל') : '<div class="muted" style="font-size:13px;padding:6px 0">ההרכב עוד לא פורסם באתר ההתאחדות</div>'}
+      ${coach ? `<div class="gsub muted">מאמן</div><div class="gpl gcoach"><span class="gname">${esc(coach)}</span></div>` : ''}</div>`;
+  };
+  const goals = (d.players || []).flatMap((x) => (x.ev || []).filter(([k]) => /goal/.test(k)).map(([k, m]) => ({ x, k, m }))).sort((a, b) => (a.m ?? 999) - (b.m ?? 999));
+  shell('פרטי המשחק', `<div class="stack">
+    <div class="card" style="padding:16px;text-align:center;display:flex;flex-direction:column;gap:8px">
+      <div class="muted" style="font-size:12.5px">${esc(g.competition_name || d.title || '')}</div>
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px">
+        <b style="font-size:15px;line-height:1.3">${esc(g.home_team)}</b>${score}<b style="font-size:15px;line-height:1.3">${esc(g.away_team)}</b></div>
+      <div class="muted" style="font-size:12.5px">יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}${g.kickoff_time ? ' · ' + g.kickoff_time.slice(0, 5) : ''}${g.venue ? ' · ' + esc(g.venue) : ''}</div>
+      ${g.site_note ? `<div style="color:var(--red);font-size:13px;font-weight:700">${esc(g.site_note)}</div>` : ''}
+      ${goals.length ? `<div class="gscorers">${goals.map(({ x, k, m }) => `<span>${EV_ICON[k]} ${esc(x.name)}${m != null ? ` ${m}'` : ''} <span class="muted">(${x.side === 'home' ? esc(g.home_team) : esc(g.away_team)})</span></span>`).join('')}</div>` : ''}
+    </div>
+    ${g.ifa_game_id ? `<a class="btn" href="${IFA_GAME(g)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">לדף המשחק באתר ההתאחדות ↗</a>` : ''}
+    ${!g.details && g.status !== 'scheduled' ? '<div class="muted" style="font-size:12.5px">ההרכבים המלאים של המשחק הזה ייטענו מאתר ההתאחדות בסנכרון הקרוב. עד אז אפשר לראות אותם בקישור.</div>' : ''}
+    ${g.details ? side('home', g.home_team) + side('guest', g.away_team) + '<div class="muted" style="font-size:11.5px">השחקנים שלך מסומנים בירוק · ⚽ שער · 🟨 צהוב · 🟥 אדום · 🔼 נכנס · 🔽 יצא · מקור: football.org.il</div>' : ''}
+  </div>`, { back: true });
+}
+route(/^\/game\/(\d+)$/, (m) => gameScreen(sb.from('games').select('*').eq('id', +m[1]).maybeSingle()));
+route(/^\/g\/(\d+)$/, (m) => gameScreen(sb.from('games').select('*').eq('ifa_game_id', +m[1]).limit(1).maybeSingle()));
 
 function icsHref(p, g) {
   const v = perspective(p, g);
@@ -1726,7 +1774,12 @@ function alertCard(n) {
   const st = `width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;color:inherit;text-decoration:none;${n.read_at ? 'opacity:.75' : ''}`;
   // publications from another site open the publication itself
   if (ext) return `<a class="card" href="${esc(ext)}" target="_blank" rel="noopener" style="${st}">${inner}</a>`;
-  return `<button class="card" data-go="#${esc(n.url || '/')}" style="${st}">${inner}</button>`;
+  // day / week digests list several games: one button per game opens its game screen
+  const gids = ['day_eve', 'day_morning', 'weekly_summary'].includes(n.kind) ? (n.payload?.game_ids || []) : [];
+  const gs = gids.map((id) => S.games.find((g) => g.id === id)).filter(Boolean);
+  const chips = gs.length ? `<span class="gchips">${gs.map((g) => `<span class="gchip" data-go="#/game/${g.id}">${esc(g.home_team)} – ${esc(g.away_team)} ›</span>`).join('')}</span>` : '';
+  const single = n.kind === 'report' && !/^\/g\//.test(n.url || '') && n.payload?.ifa_game_id ? `/g/${n.payload.ifa_game_id}` : n.url;
+  return `<div class="card" role="button" data-go="#${esc(single || '/')}" style="${st};cursor:pointer">${inner.replace(/<\/span>$/, chips + '</span>')}</div>`;
 }
 
 // routine alerts: shown under "כל ההתראות" and cleared at the end of each round (Monday–Sunday)

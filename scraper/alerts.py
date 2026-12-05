@@ -223,7 +223,8 @@ class Alerts:
                     extra = f", {r['goals']} ש'" if r and r.get("goals") else ""
                     parts.append(f"{ours}:{theirs} מול {opp} ({'בית' if home else 'חוץ'}), {role}{extra}")
                 lines.append(f"{p['name']}: " + " | ".join(parts))
-            self.notify("weekly_summary", f"🗓️ סיכום שבועי · {label}", "\n".join(lines), dedupe, {"kind": aud}, "/")
+            ids = [g["id"] for g in games if any(g["ifa_team_id"] == p["ifa_team_id"] for p in players)]
+            self.notify("weekly_summary", f"🗓️ סיכום שבועי · {label}", "\n".join(lines), dedupe, {"kind": aud}, "/", {"game_ids": ids})
 
 
 # ---------------------------------------------------------------------------
