@@ -2359,6 +2359,22 @@ actions.enablePush = async () => {
     toast('ההתראות הופעלו ✅ התראת בדיקה תגיע תוך דקה'); render();
   } catch (e) { toast('לא הצלחתי להפעיל התראות'); console.error(e); }
 };
+// iOS can drop the phone's push connection silently (e.g. after an app update). On every launch: if alerts are
+// allowed but the phone has no connection, make a new one; and keep the server's list in step with the phone.
+async function keepPushAlive() {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const { data } = await sb.from('app_state').select('value').eq('key', 'vapid_public_key').maybeSingle();
+      if (!data?.value) return;
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(data.value) });
+    }
+    const j = sub.toJSON();
+    await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, keys: j.keys, device_label: navigator.userAgent.includes('iPhone') ? 'iPhone' : 'דפדפן' }, { onConflict: 'endpoint' });
+  } catch (e) { console.warn('push keep-alive', e); }
+}
 async function sendTestPush() {
   const t = new Date().toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' });
   await sb.from('notifications').insert({ kind: 'test', audience: 'mine', title: '🔔 בדיקת התראות', body: `נשלח ב־${t}. אם זה הופיע על המסך – ההתראות לטלפון עובדות ✅`,
@@ -2458,6 +2474,7 @@ async function boot() {
     const { data: me } = await sb.from('app_users').select('user_id').maybeSingle();
     if (!me) { $app.innerHTML = '<main><div class="card" style="padding:16px;margin-top:80px">לחשבון הזה אין הרשאה לאפליקציה.</div><button class="btn2" data-act="logout">התנתקות</button></main>'; return; }
     await loadCore();
+    keepPushAlive();
   } catch (e) { console.error(e); $app.innerHTML = '<main><div class="card" style="padding:16px;margin-top:80px">שגיאה בטעינת הנתונים. נסה לרענן.</div></main>'; return; }
   render();
 }
