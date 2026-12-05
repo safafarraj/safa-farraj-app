@@ -342,9 +342,7 @@ class Sync:
                 self.db.update("players", f"id=eq.{p['id']}", {"shirt_number": shirt})
 
             fresh = g.game_date >= self.today - timedelta(days=1)
-            ev_rows = [{"game_id": game_row_id, "player_id": p["id"], "minute": m, "event_type": k}
-                       for k, m in events]
-            inserted = self.db.insert_ignore("game_events", ev_rows, "game_id,player_id,event_type,minute")
+            inserted = self.save_events(game_row_id, p["id"], events)
             home_side = g.home_team_id == p_team or (p_team not in (g.home_team_id, g.away_team_id) and g.home_team.strip() == (p.get("team_name") or "").strip())
             opp = g.away_team if home_side else g.home_team
             if fresh:
@@ -354,6 +352,33 @@ class Sync:
                     self.lineup_notification(p, status_p, opp, g, gid)
             if complete and fresh:
                 self.report_notification(p, g, p_team, status_p, mins, goals, gprow, gid)
+
+    def save_events(self, game_row_id: int, player_id: int, events: list) -> list[dict]:
+        """Store the player's events and return only the truly new ones.
+        The site sometimes corrects an event's minute during the game (e.g. a goal first shown at minute 5,
+        later at minute 1). That is the same event: its stored minute is updated and no second alert goes out."""
+        old = self.db.select("game_events", f"select=id,event_type,minute&game_id=eq.{game_row_id}&player_id=eq.{player_id}")
+        new_rows = []
+        for k in {t for t, _ in events} | {e["event_type"] for e in old}:
+            want = [m for t, m in events if t == k]
+            have = [e for e in old if e["event_type"] == k]
+            keep = list(want)
+            stale = []
+            for e in have:  # rows that still match the site stay as they are
+                if e["minute"] in keep:
+                    keep.remove(e["minute"])
+                else:
+                    stale.append(e)
+            for m in list(keep):  # a stale row + a new minute of the same type = a corrected minute
+                if not stale:
+                    break
+                e = stale.pop(0)
+                self.db.update("game_events", f"id=eq.{e['id']}", {"minute": m})
+                keep.remove(m)
+            new_rows += [{"game_id": game_row_id, "player_id": player_id, "minute": m, "event_type": k} for m in keep]
+        if not new_rows:
+            return []
+        return self.db.insert_ignore("game_events", new_rows, "game_id,player_id,event_type,minute")
 
     # ------------------------------------------------------------------
     EVENT_TITLES = {"goal": "⚽ שער!", "penalty_goal": "⚽ שער מפנדל!", "own_goal": "שער עצמי",
