@@ -15,6 +15,7 @@ from typing import Optional
 from . import ifa
 from .db import DB
 
+UNPLAYED_NOTE = "⚠️ ייתכן שהמשחק לא התקיים (נדחה או הופסק): באתר ההתאחדות יש הרכבים, אבל שעות אחרי שעת הפתיחה אין שום שער, כרטיס או חילוף"
 SEASON_ID = 28
 SEASON_LABEL = "2026/2027"
 
@@ -291,6 +292,17 @@ class Sync:
         else:
             complete = bool(played_out and g.has_lineups)
         status = "final" if played_out else ("live" if g.home_score is not None else "scheduled")
+        # line-ups were entered before the game, but hours after kick-off there is not a single goal, card or
+        # substitution, and the score is the 0:0 the site shows before a game starts: the game most likely did not
+        # take place (postponed / abandoned) or its details were not uploaded yet. It is not counted as played
+        # (no minutes, no report) until real events appear; after 3 hours the agent gets a "maybe not played" alert.
+        unplayed_note = None
+        if (not kids and played_out and g.has_lineups and not any(x.events for x in g.players)
+                and (g.home_score or 0) == 0 and (g.away_score or 0) == 0):
+            status, complete = "scheduled", False
+            ko = datetime.combine(g.game_date, datetime.strptime(g.kickoff, "%H:%M").time(), self.now.tzinfo) if g.kickoff else None
+            if g.game_date < self.today or (ko and self.now >= ko + timedelta(hours=3)):
+                unplayed_note = UNPLAYED_NOTE
         no_minutes = no_result and played_out and not has_moves  # took part, but the site published no minutes
         competition = "cup" if ifa.is_cup(g.competition_title) else ctx.get("competition", "league")
         row = {"ifa_game_id": gid, "season_id": SEASON_ID, "ifa_team_id": team_id, "competition": competition,
@@ -299,6 +311,8 @@ class Sync:
                "home_score": g.home_score, "away_score": g.away_score, "status": status, "details_complete": complete,
                "home_coach": g.home_coach or None, "away_coach": g.away_coach or None,
                "updated_at": datetime.utcnow().isoformat()}
+        if unplayed_note:
+            row["site_note"] = unplayed_note
         if g.players or g.home_coach or g.away_coach:
             # everything the IFA game page shows (both line-ups, benches, goals, cards, subs, coaches) for the game screen in the app
             row["details"] = {
