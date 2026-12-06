@@ -327,3 +327,9 @@ nav.bottom button.on{color:var(--lime)}
 .gevs{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;font-size:12px}
 .gscorers{display:flex;flex-direction:column;gap:3px;font-size:12.5px;margin-top:4px}
 .gpl.gcoach{grid-template-columns:1fr}
+
+.seg.seg4{grid-template-columns:repeat(4,1fr)!important;display:grid}
+.seg.seg4 button{font-size:12.5px;padding-inline:2px;white-space:nowrap}
+.tstate{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--muted)}
+.tstate.live{color:var(--lime)}
+.tstate.off{color:#E5484D}

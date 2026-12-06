@@ -1159,7 +1159,49 @@ actions.addNote = (el) => {
 };
 
 // ---------------------------------------------------------------- schedule
-const scheduleSeg = (aud) => `<div class="seg"><button class="${aud === 'mine' ? 'on' : ''}" data-go="#/schedule?aud=mine">שחקנים שלי</button><button class="${aud === 'tracked' ? 'on' : ''}" data-go="#/schedule?aud=tracked">שחקנים במעקב</button><button class="${aud === 'my' ? 'on' : ''}" data-go="#/schedule?aud=my">הלוח שלי${S.myGames.size ? ` · ${[...S.myGames].filter((id) => { const g = S.games.find((x) => x.id === id); return g && g.game_date >= todayIso(); }).length}` : ''}</button></div>`;
+const todayCount = () => { const t = todayIso(); const seen = []; for (const p of S.players) for (const g of teamGames(p)) if (g.game_date === t && !seen.some((x) => x.id === g.id || sameGame(x, g))) seen.push(g); return seen.length; };
+const scheduleSeg = (aud) => `<div class="seg seg4"><button class="${aud === 'mine' ? 'on' : ''}" data-go="#/schedule?aud=mine">שחקנים שלי</button><button class="${aud === 'tracked' ? 'on' : ''}" data-go="#/schedule?aud=tracked">במעקב</button><button class="${aud === 'today' ? 'on' : ''}" data-go="#/schedule?aud=today">היום${todayCount() ? ` · ${todayCount()}` : ''}</button><button class="${aud === 'my' ? 'on' : ''}" data-go="#/schedule?aud=my">הלוח שלי${S.myGames.size ? ` · ${[...S.myGames].filter((id) => { const g = S.games.find((x) => x.id === id); return g && g.game_date >= todayIso(); }).length}` : ''}</button></div>`;
+// every game of the day for my players / tracked players, whether picked for "הלוח שלי" or not
+function todayScheduleView() {
+  const t = todayIso();
+  const who = S.ui.todayWho || 'mine';
+  const ps = S.players.filter((p) => p.kind === who);
+  const list = [];
+  for (const p of ps) for (const g of teamGames(p)) if (g.game_date === t) { const e = list.find((y) => y.g.id === g.id || sameGame(y.g, g)); if (e) e.ps.push(p); else list.push({ g, ps: [p] }); }
+  list.sort((a, b) => (a.g.kickoff_time || '99').localeCompare(b.g.kickoff_time || '99'));
+  const now = new Date();
+  const state = (g) => {
+    if (g.status === 'final') return g.home_score != null ? 'final' : 'done';
+    if (g.site_note && /נדח|בוטל|מבוטל|לא התקיים|הופסק/.test(g.site_note)) return 'off';
+    if (!g.kickoff_time || g.kickoff_time.slice(0, 5) === '00:00') return 'later';
+    const ko = new Date(`${t}T${g.kickoff_time}`); const min = (now - ko) / 60000;
+    return min < 0 ? 'later' : min < 110 ? 'live' : 'done';
+  };
+  const badge = { live: '<span class="tstate live">● משוחק עכשיו</span>', done: '<span class="tstate">הסתיים · ממתין לתוצאה</span>', off: '<span class="tstate off">בוטל / נדחה</span>', later: '' };
+  const row = ({ g, ps: gps }) => {
+    const p = gps[0]; const v = perspective(p, g); const st = state(g);
+    return `<div class="row" style="align-items:center">
+      ${dateCol(g)}
+      <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-go="#/game/${g.id}">
+        <div style="font-size:14px;font-weight:800;line-height:1.35">${gps.map((x) => esc(x.name)).join(', ')}</div>
+        <div class="ell" style="font-size:12px;margin-top:2px">${esc(g.home_team)} – ${esc(g.away_team)}</div>
+        <div class="muted ell" style="font-size:11px">${esc(g.competition_name || (g.competition === 'cup' ? 'גביע' : 'ליגה'))} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
+        ${badge[st] || ''}${g.site_note && st !== 'off' ? `<div style="font-size:11px;color:#F5C542">${esc(g.site_note)}</div>` : ''}
+      </button>
+      ${st === 'final' ? `<span class="pill ${v.res}" style="flex-shrink:0">${v.ours}:${v.theirs}</span>` : `<span class="addbtn ${S.myGames.has(g.id) ? 'on' : ''}" data-act="myToggle" data-g="${g.id}" role="button" aria-label="הוספה ללוח המשחקים שלי">${S.myGames.has(g.id) ? '✓' : '+'}</span>`}
+    </div>`;
+  };
+  const other = who === 'mine' ? 'tracked' : 'mine';
+  const otherN = (() => { const seen = []; for (const p of S.players.filter((x) => x.kind === other)) for (const g of teamGames(p)) if (g.game_date === t && !seen.some((x) => x.id === g.id || sameGame(x, g))) seen.push(g); return seen.length; })();
+  shell('לוח משחקים', `<div class="stack">
+    ${scheduleSeg('today')}
+    <div class="seg"><button class="${who === 'mine' ? 'on' : ''}" data-act="todayWho" data-w="mine">שחקנים שלי${who === 'mine' ? ` · ${list.length}` : otherN ? ` · ${otherN}` : ''}</button><button class="${who === 'tracked' ? 'on' : ''}" data-act="todayWho" data-w="tracked">שחקנים במעקב${who === 'tracked' ? ` · ${list.length}` : otherN ? ` · ${otherN}` : ''}</button></div>
+    <div class="sched-head">📅 היום · יום ${dayName(t)} ${fmtDate(t)} · <b>${list.length ? (list.length === 1 ? 'משחק אחד' : list.length + ' משחקים') : 'אין משחקים'}</b></div>
+    ${list.length ? `<div class="card" style="overflow:hidden">${list.map(row).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">אין היום משחקים ל${who === 'mine' ? 'שחקנים שלך' : 'שחקנים במעקב'}.</div>`}
+    <div class="muted" style="font-size:12px">לחיצה על משחק: כל פרטי המשחק וקישור לאתר ההתאחדות · + מוסיף ל"הלוח שלי"</div>
+  </div>`, { tab: 'schedule', src: true });
+}
+actions.todayWho = (el) => { S.ui.todayWho = el.dataset.w; render(); };
 const dateCol = (g) => `<div style="width:52px;text-align:center;flex-shrink:0"><div class="num" style="font-size:22px;color:var(--lime);line-height:1">${fmtDate(g.game_date)}</div><div class="muted" style="font-size:10px">יום ${dayName(g.game_date)}</div><div style="font-size:13px;font-weight:800;margin-top:2px">${g.kickoff_time && g.kickoff_time.slice(0, 5) !== '00:00' ? g.kickoff_time.slice(0, 5) : '<span class="muted" style="font-size:10px;font-weight:600">שעה טרם נקבעה</span>'}</div></div>`;
 function myScheduleView() {
   const today = todayIso();
@@ -1314,6 +1356,7 @@ actions.editOpening = (el) => {
 route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
   const aud = m[1] || S.ui.aud || 'mine'; S.ui.aud = aud;
   if (aud === 'my') return myScheduleView();
+  if (aud === 'today') return todayScheduleView();
   const today = todayIso();
   const ps = S.players.filter((p) => p.kind === aud);
   // the round of the coming weekend: Friday–Sunday (a Sunday game belongs to the same round; midweek games are not shown here)
