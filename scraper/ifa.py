@@ -254,6 +254,10 @@ def parse_team_games(html: str) -> list[ScheduleRow]:
         kickoff = t if re.fullmatch(r"\d{2}:\d{2}", t or "") and t != "00:00" else None
         bye = "חופשית" in (teams[0] + teams[1])
         note = t if t and re.search(r"[א-ת]{2}", t) else None
+        # the result column holds words instead of a score for a game that did not take place, e.g. "מבוטלת", "נדחה"
+        res = _text(cols[4]) if len(cols) > 4 else ""
+        if res and re.search(r"[א-ת]{2}", res):
+            note = f"{note} · {res}" if note and res not in note else res
         out.append(ScheduleRow(gid if gid and gid > 0 else None, d, teams[0], teams[1], venue, kickoff, bye, note))
     return out
 

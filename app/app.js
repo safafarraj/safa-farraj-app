@@ -805,7 +805,8 @@ async function gameScreen(q) {
   const ours = new Set(S.players.map((p) => p.ifa_player_id));
   const ourNames = Object.fromEntries(S.players.map((p) => [p.ifa_player_id, p]));
   const unsure = /^⚠️/.test(g.site_note || '');
-  const score = unsure ? '<span class="muted" style="font-size:15px">לא התקיים?</span>' : g.home_score == null ? (g.status === 'final' ? '<span class="muted" style="font-size:14px">ללא תוצאה</span>' : '<span class="muted" style="font-size:18px">–</span>')
+  const off = !unsure && /נדח|בוטל|מבוטל|לא התקיים|הופסק/.test(g.site_note || '');
+  const score = off ? '<span style="font-size:15px;color:#E5484D;font-weight:800">בוטל / נדחה</span>' : unsure ? '<span class="muted" style="font-size:15px">לא התקיים?</span>' : g.home_score == null ? (g.status === 'final' ? '<span class="muted" style="font-size:14px">ללא תוצאה</span>' : '<span class="muted" style="font-size:18px">–</span>')
     : `<span class="num" style="font-size:44px" dir="ltr">${g.away_score} : ${g.home_score}</span>`;
   const pl = (x) => {
     const mine = ours.has(x.id);
