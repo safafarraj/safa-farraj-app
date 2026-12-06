@@ -292,12 +292,12 @@ class Sync:
         else:
             complete = bool(played_out and g.has_lineups)
         status = "final" if played_out else ("live" if g.home_score is not None else "scheduled")
-        # line-ups were entered before the game, but hours after kick-off there is not a single goal, card or
+        # (line-ups may have been entered before the game) hours after kick-off there is not a single goal, card or
         # substitution, and the score is the 0:0 the site shows before a game starts: the game most likely did not
         # take place (postponed / abandoned) or its details were not uploaded yet. It is not counted as played
         # (no minutes, no report) until real events appear; after 3 hours the agent gets a "maybe not played" alert.
         unplayed_note = None
-        if (not kids and played_out and g.has_lineups and not any(x.events for x in g.players)
+        if (not kids and played_out and not any(x.events for x in g.players)
                 and (g.home_score or 0) == 0 and (g.away_score or 0) == 0):
             status, complete = "scheduled", False
             ko = datetime.combine(g.game_date, datetime.strptime(g.kickoff, "%H:%M").time(), self.now.tzinfo) if g.kickoff else None
