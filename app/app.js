@@ -264,6 +264,12 @@ async function loadCore() {
     sb.from('club_seniors').select('key,rank'),
     sb.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null).or(`scheduled_for.is.null,scheduled_for.lte.${new Date().toISOString()}`),
   ]);
+  // for the assistant's answers without internet (kept on the phone like everything else)
+  Promise.all([
+    sb.from('contracts').select('id,player_id,contract_type,start_date,end_date,minutes_commitment_pct,salary,agent_fee,release_clause,extension_option,loan_from_club,loan_to_club').order('end_date'),
+    sb.from('agent_events').select('id,title,event_date,start_time,end_time,location,notes,player_id').gte('event_date', todayIso()).order('event_date'),
+  ]).then(([c, e]) => { S.contractsAll = c.data || S.contractsAll || []; S.eventsAll = e.data || S.eventsAll || []; }).catch(() => {});
+  if (!NET.offline) try { localStorage.setItem('sf-fresh', String(Date.now())); } catch { /* storage unavailable */ }
   for (const r of [p, l, g, gp, ps]) if (r.error) throw r.error;
   S.contacts = nc.data || []; S.openings = op.data || []; S.clubCrests = Object.fromEntries((cc.data || []).map((x) => [x.key, x.image_url])); S.clubSeniors = Object.fromEntries((cs.data || []).map((x) => [x.key, x.rank])); S.myPicks = mg.data || [];
   S.players = p.data; S.games = g.data; S.gp = gp.data; S.seasons = ps.data;
@@ -1772,6 +1778,9 @@ actions.botSend = async () => {
   S.chatBusy = true; S.chatDraft = ''; S.chatFiles = [];
   S.chat.push({ role: 'user', text: text || '(קובץ מצורף)', atts: files.map((f) => f.name) }); chatSave(); render();
   if (NET.offline || !navigator.onLine) {
+    // a question about data the app already holds: answered right here from the phone
+    let local = null; if (!files.length) try { local = localAnswer(text); } catch (e) { console.error('local answer', e); }
+    if (local) { S.chat.push({ role: 'assistant', text: local + freshNote() }); S.chatBusy = false; if ((location.hash || '').startsWith('#/bot')) render(); return; }
     const history = S.chat.slice(0, -1).slice(-12).map((m) => ({ role: m.role, text: m.text }));
     const qid = await IDB.qAdd({ type: 'bot', mode: 'chat', text, history, files, keep: S.chatKeep || null, t: Date.now() });
     S.chatKeep = null;
@@ -1813,6 +1822,111 @@ actions.botSend = async () => {
   const last = S.chat[S.chat.length - 1]; if (last.contract) actions.botContract({ dataset: { i: String(S.chat.length - 1) } });
   if (S.pendingConfirm) { const d = S.pendingConfirm; S.pendingConfirm = null; d.type === 'confirm_move' ? confirmMove(d) : confirmDelete(d); }
 };
+
+// ---------------------------------------------------------------- the assistant without internet
+// Questions about what the app already holds (players, games, next game, results, minutes, contracts, contacts,
+// calendar) are answered on the phone from the stored data. Anything else waits for the connection.
+const normHe = (t) => String(t || '').replace(/[׳`’']/g, "'").replace(/[״"]/g, '"').replace(/\s+/g, ' ').trim();
+function findPlayers(text) {
+  const t = ' ' + normHe(text) + ' ';
+  const full = S.players.filter((p) => t.includes(' ' + normHe(p.name) + ' ') || t.includes(normHe(p.name)));
+  if (full.length) return full;
+  const words = t.split(/[\s,.?!:;()]+/).map((w) => w.replace(/^[והבלמש](?=[א-ת]{3,})/, '')).filter((w) => w.length >= 2);
+  const raw = t.split(/[\s,.?!:;()]+/).filter((w) => w.length >= 2);
+  return S.players.filter((p) => normHe(p.name).split(' ').some((part) => part.length >= 2 && (raw.includes(part) || words.includes(part))));
+}
+const gLine = (p, g) => {
+  const v = perspective(p, g);
+  const when = `יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}${g.kickoff_time && g.kickoff_time.slice(0, 5) !== '00:00' ? ' בשעה ' + g.kickoff_time.slice(0, 5) : ' (שעה טרם נקבעה)'}`;
+  return `${when} · ${v.home ? 'בבית' : 'בחוץ'} נגד ${v.opp}${g.venue ? ' · ' + g.venue : ''}${g.competition === 'cup' ? ' · גביע' : ''}`;
+};
+const resLine = (p, g) => {
+  const v = perspective(p, g); const gp = S.gp.find((x) => x.game_id === g.id && x.player_id === p.id);
+  const r = v.ours == null ? 'בלי תוצאה באתר' : `${v.res === 'W' ? 'ניצחון' : v.res === 'L' ? 'הפסד' : 'תיקו'} ${v.ours}:${v.theirs}`;
+  const extra = gp ? [gp.goals ? `${gp.goals === 1 ? 'שער' : gp.goals + ' שערים'}` : '', gp.yellow_cards ? '🟨' : '', gp.red_cards ? '🟥' : ''].filter(Boolean).join(' · ') : '';
+  return `יום ${dayName(g.game_date)} ${fmtDate(g.game_date)} · נגד ${v.opp} (${v.home ? 'בית' : 'חוץ'}) · ${r} · ${minutesDesc(gp, gameLength(p)).replace(/<[^>]+>/g, '')}${extra ? ' · ' + extra : ''}`;
+};
+const byWhen = (a, b) => (a.game_date + (a.kickoff_time || '')).localeCompare(b.game_date + (b.kickoff_time || ''));
+const nextGame = (p) => [...teamGames(p)].sort(byWhen).find((g) => g.game_date >= todayIso() && g.status !== 'final');
+const lastGame = (p) => [...teamGames(p)].sort(byWhen).reverse().find((g) => g.status === 'final');
+function statLine(p) {
+  const st = stats(p);
+  if (!st.games) return 'עוד לא שיחק העונה משחקים שהסתיימו.';
+  const mins = st.noMinutes ? 'דקות משחק לא מתפרסמות בליגה הזו' : `${st.played} דקות מתוך ${st.possible} (${Math.round(st.pct || 0)}%)`;
+  return `העונה: ${st.games} משחקי קבוצה · ${mins} · פתח ${st.starts} · נכנס כמחליף ${st.subs} · לא שותף ${st.unused} · שערים ${st.goals}${st.assists ? ` · בישולים ${st.assists}` : ''} · צהובים ${st.yellow} · אדומים ${st.red}`;
+}
+function gamesBetween(from, to, kind) {
+  const out = [];
+  for (const p of S.players.filter((x) => !kind || x.kind === kind)) for (const g of teamGames(p)) if (g.game_date >= from && g.game_date <= to) {
+    const e = out.find((y) => y.g.id === g.id || sameGame(y.g, g)); if (e) e.ps.push(p); else out.push({ g, ps: [p] });
+  }
+  return out.sort((a, b) => (a.g.game_date + (a.g.kickoff_time || '')).localeCompare(b.g.game_date + (b.g.kickoff_time || '')));
+}
+const addDaysIso = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+// a request to do something (add, update, write, delete…) needs the server: it waits for the connection
+const ACTION_RE = /(^|\s)(תוסיף|הוסף|להוסיף|תכתוב|כתוב|לכתוב|תעדכן|עדכן|לעדכן|תשנה|שנה|לשנות|תמחק|מחק|למחוק|תעביר|העבר|להעביר|תשלח|שלח|לשלוח|תרשום|רשום|לרשום|תקבע|קבע|לקבוע|תזכיר|תזכורת|תסמן|סמן|תעלה|תכין|הכן|צור|תיצור|תפתח|תנסח|נסח|תחשב החוזה|תחלץ)(\s|$)/;
+function localAnswer(text) {
+  const t = normHe(text);
+  if (ACTION_RE.test(t)) return null;
+  const kind = /במעקב/.test(t) ? 'tracked' : /שלי\b|השחקנים שלי/.test(t) ? 'mine' : null;
+  const ps = findPlayers(t);
+  const today = todayIso();
+  const range = /מחרתיים/.test(t) ? [addDaysIso(today, 2), addDaysIso(today, 2), 'מחרתיים'] : /מחר/.test(t) ? [addDaysIso(today, 1), addDaysIso(today, 1), 'מחר'] : /היום|הערב/.test(t) ? [today, today, 'היום']
+    : /סופ"?ש|סוף השבוע|סוף שבוע/.test(t) ? (() => { const d = new Date(today + 'T12:00:00').getDay(); const fri = addDaysIso(today, d === 6 ? -1 : d === 0 ? -2 : 5 - d); return [fri < today ? today : fri, addDaysIso(fri, 2), 'בסוף השבוע']; })()
+    : /השבוע/.test(t) ? [today, addDaysIso(today, 6), 'בשבוע הקרוב'] : null;
+  // contacts: "phone of …"
+  if (/טלפון|מספר של|פלאפון|נייד|וואטסאפ|ליצור קשר/.test(t) && !ps.length) {
+    const hits = (S.contacts || []).filter((c) => normHe(c.name).split(' ').some((w) => w.length >= 2 && t.includes(w)) || (c.club && t.includes(normHe(c.club))));
+    if (hits.length) return hits.slice(0, 8).map((c) => `${c.name}${c.role ? ' · ' + c.role : ''}${c.club ? ' · ' + c.club : ''}: ${c.phone ? localPhone(c.phone) : 'לא הוזן מספר'}`).join('\n');
+  }
+  // calendar
+  if (/יומן|סידור|סידורים|פגיש|אירוע/.test(t)) {
+    const [a, b, label] = range || [today, addDaysIso(today, 6), 'בשבוע הקרוב'];
+    const ev = (S.eventsAll || []).filter((e) => e.event_date >= a && e.event_date <= b);
+    const gs = gamesBetween(a, b).filter(({ g }) => S.myGames.has(g.id));
+    if (!ev.length && !gs.length) return `אין לך סידורים ביומן ${label}.`;
+    return `ביומן ${label}:\n` + [...ev.map((e) => ({ d: e.event_date + (e.start_time || ''), s: `• יום ${dayName(e.event_date)} ${fmtDate(e.event_date)}${e.start_time ? ' ' + e.start_time.slice(0, 5) : ''} · ${e.title}${e.location ? ' · ' + e.location : ''}` })),
+      ...gs.map(({ g, ps: gp }) => ({ d: g.game_date + (g.kickoff_time || ''), s: `• יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}${g.kickoff_time ? ' ' + g.kickoff_time.slice(0, 5) : ''} · ⚽ ${g.home_team} – ${g.away_team} (${gp.map((x) => x.name).join(', ')})` }))]
+      .sort((x, y) => x.d.localeCompare(y.d)).map((x) => x.s).join('\n');
+  }
+  // games in a period, no specific player
+  if (range && !ps.length && /משחק|משחקים|משחקת|משחקות|לוח/.test(t)) {
+    const [a, b, label] = range; const list = gamesBetween(a, b, kind);
+    if (!list.length) return `אין משחקים ${label}${kind === 'tracked' ? ' לשחקנים במעקב' : kind === 'mine' ? ' לשחקנים שלך' : ''}.`;
+    return `המשחקים ${label}:\n` + list.map(({ g, ps: gp }) => `• ${gp.map((x) => x.name).join(', ')} – ${gLine(gp[0], g)}${g.status === 'final' && g.home_score != null ? ` · ${resLine(gp[0], g).split(' · ')[2]}` : ''}`).join('\n');
+  }
+  if (!ps.length) {
+    if (/הבא|הקרוב/.test(t) && /משחק/.test(t)) {
+      const list = S.players.filter((p) => !kind || p.kind === kind).map((p) => ({ p, g: nextGame(p) })).filter((x) => x.g).sort((a, b) => (a.g.game_date + (a.g.kickoff_time || '')).localeCompare(b.g.game_date + (b.g.kickoff_time || '')));
+      return list.length ? 'המשחקים הבאים:\n' + list.map(({ p, g }) => `• ${p.name}: ${gLine(p, g)}`).join('\n') : 'אין משחקים מתוכננים.';
+    }
+    return null;
+  }
+  // a first name shared by a few players: ask which one
+  const exact = ps.filter((p) => t.includes(normHe(p.name)));
+  const who = exact.length ? exact : ps;
+  if (who.length > 4) return `למי התכוונת? ${who.map((p) => p.name).join(' / ')}`;
+  const blocks = who.map((p) => {
+    const head = `${p.name} (${p.kind === 'tracked' ? 'במעקב' : 'שחקן שלי'})`;
+    const out = [];
+    if (/חוזה|מסתיים|נגמר החוזה|עמלה|שכר|התחייבות|סעיף שחרור|השאלה/.test(t)) {
+      const cs = (S.contractsAll || []).filter((c) => c.player_id === p.id);
+      out.push(cs.length ? cs.map((c) => `חוזה ${c.contract_type === 'agent' ? 'עם הסוכן' : c.contract_type === 'loan' ? 'השאלה' : 'עם המועדון'}: ${c.start_date ? fmtDateFull(c.start_date) : '-'} עד ${c.end_date ? fmtDateFull(c.end_date) : '-'}${c.minutes_commitment_pct ? ` · התחייבות לדקות ${c.minutes_commitment_pct}%` : ''}${c.agent_fee ? ` · עמלה ${c.agent_fee}` : ''}${c.salary ? ` · שכר ${c.salary}` : ''}${c.release_clause ? ` · סעיף שחרור ${c.release_clause}` : ''}`).join('\n') : 'לא שמור לו חוזה באפליקציה.');
+    }
+    if (range && /משחק/.test(t)) { const [a, b, label] = range; const gs = teamGames(p).filter((g) => g.game_date >= a && g.game_date <= b).sort(byWhen); out.push(gs.length ? `משחקים ${label}:\n` + gs.map((g) => '• ' + (g.status === 'final' ? resLine(p, g) : gLine(p, g))).join('\n') : `אין לו משחק ${label}.`); }
+    if (/הבא|הקרוב|מתי (הוא )?משחק|מתי יש|מתי המשחק/.test(t)) { const g = nextGame(p); out.push(g ? `המשחק הבא: ${gLine(p, g)}` : 'אין לו משחק מתוכנן כרגע.'); }
+    if (/אחרון|תוצאה|איך נגמר|איך הסתיים|ניצח|הפסיד|תיקו/.test(t)) { const g = lastGame(p); out.push(g ? `המשחק האחרון: ${resLine(p, g)}` : 'עוד אין לו משחק שהסתיים העונה.'); }
+    if (/דקות|אחוז|שער|גול|כבש|בישול|צהוב|אדום|כרטיס|סטטיסטיק|נתונים|הרכב|פתח|ספסל|מחליף/.test(t)) out.push(statLine(p));
+    if (/משחקים של|כל המשחקים|לוח משחקים|המשחקים שלו/.test(t) && !range) { const gs = teamGames(p).filter((g) => g.game_date >= today && g.status !== 'final').sort(byWhen).slice(0, 5); out.push(gs.length ? 'המשחקים הקרובים:\n' + gs.map((g) => '• ' + gLine(p, g)).join('\n') : 'אין לו משחקים מתוכננים.'); }
+    if (/קבוצה|ליגה|מאמן|חולצה|שנתון|נולד|לידה|גיל|עמדה|רגל|תפקיד|פרטים|מי זה/.test(t)) out.push([
+      `קבוצה: ${p.team_name || '-'}`, `ליגה: ${p.league_name || '-'}`, `מאמן: ${p.coach_name || '-'}`, `מספר חולצה: ${p.shirt_number || '-'}`,
+      `שנת לידה: ${p.birth_date ? fmtDateFull(p.birth_date) : p.birth_month_year || '-'}`, `עמדה: ${p.position || '-'}`, `רגל חזקה: ${p.strong_foot || '-'}`].join(' · '));
+    if (!out.length) { const n = nextGame(p), l = lastGame(p); out.push(`${p.team_name || ''}${p.league_name ? ' · ' + p.league_name : ''}`, n ? `המשחק הבא: ${gLine(p, n)}` : 'אין משחק מתוכנן.', l ? `המשחק האחרון: ${resLine(p, l)}` : '', statLine(p)); }
+    return `${head}\n${out.filter(Boolean).join('\n')}`;
+  });
+  return blocks.join('\n\n');
+}
+const freshNote = () => { let t = 0; try { t = +localStorage.getItem('sf-fresh') || 0; } catch { /* storage unavailable */ } return t ? `\n\n📴 אין חיבור – התשובה מהמידע השמור במכשיר (עודכן לאחרונה ב־${new Date(t).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}).` : '\n\n📴 אין חיבור – התשובה מהמידע השמור במכשיר.'; };
 
 // a request to the assistant that was made without a connection: run it now, show the answer in the chat (if it is
 // still open) and keep it in the alerts center with a push, so it is seen even if the chat was closed
