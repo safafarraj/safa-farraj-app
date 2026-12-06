@@ -495,6 +495,15 @@ class Sync:
             for team_id, league_id in teams:
                 self.sync_team(team_id, league_id)
             self.db.set_state("last_schedule", self.now.isoformat())
+            self.db.set_state("last_schedule_near", self.now.isoformat())
+        elif game_day and self._older_than("last_schedule_near", timedelta(minutes=30)):
+            # teams that play today or tomorrow: their schedule page shows a cancellation / postponement / new time
+            # ("מבוטלת", "נדחה") – read it every half hour so the alert comes early
+            soon = {g["ifa_team_id"] for g in self.db.select("games", f"game_date=gte.{self.today}&game_date=lte.{self.today + timedelta(days=1)}&select=ifa_team_id")}
+            teams = {(p["ifa_team_id"], p.get("ifa_league_id")) for p in self.players if p.get("ifa_team_id") in soon}
+            for team_id, league_id in teams:
+                self.sync_team(team_id, league_id)
+            self.db.set_state("last_schedule_near", self.now.isoformat())
         self.sync_games()
         if self.full:
             self.db.set_state("last_full", self.now.isoformat())
