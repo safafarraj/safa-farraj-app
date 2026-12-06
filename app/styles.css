@@ -328,8 +328,21 @@ nav.bottom button.on{color:var(--lime)}
 .gscorers{display:flex;flex-direction:column;gap:3px;font-size:12.5px;margin-top:4px}
 .gpl.gcoach{grid-template-columns:1fr}
 
-.seg.seg4{grid-template-columns:repeat(4,1fr)!important;display:grid}
-.seg.seg4 button{font-size:12.5px;padding-inline:2px;white-space:nowrap}
 .tstate{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--muted)}
 .tstate.live{color:var(--lime)}
 .tstate.off{color:#E5484D}
+
+/* schedule: tabs with icons + count, and clear section titles */
+.stabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.stab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:62px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:12.5px;font-weight:700;padding:0 2px}
+.stab span{white-space:nowrap}
+.stab.on{background:var(--lime);border-color:var(--lime);color:var(--bg)}
+.stab i{position:absolute;top:5px;inset-inline-start:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--lime);color:var(--bg);font-style:normal;font-size:11px;font-weight:800;line-height:18px;text-align:center}
+.stab.on i{background:var(--bg);color:var(--lime)}
+.shead{display:flex;align-items:center;gap:10px;padding:2px 2px 0}
+.shead-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:rgba(200,240,60,.12);font-size:18px;flex:none}
+.shead-tx{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.shead-tx b{font-size:16px;font-weight:800}
+.shead-tx span{font-size:12.5px;color:var(--muted)}
+.shead-n{flex:none;font-size:12px;font-weight:800;color:var(--lime);border:1px solid rgba(200,240,60,.45);border-radius:20px;padding:4px 10px}
+.seg.seg-sm button{height:36px;font-size:13px}

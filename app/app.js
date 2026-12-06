@@ -1160,7 +1160,20 @@ actions.addNote = (el) => {
 
 // ---------------------------------------------------------------- schedule
 const todayCount = () => { const t = todayIso(); const seen = []; for (const p of S.players) for (const g of teamGames(p)) if (g.game_date === t && !seen.some((x) => x.id === g.id || sameGame(x, g))) seen.push(g); return seen.length; };
-const scheduleSeg = (aud) => `<div class="seg seg4"><button class="${aud === 'mine' ? 'on' : ''}" data-go="#/schedule?aud=mine">שחקנים שלי</button><button class="${aud === 'tracked' ? 'on' : ''}" data-go="#/schedule?aud=tracked">במעקב</button><button class="${aud === 'today' ? 'on' : ''}" data-go="#/schedule?aud=today">היום${todayCount() ? ` · ${todayCount()}` : ''}</button><button class="${aud === 'my' ? 'on' : ''}" data-go="#/schedule?aud=my">הלוח שלי${S.myGames.size ? ` · ${[...S.myGames].filter((id) => { const g = S.games.find((x) => x.id === id); return g && g.game_date >= todayIso(); }).length}` : ''}</button></div>`;
+const SV = (d) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const STAB_IC = {
+  mine: SV('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'),
+  tracked: SV('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  today: SV('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><circle cx="12" cy="15" r="2" fill="currentColor"/>'),
+  my: SV('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>')
+};
+const scheduleSeg = (aud) => {
+  const myN = [...S.myGames].filter((id) => { const g = S.games.find((x) => x.id === id); return g && g.game_date >= todayIso(); }).length;
+  const tab = (k, label, n) => `<button class="stab ${aud === k ? 'on' : ''}" data-go="#/schedule?aud=${k}">${STAB_IC[k]}<span>${label}</span>${n ? `<i>${n}</i>` : ''}</button>`;
+  return `<nav class="stabs">${tab('mine', 'שחקנים שלי')}${tab('tracked', 'במעקב')}${tab('today', 'היום', todayCount())}${tab('my', 'הלוח שלי', myN)}</nav>`;
+};
+// section title of the schedule: icon, title, date line, count
+const schedHead = (ic, title, sub, n) => `<div class="shead"><span class="shead-ic">${ic}</span><div class="shead-tx"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div><span class="shead-n">${n ? (n === 1 ? 'משחק אחד' : n + ' משחקים') : 'אין משחקים'}</span></div>`;
 // every game of the day for my players / tracked players, whether picked for "הלוח שלי" or not
 function todayScheduleView() {
   const t = todayIso();
@@ -1195,8 +1208,8 @@ function todayScheduleView() {
   const otherN = (() => { const seen = []; for (const p of S.players.filter((x) => x.kind === other)) for (const g of teamGames(p)) if (g.game_date === t && !seen.some((x) => x.id === g.id || sameGame(x, g))) seen.push(g); return seen.length; })();
   shell('לוח משחקים', `<div class="stack">
     ${scheduleSeg('today')}
-    <div class="seg"><button class="${who === 'mine' ? 'on' : ''}" data-act="todayWho" data-w="mine">שחקנים שלי${who === 'mine' ? ` · ${list.length}` : otherN ? ` · ${otherN}` : ''}</button><button class="${who === 'tracked' ? 'on' : ''}" data-act="todayWho" data-w="tracked">שחקנים במעקב${who === 'tracked' ? ` · ${list.length}` : otherN ? ` · ${otherN}` : ''}</button></div>
-    <div class="sched-head">📅 היום · יום ${dayName(t)} ${fmtDate(t)} · <b>${list.length ? (list.length === 1 ? 'משחק אחד' : list.length + ' משחקים') : 'אין משחקים'}</b></div>
+    <div class="seg seg-sm"><button class="${who === 'mine' ? 'on' : ''}" data-act="todayWho" data-w="mine">שחקנים שלי${who === 'mine' ? ` · ${list.length}` : otherN ? ` · ${otherN}` : ''}</button><button class="${who === 'tracked' ? 'on' : ''}" data-act="todayWho" data-w="tracked">שחקנים במעקב${who === 'tracked' ? ` · ${list.length}` : otherN ? ` · ${otherN}` : ''}</button></div>
+    ${schedHead('📅', 'המשחקים של היום', `יום ${dayName(t)} · ${fmtDate(t)}`, list.length)}
     ${list.length ? `<div class="card" style="overflow:hidden">${list.map(row).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">אין היום משחקים ל${who === 'mine' ? 'שחקנים שלך' : 'שחקנים במעקב'}.</div>`}
     <div class="muted" style="font-size:12px">לחיצה על משחק: כל פרטי המשחק וקישור לאתר ההתאחדות · + מוסיף ל"הלוח שלי"</div>
   </div>`, { tab: 'schedule', src: true });
@@ -1389,8 +1402,9 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
       ${fin ? `<span class="pill ${v.res}" style="flex-shrink:0">${v.ours}:${v.theirs}</span>` : `<span class="addbtn ${S.myGames.has(g.id) ? 'on' : ''}" data-act="myToggle" data-g="${g.id}" role="button" aria-label="הוספה ללוח המשחקים שלי">${S.myGames.has(g.id) ? '✓' : '+'}</span>`}</button>`; };
   shell('לוח משחקים', `<div class="stack">
     ${scheduleSeg(aud)}
-    ${byMid.length ? `<div class="sched-head">📅 משחקים באמצע השבוע · <b>${byMid.length === 1 ? 'משחק אחד' : byMid.length + ' משחקים'}</b></div><div class="card" style="overflow:hidden">${byMid.map(row).join('')}</div>` : ''}
-    <div class="sched-head">${weekend.length ? (() => { const f = weekend[0].g.game_date, l = weekend[weekend.length - 1].g.game_date; return `⚽ מחזור סוף השבוע · ${f === l ? `יום ${dayName(f)} ${fmtDate(f)}` : `מיום ${dayName(f)} ${fmtDate(f)} עד יום ${dayName(l)} ${fmtDate(l)}`} · <b>${byGame.length === 1 ? 'משחק אחד' : byGame.length + ' משחקים'}</b>`; })() : `⚽ מחזור סוף השבוע · <b>אין משחקים</b>`}</div>
+    ${byMid.length ? `${schedHead('📅', 'אמצע השבוע', `עד יום ${dayName(byMid[byMid.length - 1].g.game_date)} · ${fmtDate(byMid[byMid.length - 1].g.game_date)}`, byMid.length)}<div class="card" style="overflow:hidden">${byMid.map(row).join('')}</div>` : ''}
+    ${(() => { if (!weekend.length) return schedHead('⚽', 'מחזור סוף השבוע', '', 0); const f = weekend[0].g.game_date, l = weekend[weekend.length - 1].g.game_date;
+      return schedHead('⚽', 'מחזור סוף השבוע', f === l ? `יום ${dayName(f)} · ${fmtDate(f)}` : `יום ${dayName(f)} ${fmtDate(f)} – יום ${dayName(l)} ${fmtDate(l)}`, byGame.length); })()}
     ${byGame.length ? `<div class="card" style="overflow:hidden">${byGame.map(row).join('')}</div>` : ''}
     ${noGame.length && ps.length ? `<div style="font-size:13px;font-weight:700;color:#F5C542;background:rgba(245,197,66,.10);border:1px solid rgba(245,197,66,.35);border-radius:14px;padding:10px 12px;line-height:1.5">אין משחק במחזור השבוע: ${noGame.map((p) => esc(p.name)).join(', ')}</div>` : ''}
     <div class="muted" style="font-size:12px">משחקים עתידיים נוספים מופיעים בפרופיל של כל שחקן</div>
