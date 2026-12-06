@@ -346,3 +346,9 @@ nav.bottom button.on{color:var(--lime)}
 .shead-tx span{font-size:12.5px;color:var(--muted)}
 .shead-n{flex:none;font-size:12px;font-weight:800;color:var(--lime);border:1px solid rgba(200,240,60,.45);border-radius:20px;padding:4px 10px}
 .seg.seg-sm button{height:36px;font-size:13px}
+
+/* no connection / changes waiting */
+#offbar{position:fixed;top:0;left:0;right:0;z-index:90;padding:calc(var(--safe-top) + 3px) 12px 4px;font-size:12px;font-weight:700;text-align:center;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#offbar.off{background:#3A2A08;color:#F5C542;border-bottom:1px solid rgba(245,197,66,.4)}
+#offbar.sync{background:#13301F;color:var(--lime)}
+body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}

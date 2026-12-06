@@ -9,7 +9,148 @@ const RECOVERY = new URLSearchParams(location.search).has('reset') || /type=reco
 let LINK_ERROR = /error_code=|error=/.test(location.hash) ? (/expired|not.?found|invalid/i.test(decodeURIComponent(location.hash)) ? 'expired' : 'error') : '';
 // while this is on, the only screen is "new password" (nothing else may draw over it)
 let recoveryMode = RECOVERY && !LINK_ERROR;
-const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+// ---------------------------------------------------------------- working without internet
+// Every answer read from the server is kept on the phone (IndexedDB). Without a connection the app shows the last
+// answer it has. Changes made without a connection (insert / update / delete) are kept in a queue, shown at once,
+// and sent to the server by themselves as soon as the connection is back.
+const IDB = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((ok, bad) => {
+    const r = indexedDB.open('sf-offline', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('cache'); r.result.createObjectStore('queue', { keyPath: 'id', autoIncrement: true }); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error);
+  }));
+  const tx = async (store, mode, fn) => { const db = await open(); return new Promise((ok, bad) => { const t = db.transaction(store, mode); const st = t.objectStore(store); let out; Promise.resolve(fn(st)).then((v) => { out = v; }); t.oncomplete = () => ok(out); t.onerror = () => bad(t.error); }); };
+  const req = (r) => new Promise((ok, bad) => { r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
+  return {
+    get: (k) => tx('cache', 'readonly', (st) => req(st.get(k))).catch(() => null),
+    put: (k, v) => tx('cache', 'readwrite', (st) => { st.put(v, k); }).catch(() => {}),
+    keys: () => tx('cache', 'readonly', (st) => req(st.getAllKeys())).catch(() => []),
+    qAdd: (v) => tx('queue', 'readwrite', (st) => req(st.add(v))),
+    qAll: () => tx('queue', 'readonly', (st) => req(st.getAll())).catch(() => []),
+    qDel: (id) => tx('queue', 'readwrite', (st) => { st.delete(id); }).catch(() => {}),
+  };
+})();
+const NET = { offline: !navigator.onLine, lastOnline: null };
+const REST = `${SUPABASE_URL}/rest/v1/`;
+const headersObj = (h) => { const o = {}; new Headers(h || {}).forEach((v, k) => { o[k] = v; }); return o; };
+const isRead = (url, method) => url.startsWith(REST) && (method === 'GET' || method === 'HEAD' || (method === 'POST' && url.startsWith(REST + 'rpc/')));
+const isWrite = (url, method) => url.startsWith(REST) && !url.startsWith(REST + 'rpc/') && ['POST', 'PATCH', 'DELETE'].includes(method);
+const cacheKey = (url, method, h, body) => `${method} ${url} ${h.accept || ''} ${h.prefer || ''} ${body || ''}`;
+const cachedResponse = (c) => new Response(c.body, { status: c.status, headers: c.headers });
+function setOffline(off) {
+  if (NET.offline === off) return;
+  NET.offline = off;
+  if (!off) { NET.lastOnline = Date.now(); flushQueue(); }
+  offlineBar();
+}
+// rows a change writes, matched against the simple "column = value" filters of a stored list
+const tableOf = (url) => decodeURIComponent(url.slice(REST.length).split('?')[0]);
+const filtersOf = (url) => { const out = []; for (const [k, v] of new URL(url).searchParams) { if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue; out.push([k, v]); } return out; };
+const rowMatches = (row, fs) => fs.every(([k, v]) => v.startsWith('eq.') ? String(row[k]) === decodeURIComponent(v.slice(3)) : v.startsWith('is.') ? String(row[k]) === v.slice(3) : null);
+async function applyLocally(url, method, h, body) {
+  const table = tableOf(url); const fs = filtersOf(url);
+  let rows = []; try { const b = body ? JSON.parse(body) : null; rows = Array.isArray(b) ? b : b ? [b] : []; } catch { /* not json */ }
+  const upsert = /merge-duplicates/.test(h.prefer || '');
+  rows = rows.map((r) => (method === 'POST' && r.id == null ? { ...r, id: -Date.now() - Math.floor(Math.random() * 1000), _pending: true } : { ...r, _pending: true }));
+  for (const k of await IDB.keys()) {
+    if (!k.startsWith(`GET ${REST}${table}?`) && !k.startsWith(`GET ${REST}${table} `)) continue;
+    const c = await IDB.get(k); if (!c || c.status >= 300) continue;
+    let list; try { list = JSON.parse(c.body); } catch { continue; }
+    if (!Array.isArray(list)) continue;
+    const lf = filtersOf(k.split(' ')[1]);
+    if (method === 'POST') {
+      for (const r of rows) {
+        const i = upsert && r.id != null ? list.findIndex((x) => x.id === r.id) : -1;
+        if (i >= 0) list[i] = { ...list[i], ...r };
+        else if (rowMatches(r, lf) === true || !lf.length) list.push(r);
+      }
+    } else if (method === 'PATCH') {
+      list = list.map((x) => (rowMatches(x, fs) === true ? { ...x, ...rows[0] } : x));
+    } else if (method === 'DELETE') {
+      list = list.filter((x) => rowMatches(x, fs) !== true);
+    }
+    await IDB.put(k, { ...c, body: JSON.stringify(list) });
+  }
+  return rows;
+}
+async function offlineFetch(input, init = {}) {
+  const url = typeof input === 'string' ? input : input.url;
+  const method = (init.method || (typeof input === 'string' ? 'GET' : input.method) || 'GET').toUpperCase();
+  const h = headersObj(init.headers);
+  const body = typeof init.body === 'string' ? init.body : null;
+  if (isRead(url, method)) {
+    const key = cacheKey(url, method, h, body);
+    if (!NET.offline) {
+      try {
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+        const r = await fetch(input, { ...init, signal: init.signal || ctl.signal }); clearTimeout(t);
+        setOffline(false);
+        if (r.ok) { const text = await r.clone().text(); IDB.put(key, { body: text, status: r.status, headers: headersObj(r.headers), t: Date.now() }); }
+        return r;
+      } catch (e) { if (init.signal && init.signal.aborted) throw e; setOffline(true); }
+    }
+    const c = await IDB.get(key);
+    if (c) return cachedResponse(c);
+    return new Response(JSON.stringify({ message: 'offline', code: 'OFFLINE' }), { status: 503, headers: { 'content-type': 'application/json' } });
+  }
+  if (isWrite(url, method)) {
+    if (!NET.offline) {
+      try { const r = await fetch(input, init); setOffline(false); return r; }
+      catch (e) { setOffline(true); }
+    }
+    await IDB.qAdd({ type: 'rest', url, method, headers: h, body, t: Date.now() });
+    const rows = await applyLocally(url, method, h, body);
+    offlineBar();
+    const wantRows = /return=representation/.test(h.prefer || '');
+    const one = /vnd\.pgrst\.object/.test(h.accept || '');
+    return new Response(wantRows ? JSON.stringify(one ? rows[0] || null : rows) : null, { status: wantRows ? 201 : 204, headers: { 'content-type': 'application/json' } });
+  }
+  try { const r = await fetch(input, init); setOffline(false); return r; }
+  catch (e) { if (!(init.signal && init.signal.aborted)) setOffline(true); throw e; }
+}
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true }, global: { fetch: offlineFetch } });
+// send everything that waited for a connection, oldest first
+let flushing = false;
+async function flushQueue() {
+  if (flushing || NET.offline) return;
+  const items = await IDB.qAll(); if (!items.length) return;
+  flushing = true; let sent = 0, bot = 0;
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    for (const it of items) {
+      if (it.type === 'rest') {
+        const headers = { ...it.headers, apikey: SUPABASE_KEY, authorization: `Bearer ${session ? session.access_token : SUPABASE_KEY}` };
+        let r; try { r = await fetch(it.url, { method: it.method, headers, body: it.body }); } catch { NET.offline = true; break; }
+        // a change the server refuses (e.g. the row was deleted meanwhile) is dropped, not retried forever
+        if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 401)) { await IDB.qDel(it.id); sent++; } else break;
+      } else if (it.type === 'bot') {
+        const ok = await runQueuedBot(it); if (!ok) break;
+        await IDB.qDel(it.id); bot++;
+      }
+    }
+  } finally { flushing = false; }
+  offlineBar();
+  if (sent || bot) {
+    toast(bot ? 'החיבור חזר – העוזר טיפל בבקשות ששלחת בלי חיבור ✅' : `החיבור חזר – ${sent === 1 ? 'שינוי אחד נשלח' : sent + ' שינויים נשלחו'} לשרת ✅`);
+    try { await loadCore(); render(); } catch { /* next time */ }
+  }
+}
+// the thin bar at the top: no connection / changes waiting
+async function offlineBar() {
+  let el = document.getElementById('offbar');
+  const waiting = (await IDB.qAll()).length;
+  if (!NET.offline && !waiting) { if (el) el.remove(); document.body.classList.remove('has-offbar'); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'offbar'; document.body.appendChild(el); }
+  document.body.classList.add('has-offbar');
+  el.className = NET.offline ? 'off' : 'sync';
+  el.textContent = NET.offline
+    ? `📴 אין חיבור · מוצג המידע השמור${waiting ? ` · ${waiting === 1 ? 'פעולה אחת ממתינה' : waiting + ' פעולות ממתינות'}` : ''}`
+    : `🔄 החיבור חזר · שולח ${waiting === 1 ? 'פעולה אחת' : waiting + ' פעולות'} ששמרת…`;
+}
+window.addEventListener('online', () => setOffline(false));
+window.addEventListener('offline', () => setOffline(true));
+setInterval(() => { if (navigator.onLine) flushQueue(); }, 60000);
 
 const $app = document.getElementById('app');
 // the games list without the heavy full-page details (those are read per game, on the game screen)
@@ -1630,6 +1771,13 @@ actions.botSend = async () => {
   if (!text && !files.length) return;
   S.chatBusy = true; S.chatDraft = ''; S.chatFiles = [];
   S.chat.push({ role: 'user', text: text || '(קובץ מצורף)', atts: files.map((f) => f.name) }); chatSave(); render();
+  if (NET.offline || !navigator.onLine) {
+    const history = S.chat.slice(0, -1).slice(-12).map((m) => ({ role: m.role, text: m.text }));
+    const qid = await IDB.qAdd({ type: 'bot', mode: 'chat', text, history, files, keep: S.chatKeep || null, t: Date.now() });
+    S.chatKeep = null;
+    S.chat.push({ role: 'assistant', text: '📴 אין לך חיבור לאינטרנט כרגע. שמרתי את הבקשה, והיא תטופל אוטומטית ברגע שהחיבור יחזור – התשובה תופיע כאן ובמרכז ההתראות.', queued: qid });
+    S.chatBusy = false; offlineBar(); if ((location.hash || '').startsWith('#/bot')) render(); return;
+  }
   try {
     // a file the assistant already has (it only asked which player): send it again with the answer, no re-upload / re-read
     const atts = !files.length && S.chatKeep ? S.chatKeep : [];
@@ -1665,6 +1813,47 @@ actions.botSend = async () => {
   const last = S.chat[S.chat.length - 1]; if (last.contract) actions.botContract({ dataset: { i: String(S.chat.length - 1) } });
   if (S.pendingConfirm) { const d = S.pendingConfirm; S.pendingConfirm = null; d.type === 'confirm_move' ? confirmMove(d) : confirmDelete(d); }
 };
+
+// a request to the assistant that was made without a connection: run it now, show the answer in the chat (if it is
+// still open) and keep it in the alerts center with a push, so it is seen even if the chat was closed
+async function runQueuedBot(it) {
+  try {
+    let body, title, url;
+    if (it.mode === 'regs') { body = { mode: 'regs', text: it.text, history: it.history }; title = '📚 עוזר התקנונים ענה'; url = '/regsbot'; }
+    else {
+      const atts = it.keep ? [...it.keep] : [];
+      for (const f of it.files || []) {
+        const doc = f.type === 'application/pdf' || isWord(f);
+        const bucket = doc ? 'contracts' : 'media';
+        const path = `inbox/${Date.now()}-${f.name.replace(/[^\w.]+/g, '_')}`;
+        const up = await sb.storage.from(bucket).upload(path, f, { contentType: f.type || 'application/octet-stream' });
+        if (up.error) throw new Error('upload');
+        const att = { path, bucket, name: f.name, type: f.type || 'application/octet-stream' };
+        if (isWord(f) || isPdf(f) || (f.type || '').startsWith('image/')) { const t = await readDocText(f); if (t) att.text = t.slice(0, 50000); }
+        atts.push(att);
+      }
+      body = { history: it.history, text: it.text, attachments: atts }; title = '🤖 העוזר טיפל בבקשה'; url = '/bot';
+    }
+    const { data, error } = await sb.functions.invoke('bot', { body });
+    if (error) { if (NET.offline || !navigator.onLine) return false; throw error; }
+    const answer = it.mode === 'regs' ? (data.answer || 'לא מצאתי תשובה בתקנונים.') : (data.reply || 'בוצע.');
+    const chat = it.mode === 'regs' ? (S.regChat || []) : (S.chat || []);
+    const i = chat.findIndex((m) => m.queued === it.id);
+    const msg = it.mode === 'regs' ? { role: 'bot', text: answer, sources: data.sources || [] } : { role: 'assistant', text: answer };
+    if (i >= 0) chat.splice(i + 1, 0, { ...msg, text: `✅ החיבור חזר. לגבי "${it.text.slice(0, 60)}${it.text.length > 60 ? '…' : ''}":\n\n${answer}` });
+    await sb.from('notifications').insert({ kind: 'bot_reply', audience: 'mine', title, body: `שאלת בלי חיבור: "${it.text.slice(0, 80)}"\n${answer.slice(0, 400)}`, url, dedupe_key: `bot_reply:${it.t}:${it.id}`, scheduled_for: new Date().toISOString(), payload: {} });
+    if (it.mode === 'regs') { if (location.hash.startsWith('#/regsbot')) drawRegChat(); } else if (location.hash.startsWith('#/bot')) render();
+    return true;
+  } catch (e) {
+    console.error('queued bot', e);
+    if (NET.offline || !navigator.onLine) return false;
+    // the server answered with an error: tell the user once and drop the request
+    const chat = it.mode === 'regs' ? (S.regChat || []) : (S.chat || []);
+    const i = chat.findIndex((m) => m.queued === it.id);
+    if (i >= 0) chat.splice(i + 1, 0, { role: it.mode === 'regs' ? 'bot' : 'assistant', text: 'החיבור חזר, אבל לא הצלחתי לטפל בבקשה ששמרתי. כדאי לשלוח אותה שוב.' });
+    return true;
+  }
+}
 
 // ---------------------------------------------------------------- transfer windows
 // which window a league belongs to (same rules as window_category() in the database)
@@ -1781,6 +1970,11 @@ actions.regAsk = async (el) => {
   if (!q || S.regBusy) return;
   S.regChat = S.regChat || []; S.regBusy = true;
   const history = S.regChat.filter((m) => !m.wait).slice(-6).map((m) => ({ role: m.role, text: m.text }));
+  if (NET.offline || !navigator.onLine) {
+    S.regChat.push({ role: 'user', text: q }); if (box) box.value = '';
+    const qid = await IDB.qAdd({ type: 'bot', mode: 'regs', text: q, history, t: Date.now() });
+    S.regChat.push({ role: 'bot', text: '📴 אין לך חיבור לאינטרנט כרגע. שמרתי את הבקשה, והיא תטופל אוטומטית ברגע שהחיבור יחזור – התשובה תופיע כאן ובמרכז ההתראות.', queued: qid }); S.regBusy = false; offlineBar(); render(); return;
+  }
   S.regChat.push({ role: 'user', text: q }, { role: 'bot', wait: true }); if (box) box.value = ''; render();
   const { data, error } = await sb.functions.invoke('bot', { body: { mode: 'regs', text: q, history } });
   S.regChat.pop(); S.regBusy = false;
@@ -2491,7 +2685,11 @@ async function sendTestPush() {
     url: '/settings', dedupe_key: 'push_test:' + Date.now(), scheduled_for: new Date().toISOString(), payload: {} });
 }
 actions.testPush = async () => { await sendTestPush(); toast('נשלחה התראת בדיקה – היא תגיע תוך דקה'); };
-actions.logout = async () => { await sb.auth.signOut(); location.hash = '#/'; location.reload(); };
+actions.logout = async () => {
+  try { localStorage.removeItem('sf-known-user'); } catch { /* storage unavailable */ }
+  try { indexedDB.deleteDatabase('sf-offline'); } catch { /* not available */ }   // nothing stays on the phone after signing out
+  await sb.auth.signOut(); location.hash = '#/'; location.reload();
+};
 
 // ---------------------------------------------------------------- login
 function loginView() {
@@ -2575,17 +2773,23 @@ async function render() {
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   watchForUpdates();
-  const { data: { session } } = await sb.auth.getSession();
+  let session = null;
+  try { ({ data: { session } } = await sb.auth.getSession()); } catch { /* no connection to refresh the sign-in */ }
   if (recoveryMode && session) return newPasswordView();
   if (RECOVERY && !session) { recoveryMode = false; history.replaceState(null, '', '/'); }  // an old or used link
-  if (!session) return loginView();
+  // without a connection the sign-in cannot be renewed: someone who already used the app on this phone still gets in
+  let known = false; try { known = localStorage.getItem('sf-known-user') === '1'; } catch { /* storage unavailable */ }
+  const offlineStart = !session && known && (NET.offline || !navigator.onLine);
+  if (!session && !offlineStart) return loginView();
   $app.innerHTML = '<div class="spinner"></div>';
   try {
     const { data: me } = await sb.from('app_users').select('user_id').maybeSingle();
-    if (!me) { $app.innerHTML = '<main><div class="card" style="padding:16px;margin-top:80px">לחשבון הזה אין הרשאה לאפליקציה.</div><button class="btn2" data-act="logout">התנתקות</button></main>'; return; }
+    if (!me && !NET.offline) { $app.innerHTML = '<main><div class="card" style="padding:16px;margin-top:80px">לחשבון הזה אין הרשאה לאפליקציה.</div><button class="btn2" data-act="logout">התנתקות</button></main>'; return; }
+    try { localStorage.setItem('sf-known-user', '1'); } catch { /* storage unavailable */ }
     await loadCore();
-    keepPushAlive();
-  } catch (e) { console.error(e); $app.innerHTML = '<main><div class="card" style="padding:16px;margin-top:80px">שגיאה בטעינת הנתונים. נסה לרענן.</div></main>'; return; }
+    if (!NET.offline) { keepPushAlive(); flushQueue(); }
+  } catch (e) { console.error(e); $app.innerHTML = `<main><div class="card" style="padding:16px;margin-top:80px">${NET.offline ? 'אין חיבור לאינטרנט, ועוד לא נשמר מידע במכשיר. פתח את האפליקציה פעם אחת עם חיבור.' : 'שגיאה בטעינת הנתונים. נסה לרענן.'}</div></main>`; return; }
+  offlineBar();
   render();
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') loginView(); if (ev === 'PASSWORD_RECOVERY') { recoveryMode = true; newPasswordView(); } });
