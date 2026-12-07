@@ -376,11 +376,13 @@ class Sync:
             inserted = self.save_events(game_row_id, p["id"], events)
             home_side = g.home_team_id == p_team or (p_team not in (g.home_team_id, g.away_team_id) and g.home_team.strip() == (p.get("team_name") or "").strip())
             opp = g.away_team if home_side else g.home_team
+            # "הפועל עכו נגד בית\"ר חיפה": the agent sees which team the player is in and who they play
+            vs = f"{(g.home_team if home_side else g.away_team).strip()} נגד {opp}"
             if fresh:
                 for e in inserted:
-                    self.event_notification(p, e, opp, gid)
+                    self.event_notification(p, e, vs, gid)
                 if status != "final":
-                    self.lineup_notification(p, status_p, opp, g, gid)
+                    self.lineup_notification(p, status_p, vs, g, gid)
             if complete and fresh:
                 self.report_notification(p, g, p_team, status_p, mins, goals, gprow, gid)
 
@@ -416,37 +418,38 @@ class Sync:
                     "yellow": "🟨 כרטיס צהוב", "second_yellow": "🟥 צהוב שני", "red": "🟥 כרטיס אדום",
                     "sub_in": "🔄 נכנס כמחליף", "sub_out": "🔄 הוחלף"}
 
-    def event_notification(self, p: dict, e: dict, opp: str, gid: int) -> None:
+    def event_notification(self, p: dict, e: dict, vs: str, gid: int) -> None:
         t = e["event_type"]
         minute = f"דקה {e['minute']}" if e.get("minute") is not None else ""
-        self.notify("event", f"{self.EVENT_TITLES.get(t, t)} · {p['name']}", f"{minute} · נגד {opp}".strip(" ·"),
+        self.notify("event", f"{self.EVENT_TITLES.get(t, t)} · {p['name']}", f"{minute} · {vs}".strip(" ·"),
                     f"event:{gid}:{p['id']}:{t}:{e.get('minute')}", p, f"/player/{p['id']}/games")
 
-    def lineup_notification(self, p: dict, status_p: str, opp: str, g: ifa.GameDetails, gid: int) -> None:
+    def lineup_notification(self, p: dict, status_p: str, vs: str, g: ifa.GameDetails, gid: int) -> None:
         txt = {"starter": "בהרכב הפותח ✅", "sub_in": "על הספסל", "bench": "על הספסל",
                "not_in_squad": "לא בסגל ❌", "played": "בסגל ✅"}[status_p]
         when = f"{g.kickoff} · " if g.kickoff else ""
-        self.notify("lineup", f"📋 הרכב פורסם · {p['name']}", f"{txt} · נגד {opp} · {when}{g.venue}".strip(" ·"),
+        self.notify("lineup", f"📋 הרכב פורסם · {p['name']}", f"{txt} · {vs} · {when}{g.venue}".strip(" ·"),
                     f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
 
     def report_notification(self, p, g: ifa.GameDetails, team_id, status_p, mins, goals, gprow, gid) -> None:
         home = g.home_team_id == team_id
         ours, theirs = (g.home_score, g.away_score) if home else (g.away_score, g.home_score)
         opp = g.away_team if home else g.home_team
+        team = (g.home_team if home else g.away_team).strip()
         role = {"starter": "פתח בהרכב", "sub_in": f"נכנס בדקה {gprow['minute_in']}", "bench": "לא שותף (ספסל)",
                 "not_in_squad": "לא היה בסגל", "played": "שיחק"}[status_p]
         if ours is None:  # children league: the site publishes no result
             extra = f" · {goals} שערים" if goals > 1 else (" · שער" if goals == 1 else "")
             mins_txt = "" if status_p in ("played", "not_in_squad", "bench") else f" · {mins} דק'"
             self.notify("report", f"📊 דוח משחק · {p['name']}",
-                        f"{p.get('league_name') or ''} · נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role}{mins_txt}{extra} · ללא תוצאה (ליגת ילדים)",
+                        f"{p.get('league_name') or ''} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role}{mins_txt}{extra} · ללא תוצאה (ליגת ילדים)",
                         f"report:{gid}:{p['id']}", p, f"/g/{gid}", {"result": None, "ifa_game_id": gid})
             return
         res = "ניצחון" if ours > theirs else "הפסד" if ours < theirs else "תיקו"
         extra = f" · {goals} שערים" if goals > 1 else (" · שער" if goals == 1 else "")
         cards = (" · 🟨" if gprow["yellow_cards"] else "") + (" · 🟥" if gprow["red_cards"] else "")
         self.notify("report", f"📊 דוח משחק · {p['name']} · {res} {ours}:{theirs}",
-                    f"{p.get('league_name') or ''} · נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role} · {mins} דק'{extra}{cards}",
+                    f"{p.get('league_name') or ''} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role} · {mins} דק'{extra}{cards}",
                     f"report:{gid}:{p['id']}", p, f"/g/{gid}",
                     {"result": res, "ours": ours, "theirs": theirs, "ifa_game_id": gid})
 
