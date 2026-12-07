@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
       body = `${body}\n${lines.join("\n")}`;
     }
     const payload = JSON.stringify({ title: n.title, body, url: n.url || "/", tag: n.dedupe_key || String(n.id) });
-    for (const s of subs) {
+    for (const s of subs.filter((x: any) => x.agent_id === n.agent_id)) {  // only the agent the alert belongs to
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, payload, { TTL: 3600, urgency: "high" });
         pushes++;

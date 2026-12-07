@@ -280,7 +280,7 @@ def send_pushes(db: DB) -> int:
         for n in pending:
             payload = json.dumps({"title": n["title"], "body": n.get("body") or "", "url": n.get("url") or "/",
                                   "tag": n.get("dedupe_key") or str(n["id"])}, ensure_ascii=False)
-            for s in subs:
+            for s in (x for x in subs if x.get("agent_id") == n.get("agent_id")):  # only the alert's own agent
                 try:
                     webpush({"endpoint": s["endpoint"], "keys": s["keys"]}, payload, vapid_private_key=priv,
                             vapid_claims={"sub": "https://safa-farraj-app.vercel.app"}, ttl=86400)
