@@ -480,7 +480,10 @@ async function loadToday() {
 route(/^\/mine$/, () => {
   const mine = S.players.filter((p) => p.kind === 'mine');
   const grp = (p) => p.age_group || (isLoadingPlayer(p) ? 'בטעינה' : 'אחר');
-  const groups = [...new Set(mine.map(grp))];
+  // by age: בוגרים, נוער, נערים א' … ילדים ג' (then "בטעינה" / "אחר")
+  const AGE_RANK = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"];
+  const rank = (g) => { const i = AGE_RANK.indexOf(g); return i < 0 ? 99 : i; };
+  const groups = [...new Set(mine.map(grp))].sort((a, b) => rank(a) - rank(b));
   const cur = S.ui.group && groups.includes(S.ui.group) ? S.ui.group : groups[0];
   shell('שחקנים שלי', `<div class="stack">
     <div class="scroll-x">${groups.map((g) => `<button class="chip ${g === cur ? 'on' : ''}" data-act="group" data-g="${esc(g)}">${esc(g)} · ${mine.filter((p) => grp(p) === g).length}</button>`).join('')}</div>
