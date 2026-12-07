@@ -1267,7 +1267,8 @@ async function tabMedia(p) {
       <span class="mcap ell">${esc(cap(x))}</span></button>`;
   };
   // several clips from the same game = one tile (tap → that game's clips); side by side only different games
-  const byGame = (list) => { const m = new Map(); for (const x of list) { const k = x.game_id ? 'g' + x.game_id : 'd' + (x.game_description || 'none'); m.set(k, [...(m.get(k) || []), x]); } return [...m.values()]; };
+  const byGame = (list) => { if ((S.ui.mediaSec || 'video') === 'video' && (S.ui.mediaKind || 'שער') === 'פעולה טובה') return list.map((x) => [x]);   // good actions: every clip on its own
+    const m = new Map(); for (const x of list) { const k = x.game_id ? 'g' + x.game_id : 'd' + (x.game_description || 'none'); m.set(k, [...(m.get(k) || []), x]); } return [...m.values()]; };
   const gtile = (grp) => grp.length === 1 ? tile(grp[0]) : tile(grp[0]).replace('data-act="openMedia"', `data-act="openMediaGroup" data-ids="${grp.map((x) => x.id).join(',')}"`)
     .replace('<span class="mcap', `<span class="mcount">${grp.length} קטעים</span><span class="mcap`);
   // first videos or photos, and for videos: goals / assists / good actions
@@ -1278,10 +1279,10 @@ async function tabMedia(p) {
   const empty = sec === 'photo' ? 'אין עדיין תמונות.' : `אין עדיין סרטונים של ${kind === 'שער' ? 'שערים' : kind === 'בישול' ? 'בישולים' : 'פעולות טובות'}.`;
   return `<div class="stack">
     <div class="seg"><button class="${sec === 'video' ? 'on' : ''}" data-act="mediaSec" data-v="video">🎬 סרטונים (${videos.length})</button><button class="${sec === 'photo' ? 'on' : ''}" data-act="mediaSec" data-v="photo">🖼️ תמונות (${photos.length})</button></div>
-    ${sec === 'video' ? `<div class="seg seg-sm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-act="mediaKind" data-v="${k}" style="line-height:1.25;padding:6px 4px">${l}<br><small style="font-weight:600;opacity:.8">${byKind(k).length}</small></button>`).join('')}</div>` : ''}
+    ${sec === 'video' ? `<div class="seg seg-sm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-act="mediaKind" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
     ${shown.length ? (() => { const tr = shown.filter(isTraining), rest = shown.filter((x) => !isTraining(x));
       return (rest.length ? `<div class="grid2">${byGame(rest).map(gtile).join('')}</div>` : '')
-        + (tr.length ? `<p class="sec" style="margin:6px 0 0">🏋️ משחקי אימון <span class="muted" style="font-weight:600">(${tr.length})</span></p><div class="grid2">${byGame(tr).map(gtile).join('')}</div>` : ''); })()
+        + (tr.length ? `<p class="sec" style="margin:6px 0 0">🏋️ משחקי אימון</p><div class="grid2">${byGame(tr).map(gtile).join('')}</div>` : ''); })()
       : `<div class="card muted" style="padding:14px;font-size:14px">${empty}</div>`}
     <button class="btn" data-act="addMedia" data-id="${p.id}">העלאת סרטונים / תמונות</button></div>`;
 }
