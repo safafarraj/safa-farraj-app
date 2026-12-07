@@ -61,7 +61,7 @@ const TOOLS = [
 ];
 
 
-const SYSTEM = (today: string) => `You are the assistant inside SAFA FARRAJ, the app of Safa Farraj, an Israeli football agent. Today is ${today}.
+const SYSTEM = (today: string, agent = "") => `You are the assistant inside SAFA FARRAJ, an app for Israeli football agents. You work for ${agent || "the agent"}, the agent signed in; everything you see and change is his own (his players, contracts, contacts, calendar). Today is ${today}.
 Always reply in natural, correct Hebrew, short. Do what the agent asks using the tools.
 - Find players by name with list_players. If a name fits several players, prefer the agent's own (kind mine); if still unclear which player or item, ask.
 - Never answer about stored data without looking it up first (each part of a question separately). Text search is partial: search "אב" finds "אבא".
@@ -622,6 +622,8 @@ Deno.serve(async (req) => {
   const body = await req.json() as { history: { role: string; text: string }[]; text: string; attachments: Att[]; mode?: string; contract_type?: string; doc_text?: string };
   const { history = [], text = "", attachments = [] } = body;
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
+  const { data: meRow } = await sb.rpc("me");
+  const agentName: string = (meRow as any)?.name || "";
   if (body.mode === "regs") return json(await regsAnswer(body as any, groqKey!));
   if (body.mode === "profile_en") {  // the player's details in English for the shareable profile
     const f = (body as any).fields || {};
@@ -1067,7 +1069,7 @@ Deno.serve(async (req) => {
       const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 1500, system: SYSTEM(today), tools: TOOLS, messages }),
+        body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 1500, system: SYSTEM(today, agentName), tools: TOOLS, messages }),
       });
       if (!r.ok) { const t = await r.text(); console.error("anthropic", r.status, t.slice(0, 300)); return json({ reply: errMsg(r.status, t), actions, changed }); }
       const out = await r.json();
@@ -1083,7 +1085,7 @@ Deno.serve(async (req) => {
     const loose = (sc: any): any => Array.isArray(sc) ? sc : sc && typeof sc === "object" ? (["string", "integer", "number", "boolean"].includes(sc.type) && !sc.enum ? { description: sc.description || sc.type } : Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, loose(v)]))) : sc;
     const oaTools = TOOLS.filter((t) => attachments.length || !["propose_contract", "attach_media"].includes(t.name)).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: loose(t.input_schema) } }));
     const flat = (c: any) => typeof c === "string" ? c : (c as any[]).filter((x) => x.type === "text").map((x) => x.text).join("\n");
-    const msgs: any[] = [{ role: "system", content: SYSTEM(today) }, ...messages.map((m) => ({ role: m.role, content: flat(m.content) }))];
+    const msgs: any[] = [{ role: "system", content: SYSTEM(today, agentName) }, ...messages.map((m) => ({ role: m.role, content: flat(m.content) }))];
     let mi = 0, nudged = false, checkedMissing = false, verified = false, seenText = ""; const trace: string[] = []; const lookedUp = new Set<number>();
     // players named in the question (by a distinctive word of their name) – each must be looked up before answering
     const COMMON = new Set(["עבד", "אל", "מוחמד", "אחמד", "אבו", "בן", "דין", "אלדין"]);
