@@ -1259,7 +1259,7 @@ async function tabMedia(p) {
   const urls = await Promise.all(items.map((x) => sb.storage.from('media').createSignedUrl(x.file_path, 3600).then((r) => r.data?.signedUrl)));
   S.ui.mediaUrls = Object.fromEntries(items.map((x, i) => [x.id, urls[i]]));
   S.ui.mediaItems = Object.fromEntries(items.map((x) => [x.id, x]));
-  const cap = (x) => x.game_id ? (x.game_description || 'משחק') : (x.game_description || fmtDate(x.taken_on));
+  const cap = (x) => x.game_id ? (x.game_description || 'משחק') : (x.game_description || 'לא ממשחק מסוים');
   const tile = (x) => {
     const u = esc(S.ui.mediaUrls[x.id] || '');
     return `<button data-act="openMedia" data-id="${x.id}" class="mtile">
@@ -1267,7 +1267,7 @@ async function tabMedia(p) {
       <span class="mcap ell">${esc(cap(x))}</span></button>`;
   };
   // several clips from the same game = one tile (tap → that game's clips); side by side only different games
-  const byGame = (list) => { const m = new Map(); for (const x of list) { const k = x.game_id ? 'g' + x.game_id : 'd' + (x.game_description || x.taken_on || x.id); m.set(k, [...(m.get(k) || []), x]); } return [...m.values()]; };
+  const byGame = (list) => { const m = new Map(); for (const x of list) { const k = x.game_id ? 'g' + x.game_id : 'd' + (x.game_description || 'none'); m.set(k, [...(m.get(k) || []), x]); } return [...m.values()]; };
   const gtile = (grp) => grp.length === 1 ? tile(grp[0]) : tile(grp[0]).replace('data-act="openMedia"', `data-act="openMediaGroup" data-ids="${grp.map((x) => x.id).join(',')}"`)
     .replace('<span class="mcap', `<span class="mcount">${grp.length} קטעים</span><span class="mcap`);
   // first videos or photos, and for videos: goals / assists / good actions
@@ -1427,7 +1427,7 @@ function mediaForm(p, preset = [], text = '') {
 actions.openMediaGroup = (el) => {
   const list = el.dataset.ids.split(',').map((id) => S.ui.mediaItems?.[id]).filter(Boolean); if (!list.length) return;
   const x0 = list[0], vid = list.filter((x) => x.media_type === 'video').length;
-  const m = modal(`<div class="num" style="font-size:24px;line-height:1.2">${esc(x0.game_description || fmtDate(x0.taken_on))}</div>
+  const m = modal(`<div class="num" style="font-size:24px;line-height:1.2">${esc(x0.game_description || 'לא ממשחק מסוים')}</div>
     <div class="muted" style="margin-top:-6px;font-size:13px">${vid ? `${vid} ${vid === 1 ? 'סרטון' : 'סרטונים'}` : ''}${vid && list.length - vid ? ' · ' : ''}${list.length - vid ? `${list.length - vid} תמונות` : ''}</div>
     <div class="grid2">${list.map((x) => { const u = esc(S.ui.mediaUrls[x.id] || ''); return `<button data-act="openMedia" data-id="${x.id}" class="mtile">${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>` : `<img src="${u}" alt="">`}</button>`; }).join('')}</div>
     <button class="btn" data-close>סגירה</button>`);
@@ -1447,7 +1447,7 @@ actions.openMedia = (el) => {
       <div class="muted" style="font-size:13px">יום ${dayName(g.game_date)} · ${fmtDate(g.game_date)}${g.kickoff_time && g.kickoff_time.slice(0, 5) !== '00:00' ? ' · ' + g.kickoff_time.slice(0, 5) : ''} · ${g.competition === 'cup' ? 'גביע' : 'ליגה'}${g.venue ? ' · ' + esc(g.venue) : ''}</div>
       <button class="btn2" data-go="#/game/${g.id}" style="margin-top:6px">לדף המשחק ←</button></div>`;
   } else {
-    info = `<div class="card" style="padding:12px 14px;font-size:14px">${x.media_type === 'video' ? `🎬 ${esc(x.action_type || 'סרטון')} · ` : '🖼️ '}${esc(x.game_description || 'לא ממשחק מסוים')}<div class="muted" style="font-size:12.5px;margin-top:2px">${fmtDate(x.taken_on)}</div></div>`;
+    info = `<div class="card" style="padding:12px 14px;font-size:14px">${x.media_type === 'video' ? `🎬 ${esc(x.action_type || 'סרטון')} · ` : '🖼️ '}${esc(x.game_description || 'לא ממשחק מסוים')}</div>`;
   }
   const m = modal(`${x.media_type === 'video'
       ? `<video src="${u}" controls playsinline autoplay style="width:100%;max-height:60vh;border-radius:14px;background:#000"></video>`
