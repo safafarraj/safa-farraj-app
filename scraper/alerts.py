@@ -42,8 +42,9 @@ class Alerts:
     def run(self) -> None:
         # pregame (30 min before) is scheduled in the database: schedule_game_alerts() + push-send
         # contract expiry alerts are scheduled in the database too: schedule_contract_alerts() at 09:00
-        for fn in (self.weekly_schedule, self.reports_ready, self.birthdays,
-                   self.minutes_color, self.two_missed, self.weekly_summary):
+        # Wednesday schedule, Friday/Saturday "reports ready" and birthdays are made in the database
+        # (fixed_time_alerts), one per agent
+        for fn in (self.minutes_color, self.two_missed, self.weekly_summary):
             try:
                 fn()
             except Exception as e:  # one failing alert type must not block the others
@@ -163,7 +164,7 @@ class Alerts:
             body = ("לא שיחק אף דקה" if n == 1 else f"אף דקה ב-{n} המשחקים האחרונים") + \
                    (" (לא היה בסגל)" if n == 1 and nis else f" ({nis} מהם לא בסגל)" if nis else "") + " · כדאי לבדוק מול המאמן"
             key = f"dnp:{p['id']}:{first['id']}"          # the streak's first game: same streak = same alert
-            old = self.db.select("notifications", f"dedupe_key=eq.{key}&select=id,title")
+            old = self.db.select("notifications", f"agent_id=eq.{p['agent_id']}&dedupe_key=eq.{key}&select=id,title")
             if not old:
                 self.notify("missed_two", title, body, key, p, f"/player/{p['id']}/games", {"games": n})
             elif old[0]["title"] != title:
@@ -184,14 +185,18 @@ class Alerts:
         else:
             return
         sunday = monday + timedelta(days=6)
+        for agent in sorted({p["agent_id"] for p in self.players}):
+            self.weekly_summary_for(agent, monday, sunday, wd)
+
+    def weekly_summary_for(self, agent: str, monday: date, sunday: date, wd: int) -> None:
         for aud, label in (("mine", "שחקנים שלי"), ("tracked", "שחקנים במעקב")):
-            players = [p for p in self.players if p["kind"] == aud and p.get("ifa_team_id")]
+            players = [p for p in self.players if p["agent_id"] == agent and p["kind"] == aud and p.get("ifa_team_id")]
             if not players:
                 continue
             # players of the same team one after the other (teams by name, players by name)
             players.sort(key=lambda p: ((p.get("team_name") or "").strip(), p.get("ifa_team_id") or 0, p["name"]))
             dedupe = f"summary:{sunday}:{aud}"
-            if self.db.select("notifications", f"dedupe_key=eq.{dedupe}&select=id"):
+            if self.db.select("notifications", f"agent_id=eq.{agent}&dedupe_key=eq.{dedupe}&select=id"):
                 continue
             teams = ",".join(str(t) for t in {p["ifa_team_id"] for p in players})
             games = self.db.select("games", f"team_ids=ov.{{{teams}}}&game_date=gte.{monday}&game_date=lte.{sunday}"
@@ -239,7 +244,7 @@ class Alerts:
                     parts.append(f"{ours}:{theirs} מול {opp} ({'בית' if home else 'חוץ'}), {role}{extra}")
                 lines.append(f"{p['name']}: " + " | ".join(parts))
             ids = [g["id"] for g in games if any(p["ifa_team_id"] in (g.get("team_ids") or [g["ifa_team_id"]]) for p in players)]
-            self.notify("weekly_summary", f"🗓️ סיכום שבועי · {label}", "\n".join(lines), dedupe, {"kind": aud}, "/", {"game_ids": ids})
+            self.notify("weekly_summary", f"🗓️ סיכום שבועי · {label}", "\n".join(lines), dedupe, {"kind": aud, "agent_id": agent}, "/", {"game_ids": ids})
 
 
 # ---------------------------------------------------------------------------

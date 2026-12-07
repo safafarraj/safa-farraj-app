@@ -54,7 +54,9 @@ class Sync:
         row = {"kind": kind, "title": title, "body": body, "dedupe_key": dedupe, "url": url,
                "audience": (player or {}).get("kind", "mine"), "player_id": (player or {}).get("id"),
                "payload": payload or {}}
-        if self.db.insert_ignore("notifications", row, "dedupe_key"):
+        if (player or {}).get("agent_id"):  # the alert belongs to this agent only (a player row is always one agent's)
+            row["agent_id"] = player["agent_id"]
+        if self.db.insert_ignore("notifications", row, "agent_id,dedupe_key"):
             self.new_notifications += 1
 
     def game_length(self, league_id: Optional[int]) -> int:
@@ -458,12 +460,13 @@ class Sync:
         if last_date and g.game_date <= last_date:
             return
         if t.get("coach_name") and t["coach_name"] != coach and g.game_date >= self.today - timedelta(days=7):
+            told = set()  # one alert for every agent who has a player in this team
             for p in self.players:
-                if p.get("ifa_team_id") == team_id:
+                if p.get("ifa_team_id") == team_id and p.get("agent_id") not in told:
+                    told.add(p.get("agent_id"))
                     self.notify("coach_change", f"👔 החלפת מאמן · {t['name']}",
                                 f"{coach} במקום {t['coach_name']} (משחק {g.game_date:%d/%m})",
                                 f"coach:{team_id}:{coach}", p, f"/player/{p['id']}")
-                    break
         t["coach_name"], t["_coach_date"] = coach, g.game_date
         self.db.update("teams", f"ifa_team_id=eq.{team_id}&season_id=eq.{SEASON_ID}", {"coach_name": coach})
         for p in self.players:
