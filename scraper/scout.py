@@ -35,7 +35,7 @@ def log(*a):
 class Scout:
     def __init__(self):
         self.db = DB()
-        self.c = ifa.IFAClient(delay=0.6)
+        self.c = ifa.IFAClient(delay=0.6, memo=False)  # thousands of pages: nothing kept in memory
         self.today = ifa.now_il().date()
 
     def over_budget(self) -> bool:

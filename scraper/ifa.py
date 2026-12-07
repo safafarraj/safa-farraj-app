@@ -22,7 +22,7 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
 
 
 class IFAClient:
-    def __init__(self, proxy: Optional[str] = None, delay: float = 1.0):
+    def __init__(self, proxy: Optional[str] = None, delay: float = 1.0, memo: bool = True):
         self.s = requests.Session()
         self.s.headers.update({"User-Agent": UA, "Accept-Language": "he-IL,he;q=0.9"})
         proxy = proxy if proxy is not None else os.environ.get("IL_PROXY")
@@ -31,9 +31,13 @@ class IFAClient:
         self.delay = delay
         self.requests_made = 0
         self.bytes_received = 0
+        # one run reads each page once: two agents following the same player / team share the read
+        self._memo: Optional[dict[str, str]] = {} if memo else None
 
     def get(self, path: str, **headers) -> str:
         url = path if path.startswith("http") else BASE + path
+        if self._memo is not None and url in self._memo:
+            return self._memo[url]
         last = None
         for attempt in range(3):
             try:
@@ -42,6 +46,8 @@ class IFAClient:
                 self.bytes_received += len(r.content)
                 if r.status_code == 200:
                     time.sleep(self.delay)
+                    if self._memo is not None:
+                        self._memo[url] = r.text
                     return r.text
                 last = f"HTTP {r.status_code}"
             except requests.RequestException as e:  # network hiccup through the proxy
