@@ -308,7 +308,7 @@ async function loadCore() {
   ]).then(([c, e]) => { S.contractsAll = c.data || S.contractsAll || []; S.eventsAll = e.data || S.eventsAll || []; }).catch(() => {});
   if (!NET.offline) try { localStorage.setItem('sf-fresh', String(Date.now())); } catch { /* storage unavailable */ }
   for (const r of [p, l, g, gp, ps]) if (r.error) throw r.error;
-  S.contacts = nc.data || []; S.openings = op.data || []; S.clubCrests = Object.fromEntries((cc.data || []).map((x) => [x.key, x.image_url])); setTimeout(() => ensurePlayerCrests(), 1500);   // players' club crests, quietly S.clubSeniors = Object.fromEntries((cs.data || []).map((x) => [x.key, x.rank])); S.myPicks = mg.data || [];
+  S.contacts = nc.data || []; S.openings = op.data || []; S.clubCrests = Object.fromEntries((cc.data || []).map((x) => [x.key, x.image_url])); setTimeout(() => ensurePlayerCrests(), 1500); /* players' club crests, quietly */ S.clubSeniors = Object.fromEntries((cs.data || []).map((x) => [x.key, x.rank])); S.myPicks = mg.data || [];
   S.players = p.data; S.games = g.data; S.gp = gp.data; S.seasons = ps.data;
   // "my schedule" picks: by game id, or by date + teams if the game was re-saved under a new id
   S.myGames = new Set();
