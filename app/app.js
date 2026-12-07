@@ -512,10 +512,24 @@ route(/^\/tracked$/, () => {
     ${tr.length ? `<div class="grid2">${tr.map((p) => `<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:8px">
       <button data-act="quick" data-id="${p.id}" style="border:0;padding:0;background:none"><img class="photo" src="${photoSrc(p.photo_url)}" alt="פרטים מהירים" style="width:100%;height:130px;border-radius:14px"></button>
       <div style="font-weight:800;overflow-wrap:anywhere">${esc(p.name)}</div><div class="muted" style="font-size:12px;overflow-wrap:anywhere">${esc(p.team_name || '')} · ${esc(p.league_name || '')}</div>
-      <button class="btn2" data-go="#/player/${p.id}/info" style="height:38px;font-size:13px">פרטי השחקן</button></div>`).join('')}</div>`
+      <button class="btn2" data-go="#/player/${p.id}/info" style="height:38px;font-size:13px">פרטי השחקן</button>
+      <button class="btn2" data-act="toMine" data-id="${p.id}" style="height:38px;font-size:13px;border-color:var(--lime);color:var(--lime)">⬆️ לשחקנים שלי</button></div>`).join('')}</div>`
     : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין שחקנים במעקב. שלח ל-Claude קישור לפרופיל של שחקן באתר ההתאחדות, והוא יוסיף אותו.</div>'}
   </div>`, { back: '#/' });
 });
+// a tracked player becomes one of mine: from now on he gets the alerts of "my players"
+actions.toMine = async (el) => {
+  const p = playerById(el.dataset.id); if (!p) return;
+  if (!confirm(`להעביר את ${p.name} לשחקנים שלי?`)) return;
+  el.disabled = true;
+  const { error } = await sb.from('players').update({ kind: 'mine' }).eq('id', p.id);
+  if (error) { el.disabled = false; return toast('לא הצלחתי להעביר. נסה שוב.'); }
+  // his upcoming alerts were made for a tracked player: the server makes them again as "my player" within a minute
+  await sb.from('notifications').delete().eq('player_id', p.id).eq('audience', 'tracked').is('sent_at', null).gt('scheduled_for', new Date().toISOString());
+  p.kind = 'mine';
+  toast(`✅ ${p.name} עבר לשחקנים שלי`);
+  render();
+};
 actions.quick = (el) => {
   const p = playerById(el.dataset.id); const s = stats(p); const today = todayIso();
   const next = teamGames(p).filter((g) => g.game_date >= today).slice(0, 3);
@@ -559,6 +573,7 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
         <div class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</div></div>
     </div>
     <button class="htile" data-go="#/share/${p.id}" style="padding:10px 14px"><span class="htile-ic" style="width:38px;height:38px">📤</span><span style="flex:1;min-width:0"><b>פרופיל לשליחה</b><span class="htile-sub muted">הודעת וואטסאפ מוכנה למועדונים, עם היילייטס</span></span><span class="htile-go">←</span></button>
+    ${p.kind === 'tracked' ? `<button class="btn2" data-act="toMine" data-id="${p.id}" style="border-color:var(--lime);color:var(--lime)">⬆️ העברה לשחקנים שלי</button>` : ''}
     <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${TABS.map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
     ${isLoadingPlayer(p) ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6;border:1px solid var(--lime)">⏳ <b>הנתונים של השחקן נטענים מאתר ההתאחדות.</b><br><span class="muted" style="font-size:13px">בדרך כלל זה לוקח עד כ־20 דקות: פרטים, קבוצה, משחקים, דקות ועונות קודמות. אין צורך לעשות כלום – הכול יופיע כאן לבד.</span></div>` : ''}
     <div id="tab"><div class="spinner"></div></div>
