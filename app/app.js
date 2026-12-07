@@ -1266,14 +1266,20 @@ async function tabMedia(p) {
       ${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>${x.action_type ? `<span class="mtag">${x.action_type === 'שער' ? '⚽ שער' : x.action_type === 'בישול' ? '🎯 בישול' : '⭐ פעולה'}</span>` : ''}` : `<img src="${u}" alt="" loading="lazy">`}
       <span class="mcap ell">${esc(cap(x))}</span></button>`;
   };
-  // all the videos together and all the photos together; the game is shown when one is opened
+  // first videos or photos, and for videos: goals / assists / good actions
   const videos = items.filter((x) => x.media_type === 'video'), photos = items.filter((x) => x.media_type !== 'video');
-  const group = (title, list) => list.length ? `<p class="sec" style="margin:4px 0 0">${title} <span class="muted" style="font-weight:600">(${list.length})</span></p><div class="grid2">${list.map(tile).join('')}</div>` : '';
+  const sec = S.ui.mediaSec || 'video', kind = S.ui.mediaKind || 'שער';
+  const byKind = (k) => videos.filter((x) => clipKind(x.action_type) === k);
+  const shown = sec === 'photo' ? photos : byKind(kind);
+  const empty = sec === 'photo' ? 'אין עדיין תמונות.' : `אין עדיין סרטונים של ${kind === 'שער' ? 'שערים' : kind === 'בישול' ? 'בישולים' : 'פעולות טובות'}.`;
   return `<div class="stack">
-    ${items.length ? group('🎬 סרטונים', videos) + group('🖼️ תמונות', photos)
-    : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין סרטונים או תמונות.</div>'}
+    <div class="seg"><button class="${sec === 'video' ? 'on' : ''}" data-act="mediaSec" data-v="video">🎬 סרטונים (${videos.length})</button><button class="${sec === 'photo' ? 'on' : ''}" data-act="mediaSec" data-v="photo">🖼️ תמונות (${photos.length})</button></div>
+    ${sec === 'video' ? `<div class="seg seg-sm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-act="mediaKind" data-v="${k}" style="line-height:1.25;padding:6px 4px">${l}<br><small style="font-weight:600;opacity:.8">${byKind(k).length}</small></button>`).join('')}</div>` : ''}
+    ${shown.length ? `<div class="grid2">${shown.map(tile).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">${empty}</div>`}
     <button class="btn" data-act="addMedia" data-id="${p.id}">העלאת סרטונים / תמונות</button></div>`;
 }
+actions.mediaSec = (el) => { S.ui.mediaSec = el.dataset.v; render(); };
+actions.mediaKind = (el) => { S.ui.mediaKind = el.dataset.v; render(); };
 
 // clips are filed in three groups – goals, assists and good actions – and the highlights video keeps each group together
 const CLIP_KINDS = [['שער', '⚽ שערים'], ['בישול', '🎯 בישולים'], ['פעולה טובה', '⭐ פעולות טובות']];
@@ -1396,6 +1402,7 @@ function mediaForm(p, preset = [], text = '') {
         if (error) { failed.push(f.name); await sb.storage.from('media').remove([path]); } else saved++;
       }
       m.remove();
+      if (saved) { const v = ok.some(isVideoFile); S.ui.mediaSec = v ? 'video' : 'photo'; if (v) S.ui.mediaKind = clipKind(kind); }   // show what was just added
       const skipped = files.length - ok.length;
       toast(saved ? `נשמרו ${saved} קבצים${desc && gameOn ? ' · ' + desc : ''}${failed.length + skipped ? ` (${failed.length + skipped} לא עלו)` : ''}` : 'ההעלאה לא הצליחה. נסה שוב.');
       if ((location.hash || '').includes(`/player/${p.id}`)) render();
