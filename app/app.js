@@ -1259,12 +1259,12 @@ async function tabMedia(p) {
   const urls = await Promise.all(items.map((x) => sb.storage.from('media').createSignedUrl(x.file_path, 3600).then((r) => r.data?.signedUrl)));
   S.ui.mediaUrls = Object.fromEntries(items.map((x, i) => [x.id, urls[i]]));
   S.ui.mediaItems = Object.fromEntries(items.map((x) => [x.id, x]));
-  const cap = (x) => x.game_id ? (x.game_description || 'משחק') : (x.game_description || 'לא ממשחק מסוים');
+  const cap = (x) => x.game_id ? (x.game_description || 'משחק') : (x.game_description || '');   // nothing when no game was given
   const tile = (x) => {
     const u = esc(S.ui.mediaUrls[x.id] || '');
     return `<button data-act="openMedia" data-id="${x.id}" class="mtile">
       ${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>${x.action_type ? `<span class="mtag">${x.action_type === 'שער' ? '⚽ שער' : x.action_type === 'בישול' ? '🎯 בישול' : '⭐ פעולה'}</span>` : ''}` : `<img src="${u}" alt="" loading="lazy">`}
-      <span class="mcap ell">${esc(cap(x))}</span></button>`;
+      ${cap(x) ? `<span class="mcap ell">${esc(cap(x))}</span>` : ''}</button>`;
   };
   // several clips from the same game = one tile (tap → that game's clips); side by side only different games
   const byGame = (list) => { if ((S.ui.mediaSec || 'video') === 'video' && (S.ui.mediaKind || 'שער') === 'פעולה טובה') return list.map((x) => [x]);   // good actions: every clip on its own
@@ -1448,7 +1448,8 @@ actions.openMedia = (el) => {
       <div class="muted" style="font-size:13px">יום ${dayName(g.game_date)} · ${fmtDate(g.game_date)}${g.kickoff_time && g.kickoff_time.slice(0, 5) !== '00:00' ? ' · ' + g.kickoff_time.slice(0, 5) : ''} · ${g.competition === 'cup' ? 'גביע' : 'ליגה'}${g.venue ? ' · ' + esc(g.venue) : ''}</div>
       <button class="btn2" data-go="#/game/${g.id}" style="margin-top:6px">לדף המשחק ←</button></div>`;
   } else {
-    info = `<div class="card" style="padding:12px 14px;font-size:14px">${x.media_type === 'video' ? `🎬 ${esc(x.action_type || 'סרטון')} · ` : '🖼️ '}${esc(x.game_description || 'לא ממשחק מסוים')}</div>`;
+    // no game given: no game line at all, only a description he wrote (e.g. "אימון")
+    info = x.game_description ? `<div class="card" style="padding:12px 14px;font-size:14px">${x.media_type === 'video' ? `🎬 ${esc(x.action_type || 'סרטון')} · ` : '🖼️ '}${esc(x.game_description)}</div>` : '';
   }
   const m = modal(`${x.media_type === 'video'
       ? `<video src="${u}" controls playsinline autoplay style="width:100%;max-height:60vh;border-radius:14px;background:#000"></video>`
