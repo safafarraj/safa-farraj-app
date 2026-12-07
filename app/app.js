@@ -2437,7 +2437,7 @@ function scFilterSheet(after) {
 actions.scFlag = async (el) => {
   const id = +el.dataset.id, pool = Object.values(S.ui.scout?.cache || {}).flatMap((c) => c.rows);
   const on = !pool.find((x) => x.player_id === id)?.flag;
-  const { error } = await sb.from('scout_notes').upsert({ player_id: id, flag: on, updated_at: new Date().toISOString() }, { onConflict: 'player_id' });
+  const { error } = await sb.from('scout_notes').upsert({ player_id: id, flag: on, updated_at: new Date().toISOString() }, { onConflict: 'agent_id,player_id' });
   if (error) return toast('שגיאה');
   for (const x of pool) if (x.player_id === id) x.flag = on;
   el.classList.toggle('on', on); el.textContent = on ? '🔖' : '＋'; toast(on ? 'סומן – נמצא ב"השחקנים שסימנתי"' : 'הסימון הוסר');
