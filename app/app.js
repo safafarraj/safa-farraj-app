@@ -1263,7 +1263,7 @@ async function tabMedia(p) {
   const tile = (x) => {
     const u = esc(S.ui.mediaUrls[x.id] || '');
     return `<button data-act="openMedia" data-id="${x.id}" class="mtile">
-      ${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>${x.action_type ? `<span class="mtag">${x.action_type === 'שער' ? '⚽ שער' : x.action_type === 'בישול' ? '🎯 בישול' : '⭐ פעולה'}</span>` : ''}` : `<img src="${u}" alt="" loading="lazy">`}
+      ${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>${x.action_type ? `<span class="mtag">${clipTag(x)}</span>` : ''}` : `<img src="${u}" alt="" loading="lazy">`}
       ${cap(x) ? `<span class="mcap ell">${esc(cap(x))}</span>` : ''}</button>`;
   };
   // several clips from the same game = one tile (tap → that game's clips); side by side only different games
@@ -1294,6 +1294,18 @@ async function tabMedia(p) {
 actions.mediaSec = (el) => { S.ui.mediaSec = el.dataset.v; render(); };
 actions.mediaKind = (el) => { S.ui.mediaKind = el.dataset.v; render(); };
 
+// the label on a clip: for goals, how many he scored in that game by the IFA site ("⚽ 2 שערים"), not the number of clips
+function clipTag(x) {
+  if (x.action_type === 'שער') {
+    const n = x.game_id ? S.gp.find((r) => r.game_id === x.game_id && r.player_id === x.player_id)?.goals || 0 : 0;
+    return n > 1 ? `⚽ ${n} שערים` : '⚽ שער';
+  }
+  if (x.action_type === 'בישול') {
+    const n = x.game_id ? S.gp.find((r) => r.game_id === x.game_id && r.player_id === x.player_id)?.assists || 0 : 0;
+    return n > 1 ? `🎯 ${n} בישולים` : '🎯 בישול';
+  }
+  return '⭐ פעולה';
+}
 // clips are filed in three groups – goals, assists and good actions – and the highlights video keeps each group together
 const CLIP_KINDS = [['שער', '⚽ שערים'], ['בישול', '🎯 בישולים'], ['פעולה טובה', '⭐ פעולות טובות']];
 const clipKind = (a) => a === 'שער' || a === 'בישול' ? a : 'פעולה טובה';   // older types (דריבל, מסירה…) are good actions
@@ -1449,7 +1461,7 @@ actions.openMedia = (el) => {
   if (g) {
     const v = p ? perspective(p, g) : null;
     info = `<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px">
-      <div style="font-size:12px" class="muted">${x.media_type === 'video' ? `🎬 ${esc(x.action_type || 'סרטון')} · ` : '🖼️ '}מהמשחק</div>
+      <div style="font-size:12px" class="muted">${x.media_type === 'video' ? `${x.action_type ? clipTag(x) : '🎬 סרטון'} · ` : '🖼️ '}מהמשחק</div>
       <div style="font-size:15.5px;font-weight:800">${esc(g.home_team)} – ${esc(g.away_team)}${g.home_score != null ? ` <span class="pill ${v?.res || ''}">${esc(g.home_score)}:${esc(g.away_score)}</span>` : ''}</div>
       <div class="muted" style="font-size:13px">יום ${dayName(g.game_date)} · ${fmtDate(g.game_date)}${g.kickoff_time && g.kickoff_time.slice(0, 5) !== '00:00' ? ' · ' + g.kickoff_time.slice(0, 5) : ''} · ${g.competition === 'cup' ? 'גביע' : 'ליגה'}${g.venue ? ' · ' + esc(g.venue) : ''}</div>
       <button class="btn2" data-go="#/game/${g.id}" style="margin-top:6px">לדף המשחק ←</button></div>`;
