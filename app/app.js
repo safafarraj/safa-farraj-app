@@ -210,6 +210,39 @@ async function ensureAllCrests() {
   S._crestRun = false;
   if (any) render();
 }
+// a team's crest: the saved crest of that team, otherwise its club's crest by name (static or found on Wikipedia).
+// IFA team names carry extras ("מכבי הרצליה ליאור אסולין", "הפועל חיפה 1 ניר") – the club is the start of the name.
+function clubCrestUrl(name) {
+  const hit = CLUB_CRESTS.find(([re]) => re.test(name || ''));
+  if (hit) return crestUrl(hit[1]);
+  const k = clubKey(name), web = S.clubCrests || {};
+  if (web[k]) return web[k];
+  const pre = Object.keys(web).filter((x) => web[x] && x.split(' ').length >= 2 && (k === x || k.startsWith(x + ' '))).sort((a, b) => b.length - a.length)[0];
+  return pre ? web[pre] : null;
+}
+const KNOWN_CREST_IDS = new Set([2169, 2765, 3580, 4117]);   // files in /crests/<team id>.png
+function teamCrest(p, size, pad) {
+  const style = `width:${size}px;height:${size}px;padding:${pad}px`;
+  const src = KNOWN_CREST_IDS.has(p.ifa_team_id) ? crestUrl(p.ifa_team_id) : clubCrestUrl(p.team_name);
+  return src ? `<img class="crest" src="${esc(src)}" alt="סמל הקבוצה" referrerpolicy="no-referrer" style="${style}" onerror="this.remove()">` : '';
+}
+// players' clubs without a crest yet: look them up once (full name, then shorter: "מכבי הרצליה ליאור אסולין" → "מכבי הרצליה")
+async function ensurePlayerCrests() {
+  if (S._pcRun || !S.clubCrests) return; S._pcRun = true;
+  let any = false;
+  try {
+    for (const name of new Set((S.players || []).filter((p) => p.active !== false && p.team_name && !KNOWN_CREST_IDS.has(p.ifa_team_id)).map((p) => p.team_name))) {
+      if (clubCrestUrl(name)) continue;
+      const words = clubKey(name).replace(/\s\d+(\s|$)/g, ' ').trim().split(' ');
+      for (let n = words.length; n >= 2; n--) {
+        const cand = words.slice(0, n).join(' ');
+        if (cand in S.clubCrests) { if (S.clubCrests[cand]) break; continue; }
+        if (await ensureCrest(cand)) { any = true; break; }
+      }
+    }
+  } finally { S._pcRun = false; }
+  if (any) render();
+}
 function clubCrest(club, size = 36) {
   const hit = CLUB_CRESTS.find(([re]) => re.test(club || ''));
   const box = `width:${size}px;height:${size}px;flex:none;border-radius:50%`;
@@ -275,7 +308,7 @@ async function loadCore() {
   ]).then(([c, e]) => { S.contractsAll = c.data || S.contractsAll || []; S.eventsAll = e.data || S.eventsAll || []; }).catch(() => {});
   if (!NET.offline) try { localStorage.setItem('sf-fresh', String(Date.now())); } catch { /* storage unavailable */ }
   for (const r of [p, l, g, gp, ps]) if (r.error) throw r.error;
-  S.contacts = nc.data || []; S.openings = op.data || []; S.clubCrests = Object.fromEntries((cc.data || []).map((x) => [x.key, x.image_url])); S.clubSeniors = Object.fromEntries((cs.data || []).map((x) => [x.key, x.rank])); S.myPicks = mg.data || [];
+  S.contacts = nc.data || []; S.openings = op.data || []; S.clubCrests = Object.fromEntries((cc.data || []).map((x) => [x.key, x.image_url])); setTimeout(() => ensurePlayerCrests(), 1500);   // players' club crests, quietly S.clubSeniors = Object.fromEntries((cs.data || []).map((x) => [x.key, x.rank])); S.myPicks = mg.data || [];
   S.players = p.data; S.games = g.data; S.gp = gp.data; S.seasons = ps.data;
   // "my schedule" picks: by game id, or by date + teams if the game was re-saved under a new id
   S.myGames = new Set();
@@ -502,7 +535,7 @@ function playerCard(p) {
       <span class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</span></span>
     <span style="display:flex;align-items:center;gap:8px;flex-shrink:0">
       <span class="num" style="font-size:44px;color:var(--lime)">${esc(p.shirt_number || '')}</span>
-      <img class="crest" src="${crestUrl(p.ifa_team_id)}" alt="סמל הקבוצה" style="width:46px;height:46px;padding:3px" onerror="this.remove()"></span>
+      ${teamCrest(p, 46, 3)}</span>
   </button>`;
 }
 
@@ -566,7 +599,7 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
       <img class="photo hero-photo" src="${photoSrc(p.photo_url)}" alt="">
       <div class="hero-num">
         <span class="num" style="font-size:${String(p.shirt_number || '').length > 2 ? 52 : 64}px;color:var(--lime)">${esc(p.shirt_number || '')}</span>
-        <img class="crest" src="${crestUrl(p.ifa_team_id)}" alt="סמל הקבוצה" style="width:52px;height:52px;padding:4px" onerror="this.remove()"></div>
+        ${teamCrest(p, 52, 4)}</div>
       <div class="hero-txt">
         <div class="num hero-name" data-fit="40,22,2">${esc(p.name)}</div>
         <div class="ell" style="font-size:14px;font-weight:600">${esc(p.team_name || '')}</div>
@@ -1676,7 +1709,7 @@ route(/^\/contacts$/, () => {
     </div>`).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">${q ? 'לא נמצאו אנשי קשר.' : 'עדיין אין אנשי קשר. לוחצים על "+ הוספה".'}</div>`}
     <div class="muted" style="font-size:12px">📞 חיוג · 💬 וואטסאפ · לחיצה על השורה: עריכה</div>
   </div>`, { tab: 'contacts' });
-  ensureAllCrests();
+  ensureAllCrests(); ensurePlayerCrests();
   const inp = document.getElementById('cq');
   inp.oninput = () => { S.ui.cq = inp.value; clearTimeout(S._cqT); S._cqT = setTimeout(() => { render(); const i = document.getElementById('cq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
 });
