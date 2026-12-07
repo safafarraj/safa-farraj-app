@@ -1336,7 +1336,10 @@ async function tabMedia(p) {
     ${sec === 'video' ? `<div class="seg seg-sm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-act="mediaKind" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
     ${shown.length ? (() => {
       // videos: a row of official games (league / cup) and a row of training games, each scrolling sideways
-      const official = shown.filter((x) => x.game_id), tr = shown.filter(isTraining), other = shown.filter((x) => !x.game_id && !isTraining(x));
+      // official: the known games by date, then the ones he didn't remember
+      const unk = (x) => !x.game_id && x.game_description === OFFICIAL_UNKNOWN;
+      const official = [...shown.filter((x) => x.game_id).sort((a, b) => (b.taken_on || '').localeCompare(a.taken_on || '')), ...shown.filter(unk)];
+      const tr = shown.filter(isTraining), other = shown.filter((x) => !x.game_id && !isTraining(x) && !unk(x));
       const row = (title, list) => list.length ? `<p class="sec" style="margin:6px 0 0">${title}</p><div class="hrow">${byGame(list).map(gtile).join('')}</div>` : '';
       if (sec === 'video') return row('🏆 משחקים רשמיים · ליגה וגביע', official) + row('🏋️ משחקי אימון', tr) + row('📁 בלי משחק / אחר', other);
       const rest = shown.filter((x) => !isTraining(x));
@@ -1364,7 +1367,8 @@ function clipTag(x) {
 const CLIP_KINDS = [['שער', '⚽ שערים'], ['בישול', '🎯 בישולים'], ['פעולה טובה', '⭐ פעולות טובות']];
 const clipKind = (a) => a === 'שער' || a === 'בישול' ? a : 'פעולה טובה';   // older types (דריבל, מסירה…) are good actions
 const MAX_UPLOAD_MB = 50;   // the storage limit for one file
-const TRAINING = 'משחק אימון';   // clips from training games are filed together
+const TRAINING = 'משחק אימון';
+const OFFICIAL_UNKNOWN = 'משחק רשמי';   // an official game he doesn't remember   // clips from training games are filed together
 const isTraining = (x) => !x.game_id && String(x.game_description || '').startsWith(TRAINING);
 const isMediaFile = (f) => /^(image|video)\//.test(f.type || '') || /\.(jpe?g|png|heic|heif|webp|gif|mov|mp4|m4v|3gp|webm)$/i.test(f.name || '');
 const isVideoFile = (f) => (f.type || '').startsWith('video') || /\.(mov|mp4|m4v|3gp|webm)$/i.test(f.name || '');
@@ -1447,7 +1451,7 @@ function mediaForm(p, preset = [], text = '', fixed = {}) {
     sel.innerHTML = `<option value="">${l.length ? 'בחר משחק…' : '—'}</option>${l.map(opt).join('')}`
       + (kind === 'שער' && vids() && !full && l.length < games.length ? '<option value="__all">📋 משחק אחר מהרשימה המלאה…</option>' : '')
       + '<option value="__training">🏋️ משחק אימון</option><option value="__write">✏️ לכתוב שם משחק בעצמי</option>'
-      + (ga() ? '<option value="__none">🤷 לא זוכר באיזה משחק – בלי משחק</option>' : '');
+      + '<option value="__none_official">🤷 לא זוכר איזה – משחק רשמי</option><option value="__none_training">🤷 לא זוכר איזה – משחק אימון</option>';
     if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
     $('[data-gtitle]').textContent = kind === 'שער' && vids() && !full ? 'באיזה משחק? (משחקים שכבש בהם)' : 'איזה משחק?';
     $('[data-gnote]').textContent = kind === 'שער' && vids() && !full && !l.length ? 'לפי האפליקציה עוד אין משחק שבו כבש העונה – בחר "משחק אחר" או כתוב את שם המשחק.' : '';
@@ -1489,9 +1493,10 @@ function mediaForm(p, preset = [], text = '', fixed = {}) {
       const gameOn = ga() || fromGame === true;
       if (!gameOn && fromGame == null) return toast('ענה: האם זה ממשחק מסוים?');
       const train = sel.value === '__training' ? $('[name=train_write]').value.trim() : null;
-      const written = sel.value === '__write' ? $('[name=game_write]').value.trim() : train != null ? TRAINING + (train ? ' · ' + train : '') : '';
+      const written = sel.value === '__write' ? $('[name=game_write]').value.trim() : train != null ? TRAINING + (train ? ' · ' + train : '')
+        : sel.value === '__none_official' ? OFFICIAL_UNKNOWN : sel.value === '__none_training' ? TRAINING : '';
       const g = gameOn && !sel.value.startsWith('__') ? games.find((x) => String(x.id) === sel.value) : null;
-      if (gameOn && !g && !written && sel.value !== '__none') return toast(sel.value === '__write' ? 'כתוב את שם המשחק' : 'בחר את המשחק');
+      if (gameOn && !g && !written) return toast(sel.value === '__write' ? 'כתוב את שם המשחק' : 'בחר את המשחק');
       if (!navigator.onLine) return toast('אין חיבור לאינטרנט – אי אפשר להעלות קבצים כרגע');
       ev.target.disabled = true;
       const desc = g ? mediaGameLabel(p, g) : written || $('[name=game_description]').value.trim() || null;
