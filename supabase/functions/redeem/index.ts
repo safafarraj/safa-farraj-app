@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
   const email = String(b.email || "").trim().toLowerCase(), code = String(b.code || ""), pw = String(b.password || "");
   if (!email || !code) return json({ error: "כתוב את המייל ואת קוד ההזמנה." }, 400);
   if (pw.length < 8) return json({ error: "הסיסמה צריכה להיות באורך 8 תווים לפחות." }, 400);
-  const { data: a } = await admin.from("app_users").select("user_id,invite_code_hash,invite_expires,invite_attempts,disabled").ilike("email", email).maybeSingle();
+  const { data: a } = await admin.from("app_users").select("user_id,invite_code_hash,invite_expires,invite_attempts,disabled").eq("email", email).maybeSingle();
   const bad = "המייל או הקוד לא נכונים. בדוק בהודעה שקיבלת.";
   if (!a || !a.invite_code_hash) return json({ error: bad }, 400);
   if (a.disabled) return json({ error: "הגישה הופסקה. פנה לספא פראג." }, 403);
