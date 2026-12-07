@@ -1366,7 +1366,7 @@ async function tabMedia(p) {
   const seasons = [...new Set(items.map((x) => seasonOf(clipDate(x))).filter(Boolean))].sort().reverse();
   let season = S.ui.mediaSeason; if (season !== 'all' && !seasons.includes(season)) season = seasons.includes(curSeason()) ? curSeason() : seasons[0] || 'all';
   const inSeason = (x) => season === 'all' || seasonOf(clipDate(x)) === season;
-  const seasonBar = seasons.length > 1 ? `<div class="scroll-x" style="margin:0 -16px;padding:0 16px"><div class="ychips">${[...seasons, 'all'].map((y) => `<button class="ychip ${y === season ? 'on' : ''}" data-act="mediaSeason" data-v="${y}">${y === 'all' ? 'כל העונות' : 'עונת ' + y}</button>`).join('')}</div></div>` : '';
+  const seasonBar = seasons.length ? `<div class="scroll-x" style="margin:0 -16px;padding:0 16px"><div class="ychips">${[...seasons, 'all'].map((y) => `<button class="ychip ${y === season ? 'on' : ''}" data-act="mediaSeason" data-v="${y}">${y === 'all' ? 'כל העונות' : 'עונת ' + y}</button>`).join('')}</div></div>` : '';
   const videos = items.filter((x) => x.media_type === 'video' && inSeason(x)), photos = items.filter((x) => x.media_type !== 'video' && inSeason(x));
   const sec = S.ui.mediaSec || 'video', kind = S.ui.mediaKind || 'שער';
   const byKind = (k) => videos.filter((x) => clipKind(x.action_type) === k);
