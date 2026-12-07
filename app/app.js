@@ -1268,7 +1268,7 @@ async function tabMedia(p) {
   };
   // several clips from the same game = one tile (tap → that game's clips); side by side only different games
   const byGame = (list) => { if ((S.ui.mediaSec || 'video') === 'video' && (S.ui.mediaKind || 'שער') === 'פעולה טובה') return list.map((x) => [x]);   // good actions: every clip on its own
-    const m = new Map(); for (const x of list) { const k = x.game_id ? 'g' + x.game_id : 'd' + (x.game_description || 'none'); m.set(k, [...(m.get(k) || []), x]); } return [...m.values()]; };
+    const m = new Map(); for (const x of list) { const k = x.game_id ? 'g' + x.game_id : 'one' + x.id;   // grouped only when a specific game was chosen m.set(k, [...(m.get(k) || []), x]); } return [...m.values()]; };
   const gtile = (grp) => grp.length === 1 ? tile(grp[0]) : tile(grp[0]).replace('data-act="openMedia"', `data-act="openMediaGroup" data-ids="${grp.map((x) => x.id).join(',')}"`)
     .replace('<span class="mcap', `<span class="mcount">${grp.length} קטעים</span><span class="mcap`);
   // first videos or photos, and for videos: goals / assists / good actions
