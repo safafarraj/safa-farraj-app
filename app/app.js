@@ -2749,7 +2749,7 @@ route(/^\/settings$/, async () => {
   const { data: last } = await sb.from('app_state').select('value').eq('key', 'last_sync').maybeSingle();
   shell('הגדרות', `<div class="stack">
     <p class="sec">התראות לטלפון</p>
-    ${!standalone ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6">כדי לקבל התראות באייפון, צריך קודם להתקין את האפליקציה:<br>1. בספארי, לחץ על כפתור <b>השיתוף</b> (ריבוע עם חץ).<br>2. בחר <b>"הוספה למסך הבית"</b>.<br>3. פתח את האפליקציה מהאייקון החדש, וחזור לכאן.</div>`
+    ${!standalone ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6">כדי לקבל התראות לטלפון, צריך קודם להתקין את האפליקציה במסך הבית.</div><button class="btn" data-act="showInstall">📲 איך מתקינים במסך הבית</button>`
     : `<div class="card" style="padding:14px;font-size:14px">${perm === 'granted' && subs?.length ? '✅ ההתראות פעילות במכשיר הזה.' : 'ההתראות עדיין לא הופעלו במכשיר הזה.'}</div>
        <button class="btn" data-act="enablePush">${perm === 'granted' && subs?.length ? 'חיבור מחדש של ההתראות' : 'הפעלת התראות'}</button>
        ${perm === 'granted' && subs?.length ? '<button class="btn2" data-act="testPush">🔔 שליחת התראת בדיקה</button>' : ''}`}
@@ -2856,7 +2856,7 @@ actions.agentInvite = async (el) => {
   el.disabled = true;
   try {
     const r = await agentsCall({ action: 'invite', email, name, until: acc.until });
-    shareLinkModal('ההזמנה מוכנה ✅', name, r.link, `שלום ${name}, הוזמנת לאפליקציית SAFA FARRAJ לסוכני שחקנים${acc.until ? ` (גישה עד ${fmtDateFull(acc.until)})` : ''}. לחץ על הקישור ובחר סיסמה. אחר כך נכנסים תמיד עם המייל והסיסמה שבחרת:`);
+    shareLinkModal('ההזמנה מוכנה ✅', name, r.link, `שלום ${name}, הוזמנת לאפליקציית SAFA FARRAJ לסוכני שחקנים${acc.until ? ` (גישה עד ${fmtDateFull(acc.until)})` : ''}. לחץ על הקישור ובחר סיסמה – ואז יופיעו הוראות קצרות להתקנת האפליקציה במסך הבית. מאז נכנסים תמיד עם המייל והסיסמה שבחרת:`);
     render();
   } catch (e) { toast(e.message); } finally { el.disabled = false; }
 };
@@ -2964,7 +2964,49 @@ function loginView() {
   };
 }
 
+// ---------------------------------------------------------------- installing the app on the home screen
+const IS_STANDALONE = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const UA = navigator.userAgent;
+const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IN_APP_BROWSER = /FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|TikTok|GSA\//i.test(UA) || (IS_IOS && /CriOS|FxiOS|EdgiOS/.test(UA)) || (IS_IOS && !/Safari\//.test(UA));
+let deferredInstall = null;   // Android: the browser's own "install" prompt
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+function installGuide(after) {
+  const step = (n, html) => `<div style="display:flex;gap:12px;align-items:flex-start"><span class="inst-n">${n}</span><span style="flex:1;font-size:15px;line-height:1.6">${html}</span></div>`;
+  const shareIc = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px"><path d="M12 3v12M7 8l5-5 5 5"/><rect x="4" y="11" width="16" height="10" rx="2"/></svg>';
+  const body = IN_APP_BROWSER ? `
+      <div class="card" style="padding:14px;font-size:14.5px;line-height:1.6;border:1px solid var(--amber)">⚠️ הקישור נפתח בתוך ${/WhatsApp/i.test(UA) ? 'וואטסאפ' : 'אפליקציה אחרת'}. כדי להתקין את האפליקציה צריך לפתוח אותה ב${IS_IOS ? 'ספארי' : 'כרום'}:</div>
+      ${step(1, IS_IOS ? 'לחץ למטה על <b>⋯</b> או על סמל השיתוף, ובחר <b>"פתח בספארי"</b>.' : 'לחץ על <b>⋮</b> למעלה ובחר <b>"פתח בכרום"</b>.')}
+      ${step(2, 'בספארי יופיע מסך הכניסה: היכנס עם <b>המייל והסיסמה</b> שבחרת.')}
+      ${step(3, 'אחר כך יופיעו כאן ההוראות להתקנה במסך הבית.')}`
+    : IS_IOS ? `
+      ${step(1, `לחץ למטה על כפתור <b>השיתוף</b> ${shareIc} (ריבוע עם חץ למעלה).`)}
+      ${step(2, 'גלול מעט ובחר <b>"הוספה למסך הבית"</b>.')}
+      ${step(3, 'לחץ <b>"הוסף"</b> למעלה. במסך הבית יופיע האייקון <b>SF</b> – בדיוק כמו וואטסאפ.')}
+      ${step(4, 'מעכשיו פתח רק מהאייקון. בפעם הראשונה היכנס שם עם <b>המייל והסיסמה</b> שבחרת – והאפליקציה תזכור אותך.')}
+      ${step(5, 'באפליקציה: ⚙️ הגדרות ← <b>"הפעלת התראות"</b> ← <b>"אפשר"</b>, כדי לקבל התראות לטלפון.')}`
+    : `
+      ${deferredInstall ? '<button class="btn" id="instNow">📲 התקנת האפליקציה</button>' : ''}
+      ${step(1, 'לחץ על <b>⋮</b> (שלוש הנקודות) למעלה בכרום.')}
+      ${step(2, 'בחר <b>"התקנת אפליקציה"</b> או <b>"הוספה למסך הבית"</b>, ואשר.')}
+      ${step(3, 'במסך הבית יופיע האייקון <b>SF</b>. מעכשיו פתח רק ממנו.')}
+      ${step(4, 'באפליקציה: ⚙️ הגדרות ← <b>"הפעלת התראות"</b> ← <b>"אפשר"</b>.')}`;
+  $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 40px)"><div class="stack" style="gap:16px">
+    <div style="display:flex;justify-content:center">${ICON.logo.replace('width="34" height="34"', 'width="72" height="72"')}</div>
+    <div class="num" style="font-size:38px;text-align:center;line-height:1.1">התקנת האפליקציה<br>במסך הבית</div>
+    <div class="muted" style="text-align:center;font-size:14px;margin-top:-6px">פעם אחת, דקה אחת – ואז היא נפתחת מהאייקון כמו כל אפליקציה</div>
+    ${body}
+    <button class="btn2" id="instLater">המשך בדפדפן בינתיים</button>
+  </div></main>`;
+  const now = document.getElementById('instNow');
+  if (now) now.onclick = async () => { deferredInstall.prompt(); const r = await deferredInstall.userChoice.catch(() => null); deferredInstall = null; if (r?.outcome === 'accepted') toast('האפליקציה הותקנה ✅ פתח אותה מהאייקון'); };
+  document.getElementById('instLater').onclick = () => { try { localStorage.setItem('sf-install-later', todayIso()); } catch { /* storage unavailable */ } after(); };
+}
+// shown in the browser (not in the installed app) – once a day, so it does not nag
+const shouldGuideInstall = () => { if (IS_STANDALONE()) return false; try { return localStorage.getItem('sf-install-later') !== todayIso(); } catch { return true; } };
+
 actions.changePassword = () => newPasswordView(true);
+actions.showInstall = () => installGuide(() => { location.hash = '#/settings'; render(); });
 // new password: after the "reset password" email, or from the settings (fromSettings: with a way back)
 function newPasswordView(fromSettings = false) {
   $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 60px)"><div class="stack" style="align-items:stretch">
@@ -2985,7 +3027,7 @@ function newPasswordView(fromSettings = false) {
       : /session|expired|invalid|jwt/i.test(error.message) ? 'הקישור פג תוקף. חזור למסך הכניסה ובקש מייל חדש.'
       : 'לא הצלחתי לשמור את הסיסמה. נסה שוב בעוד רגע.');
     recoveryMode = false; history.replaceState(null, '', '/'); toast('הסיסמה עודכנה ✅');
-    if (fromSettings) { location.hash = '#/settings'; render(); } else boot();
+    if (fromSettings) { location.hash = '#/settings'; render(); } else if (!IS_STANDALONE()) installGuide(boot); else boot();
   };
   const back = document.getElementById('npback'); if (back) back.onclick = () => render();
 }
@@ -3027,6 +3069,7 @@ async function boot() {
     if (!NET.offline) { keepPushAlive(); flushQueue(); }
   } catch (e) { console.error(e); $app.innerHTML = `<main><div class="card" style="padding:16px;margin-top:80px">${NET.offline ? 'אין חיבור לאינטרנט, ועוד לא נשמר מידע במכשיר. פתח את האפליקציה פעם אחת עם חיבור.' : 'שגיאה בטעינת הנתונים. נסה לרענן.'}</div></main>`; return; }
   offlineBar();
+  if (shouldGuideInstall()) return installGuide(() => render());
   render();
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') loginView(); if (ev === 'PASSWORD_RECOVERY') { recoveryMode = true; newPasswordView(); } });

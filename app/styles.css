@@ -368,3 +368,4 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .acc-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .acc-opt{height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:13px;font-weight:700}
 .acc-opt.on{background:var(--lime);border-color:var(--lime);color:var(--bg)}
+.inst-n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--lime);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:15px}
