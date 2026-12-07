@@ -20,9 +20,9 @@ Deno.serve(async (req) => {
   const { data: a } = await admin.from("app_users").select("user_id,invite_code_hash,invite_expires,invite_attempts,disabled").eq("email", email).maybeSingle();
   const bad = "המייל או הקוד לא נכונים. בדוק בהודעה שקיבלת.";
   if (!a || !a.invite_code_hash) return json({ error: bad }, 400);
-  if (a.disabled) return json({ error: "הגישה הופסקה. פנה לספא פראג." }, 403);
-  if (a.invite_attempts >= 5) return json({ error: "הקוד ננעל אחרי כמה ניסיונות שגויים. בקש מספא קוד חדש." }, 400);
-  if (!a.invite_expires || new Date(a.invite_expires) < new Date()) return json({ error: "תוקף הקוד פג. בקש מספא קוד חדש." }, 400);
+  if (a.disabled) return json({ error: "הגישה הופסקה. פנה למי שהזמין אותך." }, 403);
+  if (a.invite_attempts >= 5) return json({ error: "הקוד ננעל אחרי כמה ניסיונות שגויים. בקש ממי שהזמין אותך קוד חדש." }, 400);
+  if (!a.invite_expires || new Date(a.invite_expires) < new Date()) return json({ error: "תוקף הקוד פג. בקש ממי שהזמין אותך קוד חדש." }, 400);
   if (await sha(code) !== a.invite_code_hash) {
     await admin.from("app_users").update({ invite_attempts: a.invite_attempts + 1 }).eq("user_id", a.user_id);
     return json({ error: bad }, 400);

@@ -1,6 +1,6 @@
 // Service worker: keeps the app itself on the phone (so it opens without internet), shows push notifications
 // and opens the right screen when tapped. The data is kept by the app (IndexedDB), not here.
-const SHELL = 'sf-shell-v1';
+const SHELL = 'sf-shell-v2';
 const RUNTIME = 'sf-runtime-v1';
 const CORE = ['/', '/index.html', '/app.js', '/styles.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
@@ -44,8 +44,8 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('push', (event) => {
   let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'SAFA FARRAJ', body: event.data && event.data.text() }; }
-  event.waitUntil(self.registration.showNotification(data.title || 'SAFA FARRAJ', {
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'SF', body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'SF', {
     body: data.body || '',
     tag: data.tag,
     icon: '/icons/icon-192.png',

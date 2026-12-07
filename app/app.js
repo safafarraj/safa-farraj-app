@@ -1,4 +1,4 @@
-// SAFA FARRAJ – player agent app (vanilla JS, Supabase backend)
+// SF – player agent app (vanilla JS, Supabase backend)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
 const SUPABASE_URL = 'https://pwrtyfpvzhafkwtjxcji.supabase.co';
@@ -231,7 +231,7 @@ const ICON = {
   calendar: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h2M14 14h2M8 17.5h2"/></svg>',
   cal: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
   gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
-  logo: '<svg width="34" height="34" viewBox="0 0 100 100" role="img" aria-label="SAFA FARRAJ"><rect width="100" height="100" rx="28" fill="#C8F03C"/><text x="35" y="80" text-anchor="middle" direction="ltr" font-family="Karantina, Rubik, sans-serif" font-weight="700" font-size="84" fill="#0C1712">S</text><path d="M58 20v62M58 22h28M58 50h18" stroke="#0C1712" stroke-width="8" stroke-linecap="round" fill="none"/><circle cx="80" cy="76" r="12.5" fill="#F2F5EE" stroke="#0C1712" stroke-width="3.5"/><path d="M80 71L84.76 74.45L82.94 80.05L77.06 80.05L75.24 74.45Z" fill="#0C1712"/><path d="M80 71V65M84.76 74.45L90.5 72.6M82.94 80.05L86.5 85M77.06 80.05L73.5 85M75.24 74.45L69.5 72.6" stroke="#0C1712" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  logo: '<svg width="34" height="34" viewBox="0 0 100 100" role="img" aria-label="SF"><rect width="100" height="100" rx="28" fill="#C8F03C"/><text x="35" y="80" text-anchor="middle" direction="ltr" font-family="Karantina, Rubik, sans-serif" font-weight="700" font-size="84" fill="#0C1712">S</text><path d="M58 20v62M58 22h28M58 50h18" stroke="#0C1712" stroke-width="8" stroke-linecap="round" fill="none"/><circle cx="80" cy="76" r="12.5" fill="#F2F5EE" stroke="#0C1712" stroke-width="3.5"/><path d="M80 71L84.76 74.45L82.94 80.05L77.06 80.05L75.24 74.45Z" fill="#0C1712"/><path d="M80 71V65M84.76 74.45L90.5 72.6M82.94 80.05L86.5 85M77.06 80.05L73.5 85M75.24 74.45L69.5 72.6" stroke="#0C1712" stroke-width="2.2" stroke-linecap="round"/></svg>',
   bot: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h.01M12 11h.01M15 11h.01"/></svg>',
   clip: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>',
   send: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="transform:scaleX(-1)"><path d="M3 20.5 21 12 3 3.5l2.5 7L15 12l-9.5 1.5z"/></svg>',
@@ -424,7 +424,7 @@ function modal(html) {
 route(/^\/?$/, () => {
   const mine = S.players.filter((p) => p.kind === 'mine'), tracked = S.players.filter((p) => p.kind === 'tracked');
   const now = new Date();
-  shell('SAFA FARRAJ', `
+  shell('', `
   <div class="stack">
     <div><div class="muted" style="font-size:13px">${now.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Jerusalem' })}</div>
     <div class="num" style="font-size:${S.me?.name ? 42 : 52}px;line-height:1.05">${greeting()}${S.me?.name ? `, ${esc(String(S.me.name).split(' ')[0])}` : ''}</div></div>
@@ -853,7 +853,7 @@ function icsHref(p, g) {
   const v = perspective(p, g);
   const d = g.game_date.replace(/-/g, '');
   const t = g.kickoff_time ? g.kickoff_time.slice(0, 5).replace(':', '') + '00' : null;
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SAFA FARRAJ//HE', 'BEGIN:VEVENT', `UID:${g.id}-${p.id}@safafarraj`,
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SF//HE', 'BEGIN:VEVENT', `UID:${g.id}-${p.id}@safafarraj`,
     t ? `DTSTART;TZID=Asia/Jerusalem:${d}T${t}` : `DTSTART;VALUE=DATE:${d}`,
     t ? `DURATION:PT2H` : `DTEND;VALUE=DATE:${d}`,
     `SUMMARY:${p.name} – ${p.team_name} נגד ${v.opp}`, `LOCATION:${g.venue || ''}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
@@ -2941,7 +2941,7 @@ function welcomeView() {
     <div style="display:flex;justify-content:center">${ICON.logo.replace('width="34" height="34"', 'width="104" height="104"')}</div>
     <div style="text-align:center"><div class="num" style="font-size:54px;line-height:1">Welcome</div>
       <div class="num" style="font-size:44px;line-height:1.1;color:var(--lime)">ברוך הבא</div>
-      <div class="muted" style="font-size:14.5px;margin-top:8px">SAFA FARRAJ – האפליקציה לסוכני שחקנים</div></div>
+      <div class="muted" style="font-size:14.5px;margin-top:8px">האפליקציה לסוכני שחקנים</div></div>
     <div style="text-align:center;font-weight:700;font-size:15px;margin-top:6px">באיזה טלפון אתה משתמש?</div>
     <div class="grid2">
       <button class="plat" data-plat="ios">${PHONE_IC.ios}<b>iPhone</b><span>אייפון</span></button>
@@ -3019,14 +3019,13 @@ function codeView() {
 function loginView() {
   $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 60px)"><div class="stack" style="align-items:stretch">
     <div style="display:flex;justify-content:center">${ICON.logo.replace('width="34" height="34"', 'width="96" height="96"')}</div>
-    <div class="num" style="font-size:56px;text-align:center">SAFA FARRAJ</div>
-    <div class="muted" style="text-align:center;margin-top:-6px">סוכן שחקנים</div>
+    <div class="muted" style="text-align:center;margin-top:-4px">האפליקציה לסוכני שחקנים</div>
     <label class="lbl">מייל<input class="field" id="em" type="email" autocomplete="username" inputmode="email"></label>
     <label class="lbl">סיסמה<input class="field" id="pw" type="password" autocomplete="current-password"></label>
     <button class="btn" id="signin">כניסה</button>
     <button class="btn2" id="firstCode">🔑 כניסה ראשונה עם קוד</button>
     <button class="btn2" id="forgot">שכחתי סיסמה</button>
-    <div class="muted" style="font-size:12.5px;text-align:center;line-height:1.6">חשבון חדש נפתח בהזמנה בלבד.<br>שכחת סיסמה? בקש מספא קוד חדש, ולחץ "כניסה ראשונה עם קוד".</div>
+    <div class="muted" style="font-size:12.5px;text-align:center;line-height:1.6">חשבון חדש נפתח בהזמנה בלבד.<br>שכחת סיסמה? בקש ממי שהזמין אותך קוד חדש, ולחץ "כניסה ראשונה עם קוד".</div>
     <div id="msg" class="muted" style="font-size:13px;text-align:center"></div></div></main>`;
   const em = () => document.getElementById('em').value.trim(), pw = () => document.getElementById('pw').value;
   const msg = (t) => { document.getElementById('msg').textContent = t; };
@@ -3147,8 +3146,8 @@ async function boot() {
     const { data: me } = await sb.rpc('is_app_user');  // the admin can see every agent's row, so ask about himself
     if (!me && !NET.offline) {
       let a = {}; try { a = (await sb.rpc('my_access')).data || {}; } catch { /* no answer */ }
-      const msg = a.status === 'expired' ? `תקופת הגישה שלך לאפליקציה הסתיימה ב־${fmtDateFull(a.until)}.<br>כדי להמשיך להשתמש באפליקציה, פנה לספא פראג.`
-        : a.status === 'disabled' ? 'הגישה שלך לאפליקציה הופסקה.<br>לפרטים, פנה לספא פראג.'
+      const msg = a.status === 'expired' ? `תקופת הגישה שלך לאפליקציה הסתיימה ב־${fmtDateFull(a.until)}.<br>כדי להמשיך להשתמש באפליקציה, פנה למי שהזמין אותך.`
+        : a.status === 'disabled' ? 'הגישה שלך לאפליקציה הופסקה.<br>לפרטים, פנה למי שהזמין אותך.'
         : 'לחשבון הזה אין הרשאה לאפליקציה.<br>חשבון נפתח רק בהזמנה.';
       $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 60px)"><div class="stack"><div class="card" style="padding:18px;font-size:15px;line-height:1.7;text-align:center">${msg}</div><button class="btn2" data-act="logout">התנתקות</button></div></main>`;
       return;
