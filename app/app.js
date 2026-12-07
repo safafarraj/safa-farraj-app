@@ -1280,7 +1280,12 @@ async function tabMedia(p) {
   return `<div class="stack">
     <div class="seg"><button class="${sec === 'video' ? 'on' : ''}" data-act="mediaSec" data-v="video">🎬 סרטונים (${videos.length})</button><button class="${sec === 'photo' ? 'on' : ''}" data-act="mediaSec" data-v="photo">🖼️ תמונות (${photos.length})</button></div>
     ${sec === 'video' ? `<div class="seg seg-sm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-act="mediaKind" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
-    ${shown.length ? (() => { const tr = shown.filter(isTraining), rest = shown.filter((x) => !isTraining(x));
+    ${shown.length ? (() => {
+      // videos: a row of official games (league / cup) and a row of training games, each scrolling sideways
+      const official = shown.filter((x) => x.game_id), tr = shown.filter(isTraining), other = shown.filter((x) => !x.game_id && !isTraining(x));
+      const row = (title, list) => list.length ? `<p class="sec" style="margin:6px 0 0">${title}</p><div class="hrow">${byGame(list).map(gtile).join('')}</div>` : '';
+      if (sec === 'video') return row('🏆 משחקים רשמיים · ליגה וגביע', official) + row('🏋️ משחקי אימון', tr) + row('📁 אחר', other);
+      const rest = shown.filter((x) => !isTraining(x));
       return (rest.length ? `<div class="grid2">${byGame(rest).map(gtile).join('')}</div>` : '')
         + (tr.length ? `<p class="sec" style="margin:6px 0 0">🏋️ משחקי אימון</p><div class="grid2">${byGame(tr).map(gtile).join('')}</div>` : ''); })()
       : `<div class="card muted" style="padding:14px;font-size:14px">${empty}</div>`}
