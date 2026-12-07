@@ -1316,7 +1316,7 @@ function mediaForm(p, preset = [], text = '') {
     <div class="muted" style="margin-top:-6px;font-size:14px">${esc(p.name)}</div>
     <label class="btn2" style="display:flex;align-items:center;justify-content:center;cursor:pointer">📷 בחירה מהגלריה (כמה שרוצים)<input type="file" name="file" accept="image/*,video/*" multiple hidden></label>
     <div data-files class="muted" style="font-size:13.5px;text-align:center"></div>
-    <div class="lbl" data-catbox>מה בסרטונים?
+    <div class="lbl" data-catbox>מה בסרטון?
       <div class="seg" data-cat style="margin-top:6px"><button type="button" data-c="ga">⚽ שער / 🎯 בישול</button><button type="button" data-c="good">⭐ פעולה טובה</button></div>
       <div data-ga style="margin-top:10px">שער או בישול?<div class="seg seg-sm" style="margin-top:6px"><button type="button" data-k="שער">⚽ שער</button><button type="button" data-k="בישול">🎯 בישול</button></div></div></div>
     <div class="lbl" data-fgbox>האם זה ממשחק מסוים?<div class="seg" data-fg style="margin-top:6px"><button type="button" data-v="1">כן, ממשחק</button><button type="button" data-v="0">לא</button></div></div>
@@ -1329,7 +1329,8 @@ function mediaForm(p, preset = [], text = '') {
   const $ = (s) => m.querySelector(s), sel = $('[name=game_id]');
   const opt = (g) => { const x = gpOf(g); const marks = `${x?.goals ? ` · ⚽${x.goals > 1 ? '×' + x.goals : ''}` : ''}${x?.assists ? ` · 🎯${x.assists > 1 ? '×' + x.assists : ''}` : ''}`;
     return `<option value="${g.id}">${esc(mediaGameLabel(p, g) + marks)}</option>`; };
-  const vids = () => files.filter(isVideoFile).length;
+  // before any file is picked the question is already shown (most uploads are clips); only photos → no clip type
+  const vids = () => files.length ? files.filter(isVideoFile).length : 1;
   const ga = () => vids() && (kind === 'שער' || kind === 'בישול' || kind === 'ga');
   const gaKnown = () => kind === 'שער' || kind === 'בישול';
   // the games offered: with a goal / an assist for those clips, otherwise all of them
@@ -1344,10 +1345,10 @@ function mediaForm(p, preset = [], text = '') {
     $('[data-gnote]').textContent = ga() && !full && !l.length ? (kind === 'שער' ? 'לפי האפליקציה עוד אין משחק שבו כבש העונה – בחר "משחק אחר" או כתוב את שם המשחק.' : 'עוד לא נרשמו בישולים במשחקים שלו – בחר "משחק אחר" או כתוב את שם המשחק.') : '';
   };
   const show = () => {
-    const v = vids(), ph = files.length - v, big = files.filter((f) => f.size > MAX_UPLOAD_MB * 1048576);
+    const v = files.filter(isVideoFile).length, ph = files.length - v, big = files.filter((f) => f.size > MAX_UPLOAD_MB * 1048576);
     $('[data-files]').innerHTML = files.length ? `נבחרו: ${[v ? `${v} ${v === 1 ? 'סרטון' : 'סרטונים'}` : '', ph ? `${ph} ${ph === 1 ? 'תמונה' : 'תמונות'}` : ''].filter(Boolean).join(' ו־')}`
       + (big.length ? `<br><b style="color:#F5C542">⚠️ ${big.length === 1 ? 'קובץ אחד גדול' : `${big.length} קבצים גדולים`} מ־${MAX_UPLOAD_MB}MB ולא יעלה: ${big.map((f) => esc(f.name)).join(', ')}</b>` : '') : 'עוד לא נבחרו קבצים';
-    $('[data-catbox]').style.display = v ? '' : 'none';
+    $('[data-catbox]').style.display = vids() ? '' : 'none';
     m.querySelectorAll('[data-cat] button').forEach((b) => b.classList.toggle('on', b.dataset.c === (ga() ? 'ga' : kind === 'פעולה טובה' ? 'good' : '')));
     $('[data-ga]').style.display = ga() ? '' : 'none';
     m.querySelectorAll('[data-ga] button').forEach((b) => b.classList.toggle('on', b.dataset.k === kind));
