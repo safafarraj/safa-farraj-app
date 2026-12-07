@@ -6,7 +6,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Optional
 
-from .db import DB
+from .db import DB, active_players
 
 AGENT_OFFSETS = [120, 60, 30, 7, 1]      # 4 months, 2 months, 1 month, week, day
 CLUB_OFFSETS = [182, 91, 30, 7, 1]       # half year, 3 months, 1 month, week, day
@@ -36,7 +36,7 @@ def player_minutes(db: DB, player: dict, length: int) -> dict:
 class Alerts:
     def __init__(self, db: DB, now: datetime, notify):
         self.db, self.now, self.today, self.notify = db, now, now.date(), notify
-        self.players = db.select("players", "active=eq.true&select=*")
+        self.players = active_players(db)
         self.leagues = {l["ifa_league_id"]: l for l in db.select("leagues", "select=ifa_league_id,game_length_min")}
 
     def run(self) -> None:

@@ -11,7 +11,7 @@ from collections import Counter
 from datetime import datetime
 
 from . import ifa
-from .db import DB
+from .db import DB, active_players
 from .sync import SEASON_ID, log
 
 
@@ -22,7 +22,7 @@ class Backfill:
         self.client = ifa.IFAClient()
         self.db = DB()
         self.today = ifa.now_il().date()
-        self.players = self.db.select("players", "active=eq.true&select=*")
+        self.players = active_players(self.db)
         self.game_cache: dict[tuple[int, int], ifa.GameDetails] = {}
 
     def game(self, gid: int, sid: int) -> ifa.GameDetails:

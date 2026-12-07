@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 
 from . import ifa
-from .db import DB
+from .db import DB, active_players
 
 UNPLAYED_NOTE = "⚠️ ייתכן שהמשחק לא התקיים (נדחה או הופסק): באתר ההתאחדות יש הרכבים, אבל שעות אחרי שעת הפתיחה אין שום שער, כרטיס או חילוף"
 GAME_WINDOW_BEFORE = 60  # minutes before kick-off when the 5-minute checks start
@@ -41,7 +41,7 @@ class Sync:
         self.today = ifa.now_il().date()
         self.now = ifa.now_il()
         self.initialized = bool(self.db.get_state("initialized", False))
-        self.players = self.db.select("players", "active=eq.true&select=*")
+        self.players = active_players(self.db)
         self.leagues = {l["ifa_league_id"]: l for l in self.db.select("leagues", f"season_id=eq.{SEASON_ID}&select=*")}
         self.teams = {t["ifa_team_id"]: t for t in self.db.select("teams", f"season_id=eq.{SEASON_ID}&select=*")}
         self.new_notifications = 0

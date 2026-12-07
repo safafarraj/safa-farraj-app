@@ -36,6 +36,10 @@ Deno.serve(async (req) => {
   const [pub] = await get("app_state?key=eq.vapid_public_key&select=value");
   webpush.setVapidDetails("https://safa-farraj-app.vercel.app", String(pub.value), pemToD(pem.value));
   const subs = await get("push_subscriptions?select=*");
+  // agents whose access is stopped / over get nothing
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
+  const okAgents = new Set((await get("app_users?select=user_id,disabled,access_until"))
+    .filter((a: any) => !a.disabled && (!a.access_until || a.access_until >= today)).map((a: any) => a.user_id));
 
   let pushes = 0;
   for (const n of due) {
@@ -51,7 +55,7 @@ Deno.serve(async (req) => {
       body = `${body}\n${lines.join("\n")}`;
     }
     const payload = JSON.stringify({ title: n.title, body, url: n.url || "/", tag: n.dedupe_key || String(n.id) });
-    for (const s of subs.filter((x: any) => x.agent_id === n.agent_id)) {  // only the agent the alert belongs to
+    for (const s of subs.filter((x: any) => x.agent_id === n.agent_id && okAgents.has(n.agent_id))) {  // only the agent the alert belongs to
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, payload, { TTL: 3600, urgency: "high" });
         pushes++;

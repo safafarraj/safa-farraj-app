@@ -149,6 +149,10 @@ async function offlineBar() {
     : `🔄 החיבור חזר · שולח ${waiting === 1 ? 'פעולה אחת' : waiting + ' פעולות'} ששמרת…`;
 }
 window.addEventListener('online', () => setOffline(false));
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || NET.offline || !S.me) return;
+  try { const { data } = await sb.rpc('is_app_user'); if (data === false) boot(); } catch { /* offline */ }
+});
 window.addEventListener('offline', () => setOffline(true));
 setInterval(() => { if (navigator.onLine) flushQueue(); }, 60000);
 
@@ -2752,7 +2756,7 @@ route(/^\/settings$/, async () => {
     <div class="muted" style="font-size:12px">מכשירים רשומים: ${subs?.length || 0}</div>
     <p class="sec">סנכרון מול ההתאחדות</p>
     <div class="card" style="padding:14px;font-size:14px">עדכון אחרון: ${last?.value?.at ? new Date(last.value.at + 'Z').toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem' }) : '-'}<br><span class="muted" style="font-size:12px">הנתונים מתעדכנים אוטומטית כל 10 דקות.</span></div>
-    ${S.me ? `<p class="sec">החשבון שלי</p><div class="card" style="padding:14px;font-size:14px">${esc(S.me.name || '')}<br><span class="muted" style="font-size:12.5px">${esc(S.me.email || '')}${S.me.is_admin ? ' · מנהל' : ''}</span></div>` : ''}
+    ${S.me ? `<p class="sec">החשבון שלי</p><div class="card" style="padding:14px;font-size:14px">${esc(S.me.name || '')}<br><span class="muted" style="font-size:12.5px">${esc(S.me.email || '')}${S.me.is_admin ? ' · מנהל' : ''}</span>${S.me.access_until ? `<br><span style="font-size:12.5px;color:var(--amber)">הגישה בתוקף עד ${fmtDateFull(S.me.access_until)}</span>` : ''}</div>` : ''}
     ${S.me?.is_admin ? '<button class="btn" data-go="#/agents">👥 ניהול סוכנים</button>' : ''}
     <button class="btn2" data-act="changePassword">שינוי סיסמה</button>
     <button class="btn2" data-go="#/legal">מקורות מידע וזכויות יוצרים</button>
@@ -2769,7 +2773,7 @@ async function agentsCall(body) {
 function shareLinkModal(title, who, link, text) {
   const wa = `https://wa.me/?text=${encodeURIComponent(text + '\n' + link)}`;
   const m = modal(`<h3 style="margin:0 0 6px">${title}</h3>
-    <div class="muted" style="font-size:13px;line-height:1.6;margin-bottom:10px">שלח את הקישור ל${esc(who)}. הקישור אישי, פועל פעם אחת, ותקף ל־24 שעות. בלחיצה עליו ${esc(who)} בוחר סיסמה ונכנס לאפליקציה.</div>
+    <div class="muted" style="font-size:13px;line-height:1.6;margin-bottom:10px">שלח את הקישור ל${esc(who)}. הקישור אישי, פועל פעם אחת ותקף לזמן קצר (כשעה), אז כדאי לשלוח אותו עכשיו. בלחיצה עליו ${esc(who)} בוחר סיסמה, ומאז נכנס תמיד עם המייל והסיסמה. אם הקישור פג – לחץ "🔑 קישור לסיסמה חדשה" ושלח קישור חדש.</div>
     <div class="card" style="padding:10px;font-size:11.5px;direction:ltr;word-break:break-all;margin-bottom:10px">${esc(link)}</div>
     <a class="btn" href="${wa}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">💬 שליחה בוואטסאפ</a>
     <button class="btn2" id="cplink">📋 העתקת הקישור</button>
@@ -2783,9 +2787,11 @@ route(/^\/agents$/, async () => {
   try { list = (await agentsCall({ action: 'list' })).agents || []; } catch (e) { return shell('ניהול סוכנים', `<div class="card" style="padding:14px">${esc(e.message)}</div>`, { back: true }); }
   if (!location.hash.startsWith('#/agents')) return;
   const row = (a) => `<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;${a.disabled ? 'opacity:.6' : ''}">
-    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(a.name || a.email)}</b><span class="muted" style="font-size:12px">${a.is_admin ? 'מנהל' : a.disabled ? 'מושבת' : 'פעיל'} · ${a.players} שחקנים</span></div>
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(a.name || a.email)}</b><span class="muted" style="font-size:12px">${a.is_admin ? 'מנהל' : a.disabled ? 'מושבת' : accessState(a).over ? 'הגישה הסתיימה' : 'פעיל'} · ${a.players} שחקנים</span></div>
     <span class="muted" style="font-size:12.5px;direction:ltr;text-align:right">${esc(a.email || '')}</span>
+    ${a.is_admin ? '' : `<span style="font-size:12.5px;${accessState(a).warn ? 'color:var(--amber)' : ''}">${accessState(a).text}</span>`}
     ${a.is_admin ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn2" style="flex:1;min-width:120px" data-act="agentAccess" data-u="${a.user_id}" data-n="${esc(a.name || a.email)}" data-until="${a.access_until || ''}">⏳ תקופת גישה</button>
       <button class="btn2" style="flex:1;min-width:120px" data-act="agentReset" data-u="${a.user_id}" data-n="${esc(a.name || a.email)}">🔑 קישור לסיסמה חדשה</button>
       <button class="btn2" style="flex:1;min-width:120px" data-act="${a.disabled ? 'agentEnable' : 'agentDisable'}" data-u="${a.user_id}" data-n="${esc(a.name || a.email)}">${a.disabled ? '↩️ החזרת גישה' : '⛔ השבתה'}</button></div>`}
   </div>`;
@@ -2794,6 +2800,8 @@ route(/^\/agents$/, async () => {
       <b>הזמנת סוכן חדש</b>
       <label class="lbl">שם<input class="field" id="agName" placeholder="למשל: יוסי כהן"></label>
       <label class="lbl">מייל<input class="field" id="agEmail" type="email" inputmode="email" dir="ltr" placeholder="name@example.com"></label>
+      <span class="lbl">תקופת גישה</span>
+      ${accessPicker('agAccess', 'month')}
       <button class="btn" data-act="agentInvite">יצירת הזמנה</button>
       <span class="muted" style="font-size:12px;line-height:1.6">כל סוכן רואה רק את השחקנים, החוזים, אנשי הקשר וההתראות שלו. הנתונים מההתאחדות (משחקים, טבלאות, סקאוטינג ותקנונים) משותפים לכולם.</span>
     </div>
@@ -2801,14 +2809,54 @@ route(/^\/agents$/, async () => {
     ${list.map(row).join('')}
   </div>`, { back: true });
 });
+// access period: no limit / a week / two weeks / a month / 3 months / up to a date. The agent can enter up to and
+// including that day; the day after, he can no longer enter and gets no alerts (nothing to remember for the admin).
+const ACCESS = [['none', 'ללא הגבלה'], ['week', 'שבוע'], ['2weeks', 'שבועיים'], ['month', 'חודש'], ['3months', '3 חודשים'], ['date', 'עד תאריך']];
+function accessPicker(id, def, until) {
+  const cur = until ? 'date' : def;
+  return `<div class="acc-pick" id="${id}">${ACCESS.map(([k, l]) => `<button type="button" class="acc-opt ${k === cur ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}
+    <input class="field" type="date" dir="ltr" style="${cur === 'date' ? '' : 'display:none'};grid-column:1/-1" min="${todayIso()}" value="${until || ''}"></div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.acc-opt'); if (!b) return;
+  const box = b.parentElement; box.querySelectorAll('.acc-opt').forEach((x) => x.classList.toggle('on', x === b));
+  box.querySelector('input').style.display = b.dataset.k === 'date' ? '' : 'none';
+});
+function accessUntil(id) {
+  const box = document.getElementById(id); const k = box.querySelector('.acc-opt.on')?.dataset.k || 'none';
+  const d = new Date(todayIso() + 'T12:00:00');
+  if (k === 'none') return { until: null };
+  if (k === 'date') { const v = box.querySelector('input').value; return v ? { until: v } : { error: 'בחר תאריך' }; }
+  if (k === 'week') d.setDate(d.getDate() + 7); else if (k === '2weeks') d.setDate(d.getDate() + 14);
+  else if (k === 'month') d.setMonth(d.getMonth() + 1); else if (k === '3months') d.setMonth(d.getMonth() + 3);
+  return { until: d.toISOString().slice(0, 10) };
+}
+function accessState(a) {
+  if (!a.access_until) return { text: 'גישה ללא הגבלת זמן', warn: false, over: false };
+  const days = Math.round((new Date(a.access_until + 'T12:00:00') - new Date(todayIso() + 'T12:00:00')) / 864e5);
+  if (days < 0) return { text: `⛔ הגישה הסתיימה ב־${fmtDateFull(a.access_until)}`, warn: true, over: true };
+  return { text: `⏳ גישה עד ${fmtDateFull(a.access_until)} (${days === 0 ? 'היום האחרון' : days === 1 ? 'עוד יום' : `עוד ${days} ימים`})`, warn: days <= 3, over: false };
+}
+actions.agentAccess = (el) => {
+  const m = modal(`<h3 style="margin:0 0 6px">תקופת גישה · ${esc(el.dataset.n)}</h3>
+    <div class="muted" style="font-size:13px;line-height:1.6;margin-bottom:10px">הסוכן יכול להיכנס עד היום שנבחר, כולל. ביום שאחריו הכניסה נחסמת אוטומטית וההתראות שלו נעצרות. הנתונים שלו נשמרים, ואפשר להאריך בכל רגע.</div>
+    ${accessPicker('acEdit', 'month', el.dataset.until)}
+    <button class="btn" id="acSave" style="margin-top:10px">שמירה</button><button class="btn2" data-close>ביטול</button>`);
+  m.querySelector('#acSave').onclick = async () => {
+    const r = accessUntil('acEdit'); if (r.error) return toast(r.error);
+    try { await agentsCall({ action: 'access', user_id: el.dataset.u, until: r.until }); m.remove(); toast(r.until ? `הגישה בתוקף עד ${fmtDateFull(r.until)} ✅` : 'הגישה ללא הגבלת זמן ✅'); render(); }
+    catch (e) { toast(e.message); }
+  };
+};
 actions.agentInvite = async (el) => {
   const name = document.getElementById('agName').value.trim(), email = document.getElementById('agEmail').value.trim();
   if (!name) return toast('כתוב את שם הסוכן');
   if (!/^\S+@\S+\.\S+$/.test(email)) return toast('כתובת המייל לא תקינה');
+  const acc = accessUntil('agAccess'); if (acc.error) return toast(acc.error);
   el.disabled = true;
   try {
-    const r = await agentsCall({ action: 'invite', email, name });
-    shareLinkModal('ההזמנה מוכנה ✅', name, r.link, `שלום ${name}, הוזמנת לאפליקציית SAFA FARRAJ לסוכני שחקנים. לחץ על הקישור, בחר סיסמה, והתקן את האפליקציה במסך הבית:`);
+    const r = await agentsCall({ action: 'invite', email, name, until: acc.until });
+    shareLinkModal('ההזמנה מוכנה ✅', name, r.link, `שלום ${name}, הוזמנת לאפליקציית SAFA FARRAJ לסוכני שחקנים${acc.until ? ` (גישה עד ${fmtDateFull(acc.until)})` : ''}. לחץ על הקישור ובחר סיסמה. אחר כך נכנסים תמיד עם המייל והסיסמה שבחרת:`);
     render();
   } catch (e) { toast(e.message); } finally { el.disabled = false; }
 };
@@ -2964,7 +3012,14 @@ async function boot() {
   $app.innerHTML = '<div class="spinner"></div>';
   try {
     const { data: me } = await sb.rpc('is_app_user');  // the admin can see every agent's row, so ask about himself
-    if (!me && !NET.offline) { $app.innerHTML = '<main><div class="card" style="padding:16px;margin-top:80px">לחשבון הזה אין הרשאה לאפליקציה.</div><button class="btn2" data-act="logout">התנתקות</button></main>'; return; }
+    if (!me && !NET.offline) {
+      let a = {}; try { a = (await sb.rpc('my_access')).data || {}; } catch { /* no answer */ }
+      const msg = a.status === 'expired' ? `תקופת הגישה שלך לאפליקציה הסתיימה ב־${fmtDateFull(a.until)}.<br>כדי להמשיך להשתמש באפליקציה, פנה לספא פראג.`
+        : a.status === 'disabled' ? 'הגישה שלך לאפליקציה הופסקה.<br>לפרטים, פנה לספא פראג.'
+        : 'לחשבון הזה אין הרשאה לאפליקציה.<br>חשבון נפתח רק בהזמנה.';
+      $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 60px)"><div class="stack"><div class="card" style="padding:18px;font-size:15px;line-height:1.7;text-align:center">${msg}</div><button class="btn2" data-act="logout">התנתקות</button></div></main>`;
+      return;
+    }
     try { localStorage.setItem('sf-known-user', '1'); } catch { /* storage unavailable */ }
     try { const { data: mine } = await sb.rpc('me'); if (mine) { S.me = mine; localStorage.setItem('sf-me', JSON.stringify(mine)); } } catch { /* offline */ }
     if (!S.me) try { S.me = JSON.parse(localStorage.getItem('sf-me') || 'null'); } catch { /* storage unavailable */ }

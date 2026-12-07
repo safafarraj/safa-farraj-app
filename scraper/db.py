@@ -78,3 +78,13 @@ class DB:
 
     def set_state(self, key: str, value: Any) -> None:
         self.upsert("app_state", {"key": key, "value": value}, "key", returning=False)
+
+
+def active_players(db: "DB") -> list[dict]:
+    """Active players of agents who may use the app now (not stopped, access period not over)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo("Asia/Jerusalem")).date().isoformat()
+    ok = {a["user_id"] for a in db.select("app_users", "select=user_id,disabled,access_until")
+          if not a.get("disabled") and (not a.get("access_until") or a["access_until"] >= today)}
+    return [p for p in db.select("players", "active=eq.true&select=*") if p.get("agent_id") in ok]

@@ -364,3 +364,7 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .gsides .gname{min-width:0;overflow-wrap:anywhere}
 .gsides .gevs{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-start;font-size:11px;margin-top:2px;font-weight:600}
 .gsides .gno{font-size:11px;padding-top:1px}
+
+.acc-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.acc-opt{height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:13px;font-weight:700}
+.acc-opt.on{background:var(--lime);border-color:var(--lime);color:var(--bg)}
