@@ -1315,8 +1315,26 @@ const isTraining = (x) => !x.game_id && String(x.game_description || '').startsW
 const isMediaFile = (f) => /^(image|video)\//.test(f.type || '') || /\.(jpe?g|png|heic|heif|webp|gif|mov|mp4|m4v|3gp|webm)$/i.test(f.name || '');
 const isVideoFile = (f) => (f.type || '').startsWith('video') || /\.(mov|mp4|m4v|3gp|webm)$/i.test(f.name || '');
 // the player's games up to today, newest first, as "נגד X · 28/11 · 3:1"
-const mediaGames = (p) => (p ? teamGames(p) : []).filter((g) => g.status === 'final' || g.game_date <= todayIso()).sort((a, b) => (b.game_date || '').localeCompare(a.game_date || ''));
-const mediaGameLabel = (p, g) => { const v = perspective(p, g); return `נגד ${v.opp} · ${fmtDate(g.game_date)}${v.ours != null ? ` · ${v.ours}:${v.theirs}` : ''}`; };
+// the player's games this season up to today, newest first – in every team he played for this season
+// (e.g. on loan: the games with the club he came from too)
+const mediaGames = (p) => {
+  if (!p) return [];
+  const sid = p.current_season_id, upTo = todayIso();
+  const mine = new Set(S.gp.filter((r) => r.player_id === p.id).map((r) => r.game_id));
+  const own = new Set(teamGames(p).map((g) => g.id));
+  return S.games.filter((g) => (own.has(g.id) || (mine.has(g.id) && g.season_id === sid)) && (g.status === 'final' || g.game_date <= upTo))
+    .sort((a, b) => (b.game_date || '').localeCompare(a.game_date || ''));
+};
+// "בני סכנין נגד מכבי חיפה" seen from the team he played for in that game (not always his current team)
+function mediaSide(p, g) {
+  if ((g.team_ids || []).includes(p.ifa_team_id) || g.ifa_team_id === p.ifa_team_id) return perspective(p, g);
+  const on = ourName({ season_id: g.season_id, ifa_team_id: g.ifa_team_id });
+  const home = on ? g.home_team === on : true;
+  const ours = home ? g.home_score : g.away_score, theirs = home ? g.away_score : g.home_score;
+  return { home, opp: home ? g.away_team : g.home_team, ours, theirs, res: ours == null ? null : ours > theirs ? 'W' : ours < theirs ? 'L' : 'D' };
+}
+const mediaGameLabel = (p, g) => { const v = mediaSide(p, g); const other = !(g.team_ids || []).includes(p.ifa_team_id) && g.ifa_team_id !== p.ifa_team_id;
+  return `נגד ${v.opp} · ${fmtDate(g.game_date)}${v.ours != null ? ` · ${v.ours}:${v.theirs}` : ''}${other ? ` (במדי ${(v.home ? g.home_team : g.away_team).replace(/\s*["״][^"״]*["״]\s*$/, '')})` : ''}`; };
 // a game named in the assistant's message ("מהמשחק נגד סכנין", "מ־28/11", "המשחק האחרון")
 function gameFromText(p, games, text) {
   const t = normHe(text || ''); if (!t || !games.length) return null;
@@ -1328,7 +1346,7 @@ function gameFromText(p, games, text) {
   const d = t.match(/(\d{1,2})[./](\d{1,2})/);
   if (d) { const dd = d[1].padStart(2, '0'), mm = d[2].padStart(2, '0'); const g = games.find((x) => (x.game_date || '').slice(5) === `${mm}-${dd}`); if (g) return g; }
   const words = t.split(/[\s,.?!:;()"]+/).map((w) => w.replace(/^(נגד|מול|ב|ל|מ|ה)(?=[א-ת]{3,})/, '')).filter((w) => w.length >= 3 && !/^(משחק|המשחק|נגד|מול|סרטון|סרטונים|תמונה|תמונות|שער|שערים)$/.test(w));
-  const hit = games.filter((g) => { const o = normHe(perspective(p, g).opp || ''); return words.some((w) => o.includes(w)); });
+  const hit = games.filter((g) => { const o = normHe(mediaSide(p, g).opp || ''); return words.some((w) => o.includes(w)); });
   return hit.length ? hit[0] : null;
 }
 actions.addMedia = (el) => { const sec = S.ui.mediaSec || 'video';
@@ -1459,7 +1477,7 @@ actions.openMedia = (el) => {
   const g = x.game_id ? S.games.find((y) => y.id === x.game_id) : null;
   let info;
   if (g) {
-    const v = p ? perspective(p, g) : null;
+    const v = p ? mediaSide(p, g) : null;
     info = `<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px">
       <div style="font-size:12px" class="muted">${x.media_type === 'video' ? `${x.action_type ? clipTag(x) : '🎬 סרטון'} · ` : '🖼️ '}מהמשחק</div>
       <div style="font-size:15.5px;font-weight:800">${esc(g.home_team)} – ${esc(g.away_team)}${g.home_score != null ? ` <span class="pill ${v?.res || ''}">${esc(g.home_score)}:${esc(g.away_score)}</span>` : ''}</div>
