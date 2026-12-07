@@ -373,3 +373,8 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .plat{display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 10px;border-radius:20px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
 .plat b{font-size:18px}.plat span{font-size:13px;color:var(--muted)}
 .plat:active{background:var(--lime);color:var(--bg)}
+/* player media: photo / video tiles */
+.mtile{position:relative;height:150px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.08);background:#0b1510;padding:0;display:block}
+.mtile img,.mtile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.mplay{position:absolute;top:50%;left:50%;transform:translate(-50%,-60%);width:44px;height:44px;border-radius:22px;background:var(--lime);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:16px;padding-right:2px}
+.mcap{position:absolute;right:6px;left:6px;bottom:6px;font-size:11.5px;font-weight:700;background:rgba(12,23,18,.78);padding:3px 8px;border-radius:8px;text-align:center}

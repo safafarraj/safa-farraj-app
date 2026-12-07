@@ -44,8 +44,8 @@ const TOOLS = [
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, confirmed_by_user: { type: "boolean" } }, required: ["player_id", "confirmed_by_user"] } },
   { name: "find_games", description: "A player's season: totals (minutes played/possible/%, starts, goals, assists), the next games and the latest results. With opponent or date (YYYY-MM-DD) – those games only.",
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, season_id: { type: "integer" }, opponent: { type: "string" }, date: { type: "string" } }, required: ["player_id"] } },
-  { name: "attach_media", description: "Attach a video/photo the agent sent to a player (file_path from the attachment list).",
-    input_schema: { type: "object", properties: { player_id: { type: "integer" }, file_path: { type: "string" }, media_type: { type: "string", enum: ["video", "photo"] }, game_description: { type: "string" }, action_type: { type: "string" }, taken_on: { type: "string" } }, required: ["player_id", "file_path", "media_type"] } },
+  { name: "attach_media", description: "Attach a video/photo the agent sent to a player (file_path from the attachment list). One call per file. game_id = the game it is from (id from find_games), when the agent said which game.",
+    input_schema: { type: "object", properties: { player_id: { type: "integer" }, file_path: { type: "string" }, media_type: { type: "string", enum: ["video", "photo"] }, game_id: { type: "integer" }, game_description: { type: "string" }, action_type: { type: "string" }, taken_on: { type: "string" } }, required: ["player_id", "file_path", "media_type"] } },
   { name: "read_contract_text", description: "Full text of a saved contract file, for clauses not in the fields.",
     input_schema: { type: "object", properties: { contract_id: { type: "integer" } }, required: ["contract_id"] } },
   { name: "move_contract", description: "Move a contract saved in the wrong place to another type and/or player. If the target already has one, set replace_target only after the agent agreed.",
@@ -71,7 +71,7 @@ Always reply in natural, correct Hebrew, short. Do what the agent asks using the
 - Any action in the app (add, fix, move, delete, mark, search): find the item with query_data / player_details, then save_data / delete_data. "Move" an item to another player = save_data with the new player_id. Do every action in the request. Only if impossible, say so simply.
 - Contract types: סוכן/ייצוג = agent, מועדון = club, השאלה = loan. Wrong place → move_contract right away.
 - Act at once: never ask preliminary questions (e.g. whether something already exists) – the tools check that themselves. Ask only when a tool says there is a real conflict, or when you truly can't tell which player/item is meant.
-- Attached contract file → propose_contract (dates YYYY-MM-DD); attached video/photo → attach_media.
+- Attached contract file → propose_contract (dates YYYY-MM-DD). Attached videos/photos → attach_media for EACH file; a game the agent named → find_games, then game_id; no game named → without game_id.
 - Games, minutes, goals, cards, team and league come from the IFA site and can't be changed (except assists and "not counted" in game_players).
 - remove_player only after explicit confirmation. Deletions: tell the agent to confirm in the window.
 - Data map (table = what it is | editable columns):
@@ -880,6 +880,15 @@ Deno.serve(async (req) => {
         return error ? { error: error.message } : { ok: true };
       }
       case "attach_media": {
+        if (i.game_id) {  // from a specific game: its date and "נגד X · 28/11 · 3:1"
+          const { data: g } = await sb.from("games").select("game_date,home_team,away_team,home_score,away_score").eq("id", i.game_id).maybeSingle();
+          const { data: pl } = await sb.from("players").select("team_name").eq("id", i.player_id).maybeSingle();
+          if (!g) return { error: "המשחק לא נמצא" };
+          const home = String(g.home_team || "").startsWith(String(pl?.team_name || "").split(" ")[0]);
+          const [ours, theirs] = home ? [g.home_score, g.away_score] : [g.away_score, g.home_score];
+          i.game_description = `נגד ${home ? g.away_team : g.home_team} · ${String(g.game_date).slice(8, 10)}/${String(g.game_date).slice(5, 7)}${ours != null ? ` · ${ours}:${theirs}` : ""}`;
+          i.taken_on = g.game_date;
+        }
         const { error } = await sb.from("media").insert({ ...i, taken_on: i.taken_on || today });
         if (!error) changed = true;
         return error ? { error: error.message } : { ok: true };
