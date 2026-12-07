@@ -1275,7 +1275,10 @@ async function tabMedia(p) {
   return `<div class="stack">
     <div class="seg"><button class="${sec === 'video' ? 'on' : ''}" data-act="mediaSec" data-v="video">🎬 סרטונים (${videos.length})</button><button class="${sec === 'photo' ? 'on' : ''}" data-act="mediaSec" data-v="photo">🖼️ תמונות (${photos.length})</button></div>
     ${sec === 'video' ? `<div class="seg seg-sm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-act="mediaKind" data-v="${k}" style="line-height:1.25;padding:6px 4px">${l}<br><small style="font-weight:600;opacity:.8">${byKind(k).length}</small></button>`).join('')}</div>` : ''}
-    ${shown.length ? `<div class="grid2">${shown.map(tile).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">${empty}</div>`}
+    ${shown.length ? (() => { const tr = shown.filter(isTraining), rest = shown.filter((x) => !isTraining(x));
+      return (rest.length ? `<div class="grid2">${rest.map(tile).join('')}</div>` : '')
+        + (tr.length ? `<p class="sec" style="margin:6px 0 0">🏋️ משחקי אימון <span class="muted" style="font-weight:600">(${tr.length})</span></p><div class="grid2">${tr.map(tile).join('')}</div>` : ''); })()
+      : `<div class="card muted" style="padding:14px;font-size:14px">${empty}</div>`}
     <button class="btn" data-act="addMedia" data-id="${p.id}">העלאת סרטונים / תמונות</button></div>`;
 }
 actions.mediaSec = (el) => { S.ui.mediaSec = el.dataset.v; render(); };
@@ -1285,6 +1288,8 @@ actions.mediaKind = (el) => { S.ui.mediaKind = el.dataset.v; render(); };
 const CLIP_KINDS = [['שער', '⚽ שערים'], ['בישול', '🎯 בישולים'], ['פעולה טובה', '⭐ פעולות טובות']];
 const clipKind = (a) => a === 'שער' || a === 'בישול' ? a : 'פעולה טובה';   // older types (דריבל, מסירה…) are good actions
 const MAX_UPLOAD_MB = 50;   // the storage limit for one file
+const TRAINING = 'משחק אימון';   // clips from training games are filed together
+const isTraining = (x) => !x.game_id && String(x.game_description || '').startsWith(TRAINING);
 const isMediaFile = (f) => /^(image|video)\//.test(f.type || '') || /\.(jpe?g|png|heic|heif|webp|gif|mov|mp4|m4v|3gp|webm)$/i.test(f.name || '');
 const isVideoFile = (f) => (f.type || '').startsWith('video') || /\.(mov|mp4|m4v|3gp|webm)$/i.test(f.name || '');
 // the player's games up to today, newest first, as "נגד X · 28/11 · 3:1"
@@ -1328,6 +1333,7 @@ function mediaForm(p, preset = [], text = '') {
     <div class="lbl" data-fgbox>האם זה ממשחק מסוים?<div class="seg" data-fg style="margin-top:6px"><button type="button" data-v="1">כן, ממשחק</button><button type="button" data-v="0">לא</button></div></div>
     <label class="lbl" data-game><span data-gtitle>איזה משחק?</span><select class="field" name="game_id"></select>
       <span data-gnote class="muted" style="font-size:12.5px;font-weight:500"></span></label>
+    <label class="lbl" data-train style="display:none">משחק אימון – פרטים (לא חובה)<input class="field" name="train_write" placeholder="למשל: נגד מכבי חיפה · 05/12"></label>
     <label class="lbl" data-write style="display:none">שם המשחק<input class="field" name="game_write" placeholder="למשל: נגד הפועל עכו · אתמול"></label>
     <label class="lbl" data-other style="display:none">תיאור (לא חובה)<input class="field" name="game_description" placeholder="למשל: אימון / משחק ידידות נגד…"></label>
     <div data-prog class="muted" style="font-size:13px;text-align:center"></div>
@@ -1345,7 +1351,7 @@ function mediaForm(p, preset = [], text = '') {
     const keep = sel.value, l = list();
     sel.innerHTML = `<option value="">${l.length ? 'בחר משחק…' : '—'}</option>${l.map(opt).join('')}`
       + (ga() && !full && l.length < games.length ? '<option value="__all">📋 משחק אחר מהרשימה המלאה…</option>' : '')
-      + '<option value="__write">✏️ לכתוב שם משחק בעצמי</option>';
+      + '<option value="__training">🏋️ משחק אימון</option><option value="__write">✏️ לכתוב שם משחק בעצמי</option>';
     if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
     $('[data-gtitle]').textContent = ga() && !full ? (kind === 'שער' ? 'באיזה משחק? (משחקים שכבש בהם)' : 'באיזה משחק? (משחקים שבישל בהם)') : 'איזה משחק?';
     $('[data-gnote]').textContent = ga() && !full && !l.length ? (kind === 'שער' ? 'לפי האפליקציה עוד אין משחק שבו כבש העונה – בחר "משחק אחר" או כתוב את שם המשחק.' : 'עוד לא נרשמו בישולים במשחקים שלו – בחר "משחק אחר" או כתוב את שם המשחק.') : '';
@@ -1364,6 +1370,7 @@ function mediaForm(p, preset = [], text = '') {
     const gameOn = ga() || fromGame === true;
     $('[data-game]').style.display = gameOn && (!ga() || gaKnown()) ? '' : 'none';   // the games come after "שער או בישול?"
     $('[data-write]').style.display = gameOn && sel.value === '__write' ? '' : 'none';
+    $('[data-train]').style.display = gameOn && sel.value === '__training' ? '' : 'none';
     $('[data-other]').style.display = !ga() && fromGame === false ? '' : 'none';
   };
   sel.onchange = () => { if (sel.value === '__all') { full = true; fillGames(); sel.value = ''; } show(); if (sel.value === '__write') $('[name=game_write]').focus(); };
@@ -1373,6 +1380,7 @@ function mediaForm(p, preset = [], text = '') {
   m.querySelectorAll('[data-fg] button').forEach((b) => b.onclick = () => { fromGame = b.dataset.v === '1'; show(); });
   fillGames();
   if (guess) { if (![...sel.options].some((o) => o.value === String(guess.id))) { full = true; fillGames(); } sel.value = String(guess.id); }
+  else if (/אימון/.test(t)) { fromGame = true; sel.value = '__training'; }   // "שער במשחק אימון"
   show();
   return new Promise((done) => {
     m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) done(null); });
@@ -1384,8 +1392,9 @@ function mediaForm(p, preset = [], text = '') {
       if (kind === 'ga' && vids()) return toast('ענה: שער או בישול?');
       const gameOn = ga() || fromGame === true;
       if (!gameOn && fromGame == null) return toast('ענה: האם זה ממשחק מסוים?');
-      const written = sel.value === '__write' ? $('[name=game_write]').value.trim() : '';
-      const g = gameOn && sel.value !== '__write' ? games.find((x) => String(x.id) === sel.value) : null;
+      const train = sel.value === '__training' ? $('[name=train_write]').value.trim() : null;
+      const written = sel.value === '__write' ? $('[name=game_write]').value.trim() : train != null ? TRAINING + (train ? ' · ' + train : '') : '';
+      const g = gameOn && !sel.value.startsWith('__') ? games.find((x) => String(x.id) === sel.value) : null;
       if (gameOn && !g && !written) return toast(sel.value === '__write' ? 'כתוב את שם המשחק' : 'בחר את המשחק');
       if (!navigator.onLine) return toast('אין חיבור לאינטרנט – אי אפשר להעלות קבצים כרגע');
       ev.target.disabled = true;
