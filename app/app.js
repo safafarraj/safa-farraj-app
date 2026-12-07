@@ -811,14 +811,14 @@ async function gameScreen(q) {
   const pl = (x) => {
     const mine = ours.has(x.id);
     const ev = (x.ev || []).filter(([k]) => k !== 'sub_in' || x.st === 'sub_in').map(([k, m]) => `<span class="gev">${EV_ICON[k] || k}${m != null ? ` ${m}'` : ''}</span>`).join('');
-    const inner = `<span class="gno">${esc(x.no || '')}</span><span class="gname">${esc(x.name)}${x.c ? ' <span class="muted">(C)</span>' : ''}</span><span class="gevs">${ev}</span>`;
+    const inner = `<span class="gno">${esc(x.no || '')}</span><span class="gname">${esc(x.name)}${x.c ? ' <span class="muted">(C)</span>' : ''}${ev ? `<span class="gevs">${ev}</span>` : ''}</span>`;
     return mine ? `<div class="gpl mine" data-go="#/player/${ourNames[x.id].id}">${inner}</div>` : `<div class="gpl">${inner}</div>`;
   };
   const side = (s, team) => {
     const ps = (d.players || []).filter((x) => x.side === s);
     const grp = (st, label) => { const a = ps.filter((x) => x.st === st); return a.length ? `<div class="gsub muted">${label}</div>${a.map(pl).join('')}` : ''; };
     const coach = d[s]?.coach || (s === 'home' ? g.home_coach : g.away_coach);
-    return `<div class="card gside"><div class="gteam">${esc(team)}</div>
+    return `<div class="card gside"><div class="gteam">${esc(team)}<span class="muted">${s === 'home' ? 'בית' : 'חוץ'}</span></div>
       ${ps.length ? grp('starter', 'הרכב פותח') + grp('sub_in', 'מחליפים שנכנסו') + grp('bench', 'ספסל') : '<div class="muted" style="font-size:13px;padding:6px 0">ההרכב עוד לא פורסם באתר ההתאחדות</div>'}
       ${coach ? `<div class="gsub muted">מאמן</div><div class="gpl gcoach"><span class="gname">${esc(coach)}</span></div>` : ''}</div>`;
   };
@@ -834,7 +834,7 @@ async function gameScreen(q) {
     </div>
     ${g.ifa_game_id ? `<a class="btn" href="${IFA_GAME(g)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">לדף המשחק באתר ההתאחדות ↗</a>` : ''}
     ${!g.details && g.status !== 'scheduled' ? '<div class="muted" style="font-size:12.5px">ההרכבים המלאים של המשחק הזה ייטענו מאתר ההתאחדות בסנכרון הקרוב. עד אז אפשר לראות אותם בקישור.</div>' : ''}
-    ${g.details ? side('home', g.home_team) + side('guest', g.away_team) + '<div class="muted" style="font-size:11.5px">השחקנים שלך מסומנים בירוק · ⚽ שער · 🟨 צהוב · 🟥 אדום · 🔼 נכנס · 🔽 יצא · מקור: football.org.il</div>' : ''}
+    ${g.details ? '<div class="gsides">' + side('home', g.home_team) + side('guest', g.away_team) + '</div><div class="muted" style="font-size:11.5px">השחקנים שלך מסומנים בירוק · ⚽ שער · 🟨 צהוב · 🟥 אדום · 🔼 נכנס · 🔽 יצא · מקור: football.org.il</div>' : ''}
   </div>`, { back: true });
 }
 route(/^\/game\/(\d+)$/, (m) => gameScreen(sb.from('games').select('*').eq('id', +m[1]).maybeSingle()));

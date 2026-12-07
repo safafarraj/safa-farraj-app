@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, timedelta
 from typing import Optional
 
@@ -10,6 +11,14 @@ from .db import DB
 AGENT_OFFSETS = [120, 60, 30, 7, 1]      # 4 months, 2 months, 1 month, week, day
 CLUB_OFFSETS = [182, 91, 30, 7, 1]       # half year, 3 months, 1 month, week, day
 WEEKDAY_WED, WEEKDAY_FRI, WEEKDAY_SAT, WEEKDAY_SUN = 2, 4, 5, 6
+
+
+CANCEL_RE = re.compile(r"נדח|בוטל|מבוטל|לא התקיים|הופסק|⚠️")
+
+
+def not_played(g: dict) -> bool:
+    """A game the site marks as cancelled / postponed (or that we found was most likely not played)."""
+    return bool(CANCEL_RE.search(g.get("site_note") or ""))
 
 
 def player_minutes(db: DB, player: dict, length: int) -> dict:
@@ -135,7 +144,8 @@ class Alerts:
     # while the streak goes on, the same alert is updated to the number of games in a row (and pushed again).
     def two_missed(self) -> None:
         for p in self.players:
-            rows = self.db.select("game_players", f"player_id=eq.{p['id']}&select=status,minutes,games!inner(id,game_date,status)&games.status=eq.final")
+            rows = self.db.select("game_players", f"player_id=eq.{p['id']}&select=status,minutes,games!inner(id,game_date,status,site_note)&games.status=eq.final")
+            rows = [r for r in rows if not not_played(r["games"])]  # a cancelled game is not a game he missed
             rows = sorted(rows, key=lambda r: r["games"]["game_date"], reverse=True)
             if rows and all(r["status"] == "played" for r in rows[:3]):
                 continue  # children's leagues: the site has no minutes
@@ -178,6 +188,8 @@ class Alerts:
             players = [p for p in self.players if p["kind"] == aud and p.get("ifa_team_id")]
             if not players:
                 continue
+            # players of the same team one after the other (teams by name, players by name)
+            players.sort(key=lambda p: ((p.get("team_name") or "").strip(), p.get("ifa_team_id") or 0, p["name"]))
             dedupe = f"summary:{sunday}:{aud}"
             if self.db.select("notifications", f"dedupe_key=eq.{dedupe}&select=id"):
                 continue
@@ -190,7 +202,7 @@ class Alerts:
                 ready = wd == WEEKDAY_SUN and self.at_least(8)
             else:
                 last = max(g["game_date"] for g in games)
-                pending = [g for g in games if not (g["status"] == "final" and g["details_complete"])]
+                pending = [g for g in games if not (g["status"] == "final" and g["details_complete"]) and not not_played(g)]
                 ready = self.today.isoformat() >= last and not pending
             if not ready:
                 continue
@@ -206,6 +218,9 @@ class Alerts:
                 for g in pg:
                     home = g["home_team"] == p.get("team_name") or (g["home_team"] or "").startswith(p.get("team_name") or "~")
                     opp = g["away_team"] if home else g["home_team"]
+                    if not_played(g):
+                        parts.append(f"מול {opp} ({'בית' if home else 'חוץ'}): " + ("ייתכן שלא התקיים" if (g.get("site_note") or "").startswith("⚠️") else "המשחק בוטל / נדחה"))
+                        continue
                     if g["home_score"] is None:
                         r = gps.get(g["id"])
                         if g["status"] == "final" and r:  # children league: no result on the site
