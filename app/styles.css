@@ -369,3 +369,7 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .acc-opt{height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:13px;font-weight:700}
 .acc-opt.on{background:var(--lime);border-color:var(--lime);color:var(--bg)}
 .inst-n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--lime);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:15px}
+
+.plat{display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 10px;border-radius:20px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.plat b{font-size:18px}.plat span{font-size:13px;color:var(--muted)}
+.plat:active{background:var(--lime);color:var(--bg)}

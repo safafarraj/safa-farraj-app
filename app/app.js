@@ -2770,15 +2770,19 @@ async function agentsCall(body) {
   if (error) { let m = ''; try { m = (await error.context.json()).error; } catch { /* no body */ } throw new Error(m || 'לא הצלחתי. נסה שוב.'); }
   return data;
 }
-function shareLinkModal(title, who, link, text) {
-  const wa = `https://wa.me/?text=${encodeURIComponent(text + '\n' + link)}`;
+// the invitation / new-password code, sent by the admin on WhatsApp together with the app's address
+function shareCodeModal(title, name, email, code, days, isNew) {
+  const link = `${location.origin}/?welcome=1`;
+  const text = isNew
+    ? `שלום ${name}, הוזמנת לאפליקציית SAFA FARRAJ לסוכני שחקנים ⚽\n\n1. פתח את הקישור ובחר אייפון או אנדרואיד – יופיעו הוראות התקנה קצרות.\n2. אחרי ההתקנה פתח את האפליקציה מהאייקון ולחץ "כניסה ראשונה עם קוד".\n\nמייל: ${email}\nקוד: ${code}\n(הקוד תקף ${days} ימים)\n\n${link}`
+    : `קוד לבחירת סיסמה חדשה באפליקציית SAFA FARRAJ:\nבמסך הכניסה לחץ "כניסה עם קוד", כתוב את המייל ואת הקוד, ובחר סיסמה חדשה.\n\nמייל: ${email}\nקוד: ${code}\n(תקף ${days} ימים)`;
   const m = modal(`<h3 style="margin:0 0 6px">${title}</h3>
-    <div class="muted" style="font-size:13px;line-height:1.6;margin-bottom:10px">שלח את הקישור ל${esc(who)}. הקישור אישי, פועל פעם אחת ותקף לזמן קצר (כשעה), אז כדאי לשלוח אותו עכשיו. בלחיצה עליו ${esc(who)} בוחר סיסמה, ומאז נכנס תמיד עם המייל והסיסמה. אם הקישור פג – לחץ "🔑 קישור לסיסמה חדשה" ושלח קישור חדש.</div>
-    <div class="card" style="padding:10px;font-size:11.5px;direction:ltr;word-break:break-all;margin-bottom:10px">${esc(link)}</div>
-    <a class="btn" href="${wa}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">💬 שליחה בוואטסאפ</a>
-    <button class="btn2" id="cplink">📋 העתקת הקישור</button>
+    <div class="muted" style="font-size:13px;line-height:1.6;margin-bottom:10px">שלח ל${esc(name)} את ההודעה (עם הקישור, המייל והקוד). הקוד תקף ${days} ימים ופועל פעם אחת. ${isNew ? 'הוא מתקין את האפליקציה, ובפעם הראשונה נכנס עם המייל והקוד ובוחר סיסמה.' : 'הוא בוחר איתו סיסמה חדשה.'}</div>
+    <div class="card" style="padding:14px;text-align:center;margin-bottom:10px"><div class="muted" style="font-size:12px">קוד</div><div class="num" style="font-size:40px;letter-spacing:3px;direction:ltr">${esc(code)}</div><div class="muted" style="font-size:12.5px;direction:ltr">${esc(email)}</div></div>
+    <a class="btn" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">💬 שליחה בוואטסאפ</a>
+    <button class="btn2" id="cpmsg">📋 העתקת ההודעה</button>
     <button class="btn2" data-close>סגירה</button>`);
-  m.querySelector('#cplink').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('הקישור הועתק ✅'); } catch { toast('לא הצלחתי להעתיק – סמן והעתק ידנית'); } };
+  m.querySelector('#cpmsg').onclick = async () => { try { await navigator.clipboard.writeText(text); toast('ההודעה הועתקה ✅'); } catch { toast('לא הצלחתי להעתיק'); } };
 }
 route(/^\/agents$/, async () => {
   if (!S.me?.is_admin) { location.hash = '#/settings'; return; }
@@ -2792,7 +2796,7 @@ route(/^\/agents$/, async () => {
     ${a.is_admin ? '' : `<span style="font-size:12.5px;${accessState(a).warn ? 'color:var(--amber)' : ''}">${accessState(a).text}</span>`}
     ${a.is_admin ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap">
       <button class="btn2" style="flex:1;min-width:120px" data-act="agentAccess" data-u="${a.user_id}" data-n="${esc(a.name || a.email)}" data-until="${a.access_until || ''}">⏳ תקופת גישה</button>
-      <button class="btn2" style="flex:1;min-width:120px" data-act="agentReset" data-u="${a.user_id}" data-n="${esc(a.name || a.email)}">🔑 קישור לסיסמה חדשה</button>
+      <button class="btn2" style="flex:1;min-width:120px" data-act="agentReset" data-u="${a.user_id}" data-n="${esc(a.name || a.email)}">🔑 קוד לסיסמה חדשה</button>
       <button class="btn2" style="flex:1;min-width:120px" data-act="${a.disabled ? 'agentEnable' : 'agentDisable'}" data-u="${a.user_id}" data-n="${esc(a.name || a.email)}">${a.disabled ? '↩️ החזרת גישה' : '⛔ השבתה'}</button></div>`}
   </div>`;
   shell('ניהול סוכנים', `<div class="stack">
@@ -2856,12 +2860,12 @@ actions.agentInvite = async (el) => {
   el.disabled = true;
   try {
     const r = await agentsCall({ action: 'invite', email, name, until: acc.until });
-    shareLinkModal('ההזמנה מוכנה ✅', name, r.link, `שלום ${name}, הוזמנת לאפליקציית SAFA FARRAJ לסוכני שחקנים${acc.until ? ` (גישה עד ${fmtDateFull(acc.until)})` : ''}. לחץ על הקישור ובחר סיסמה – ואז יופיעו הוראות קצרות להתקנת האפליקציה במסך הבית. מאז נכנסים תמיד עם המייל והסיסמה שבחרת:`);
+    shareCodeModal('ההזמנה מוכנה ✅', name, email.toLowerCase(), r.code, r.days, true);
     render();
   } catch (e) { toast(e.message); } finally { el.disabled = false; }
 };
 actions.agentReset = async (el) => {
-  try { const r = await agentsCall({ action: 'reset', user_id: el.dataset.u }); shareLinkModal('קישור לסיסמה חדשה', el.dataset.n, r.link, 'קישור לבחירת סיסמה חדשה לאפליקציית SAFA FARRAJ:'); }
+  try { const r = await agentsCall({ action: 'reset', user_id: el.dataset.u }); shareCodeModal('קוד לסיסמה חדשה', el.dataset.n, r.email, r.code, r.days, false); }
   catch (e) { toast(e.message); }
 };
 actions.agentDisable = async (el) => {
@@ -2927,6 +2931,91 @@ actions.logout = async () => {
 };
 
 // ---------------------------------------------------------------- login
+// ---------------------------------------------------------------- welcome: the invitation link opens here
+const PHONE_IC = {
+  ios: '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 4.5h4"/><circle cx="12" cy="18.6" r=".9" fill="currentColor"/></svg>',
+  android: '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5.5" y="2" width="13" height="20" rx="2.2"/><path d="M5.5 5h13M5.5 18.5h13"/><path d="M10.5 20.3h3"/></svg>',
+};
+function welcomeView() {
+  $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 46px)"><div class="stack" style="gap:18px;align-items:stretch">
+    <div style="display:flex;justify-content:center">${ICON.logo.replace('width="34" height="34"', 'width="104" height="104"')}</div>
+    <div style="text-align:center"><div class="num" style="font-size:54px;line-height:1">Welcome</div>
+      <div class="num" style="font-size:44px;line-height:1.1;color:var(--lime)">ברוך הבא</div>
+      <div class="muted" style="font-size:14.5px;margin-top:8px">SAFA FARRAJ – האפליקציה לסוכני שחקנים</div></div>
+    <div style="text-align:center;font-weight:700;font-size:15px;margin-top:6px">באיזה טלפון אתה משתמש?</div>
+    <div class="grid2">
+      <button class="plat" data-plat="ios">${PHONE_IC.ios}<b>iPhone</b><span>אייפון</span></button>
+      <button class="plat" data-plat="android">${PHONE_IC.android}<b>Android</b><span>אנדרואיד</span></button>
+    </div>
+    <button class="btn2" id="wlLogin" style="margin-top:6px">כבר התקנתי – כניסה</button>
+  </div></main>`;
+  $app.querySelectorAll('.plat').forEach((b) => { b.onclick = () => installSteps(b.dataset.plat); });
+  document.getElementById('wlLogin').onclick = () => loginView();
+}
+function installSteps(plat) {
+  const step = (n, html) => `<div style="display:flex;gap:12px;align-items:flex-start"><span class="inst-n">${n}</span><span style="flex:1;font-size:15px;line-height:1.6">${html}</span></div>`;
+  const shareIc = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px"><path d="M12 3v12M7 8l5-5 5 5"/><rect x="4" y="11" width="16" height="10" rx="2"/></svg>';
+  const inApp = IN_APP_BROWSER ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6;border:1px solid var(--amber)">⚠️ הקישור נפתח בתוך ${/WhatsApp/i.test(UA) ? 'וואטסאפ' : 'אפליקציה אחרת'}. קודם פתח אותו ב${plat === 'ios' ? '<b>ספארי</b>: לחץ על <b>⋯</b> או על סמל השיתוף ובחר "פתח בספארי"' : '<b>כרום</b>: לחץ על <b>⋮</b> ובחר "פתח בכרום"'}. ההתקנה עובדת רק משם.</div>` : '';
+  const steps = plat === 'ios' ? [
+    `בספארי, לחץ למטה על כפתור <b>השיתוף</b> ${shareIc} (ריבוע עם חץ למעלה).`,
+    'גלול מעט ובחר <b>"הוספה למסך הבית"</b>.',
+    'לחץ <b>"הוסף"</b> למעלה. במסך הבית יופיע האייקון <b>SF</b>, כמו כל אפליקציה.',
+    'סגור את ספארי ו<b>פתח את האפליקציה מהאייקון SF</b>.',
+    'לחץ <b>"כניסה ראשונה עם קוד"</b>, כתוב את המייל ואת הקוד מההודעה שקיבלת, ובחר סיסמה. זהו – אתה בפנים.',
+  ] : [
+    'בכרום, לחץ למעלה על <b>⋮</b> (שלוש הנקודות).',
+    'בחר <b>"התקנת אפליקציה"</b> (או "הוספה למסך הבית") ואשר.',
+    'במסך הבית יופיע האייקון <b>SF</b>, כמו כל אפליקציה.',
+    '<b>פתח את האפליקציה מהאייקון SF</b>.',
+    'לחץ <b>"כניסה ראשונה עם קוד"</b>, כתוב את המייל ואת הקוד מההודעה שקיבלת, ובחר סיסמה. זהו – אתה בפנים.',
+  ];
+  $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 30px)"><div class="stack" style="gap:16px">
+    <div style="display:flex;align-items:center;gap:12px">${ICON.logo.replace('width="34" height="34"', 'width="52" height="52"')}
+      <div><div class="num" style="font-size:30px;line-height:1.05">התקנה ב${plat === 'ios' ? 'אייפון' : 'אנדרואיד'}</div><div class="muted" style="font-size:13px">דקה אחת, פעם אחת</div></div></div>
+    ${inApp}
+    ${plat === 'android' && deferredInstall ? '<button class="btn" id="instNow">📲 התקנה בלחיצה אחת</button>' : ''}
+    ${steps.map((t, i) => step(i + 1, t)).join('')}
+    <button class="btn2" id="instBack">חזרה</button>
+    <button class="btn2" id="instCode">המשך בדפדפן – כניסה עם קוד</button>
+  </div></main>`;
+  const now = document.getElementById('instNow');
+  if (now) now.onclick = async () => { deferredInstall.prompt(); const r = await deferredInstall.userChoice.catch(() => null); deferredInstall = null; if (r?.outcome === 'accepted') toast('האפליקציה הותקנה ✅ פתח אותה מהאייקון SF'); };
+  document.getElementById('instBack').onclick = () => welcomeView();
+  document.getElementById('instCode').onclick = () => codeView();
+}
+// first sign-in (or a forgotten password) with the code from the admin
+function codeView() {
+  $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 50px)"><div class="stack" style="align-items:stretch">
+    <div style="display:flex;justify-content:center">${ICON.logo.replace('width="34" height="34"', 'width="76" height="76"')}</div>
+    <div class="num" style="font-size:40px;text-align:center">כניסה עם קוד</div>
+    <div class="muted" style="text-align:center;font-size:13.5px;margin-top:-6px">המייל והקוד מופיעים בהודעה שקיבלת</div>
+    <label class="lbl">מייל<input class="field" id="cEm" type="email" autocomplete="username" inputmode="email" dir="ltr"></label>
+    <label class="lbl">קוד<input class="field" id="cCode" autocapitalize="characters" autocomplete="one-time-code" dir="ltr" placeholder="ABCD-1234" style="letter-spacing:2px"></label>
+    <label class="lbl">בחר סיסמה (8 תווים לפחות)<input class="field" id="cPw1" type="password" autocomplete="new-password"></label>
+    <label class="lbl">שוב את הסיסמה<input class="field" id="cPw2" type="password" autocomplete="new-password"></label>
+    <button class="btn" id="cGo">כניסה</button>
+    <button class="btn2" id="cBack">חזרה</button>
+    <div id="cMsg" class="muted" style="font-size:13px;text-align:center"></div></div></main>`;
+  const v = (id) => document.getElementById(id).value, msg = (t) => { document.getElementById('cMsg').textContent = t; };
+  document.getElementById('cBack').onclick = () => loginView();
+  document.getElementById('cGo').onclick = async (e) => {
+    const email = v('cEm').trim(), code = v('cCode').trim(), a = v('cPw1'), b = v('cPw2');
+    if (!/^\S+@\S+\.\S+$/.test(email)) return msg('כתוב את המייל שלך');
+    if (!code) return msg('כתוב את הקוד מההודעה');
+    if (a.length < 8) return msg('הסיסמה צריכה להיות באורך 8 תווים לפחות');
+    if (a !== b) return msg('שתי הסיסמאות לא זהות');
+    e.target.disabled = true; msg('רגע…');
+    try {
+      const r = await fetch(`${SUPABASE_URL}/functions/v1/redeem`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify({ email, code, password: a }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { e.target.disabled = false; return msg(d.error || 'לא הצלחתי. נסה שוב.'); }
+      const { error } = await sb.auth.signInWithPassword({ email, password: a });
+      if (error) { e.target.disabled = false; return msg('הסיסמה נשמרה. עכשיו היכנס עם המייל והסיסמה.'); }
+      toast('ברוך הבא! ✅'); boot();
+    } catch { e.target.disabled = false; msg('אין חיבור לאינטרנט. נסה שוב.'); }
+  };
+}
+
 function loginView() {
   $app.innerHTML = `<main style="padding-top:calc(var(--safe-top) + 60px)"><div class="stack" style="align-items:stretch">
     <div style="display:flex;justify-content:center">${ICON.logo.replace('width="34" height="34"', 'width="96" height="96"')}</div>
@@ -2935,8 +3024,9 @@ function loginView() {
     <label class="lbl">מייל<input class="field" id="em" type="email" autocomplete="username" inputmode="email"></label>
     <label class="lbl">סיסמה<input class="field" id="pw" type="password" autocomplete="current-password"></label>
     <button class="btn" id="signin">כניסה</button>
+    <button class="btn2" id="firstCode">🔑 כניסה ראשונה עם קוד</button>
     <button class="btn2" id="forgot">שכחתי סיסמה</button>
-    <div class="muted" style="font-size:12.5px;text-align:center;line-height:1.6">חשבון חדש נפתח בהזמנה בלבד.<br>קיבלת הזמנה? לחץ על הקישור שנשלח אליך.</div>
+    <div class="muted" style="font-size:12.5px;text-align:center;line-height:1.6">חשבון חדש נפתח בהזמנה בלבד.<br>שכחת סיסמה? בקש מספא קוד חדש, ולחץ "כניסה ראשונה עם קוד".</div>
     <div id="msg" class="muted" style="font-size:13px;text-align:center"></div></div></main>`;
   const em = () => document.getElementById('em').value.trim(), pw = () => document.getElementById('pw').value;
   const msg = (t) => { document.getElementById('msg').textContent = t; };
@@ -2945,6 +3035,7 @@ function loginView() {
     document.getElementById('msg').style.color = 'var(--amber)';
     history.replaceState(null, '', '/'); LINK_ERROR = '';  // shown once
   }
+  document.getElementById('firstCode').onclick = () => codeView();
   document.getElementById('signin').onclick = async () => {
     const { error } = await sb.auth.signInWithPassword({ email: em(), password: pw() });
     if (error) return msg('מייל או סיסמה שגויים'); boot();
@@ -3050,7 +3141,7 @@ async function boot() {
   // without a connection the sign-in cannot be renewed: someone who already used the app on this phone still gets in
   let known = false; try { known = localStorage.getItem('sf-known-user') === '1'; } catch { /* storage unavailable */ }
   const offlineStart = !session && known && (NET.offline || !navigator.onLine);
-  if (!session && !offlineStart) return loginView();
+  if (!session && !offlineStart) return IS_STANDALONE() || recoveryMode ? loginView() : welcomeView();
   $app.innerHTML = '<div class="spinner"></div>';
   try {
     const { data: me } = await sb.rpc('is_app_user');  // the admin can see every agent's row, so ask about himself

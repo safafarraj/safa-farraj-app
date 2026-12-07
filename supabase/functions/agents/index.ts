@@ -1,7 +1,8 @@
 // Managing the app's agents – only for the admin (app_users.is_admin).
 // list:    all agents
-// invite:  a new agent by e-mail → an invitation link (the admin sends it, e.g. on WhatsApp; no e-mail is sent)
-// reset:   a "choose a new password" link for an agent who forgot his password
+// invite:  a new agent by e-mail → an invitation code (7 days). The admin sends the app's link + the code on
+//          WhatsApp; the agent installs the app and, in it, signs in the first time with e-mail + code (no e-mail sent)
+// reset:   a new code for an agent who forgot his password (he chooses a new one with it)
 // disable / enable: stop / restore an agent's access (his data stays)
 // rename:  the agent's display name
 // access:  limited access – the agent can enter up to and including a date (until = null: no limit)
@@ -10,6 +11,18 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+
+// an easy to type code, e.g. "K7PM-42XD" (no 0/O/1/I)
+function newCode(): string {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const r = crypto.getRandomValues(new Uint8Array(8));
+  const c = Array.from(r, (x) => abc[x % abc.length]).join(""); return c.slice(0, 4) + "-" + c.slice(4);
+}
+async function sha(t: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t.toUpperCase().replace(/[^A-Z0-9]/g, "")));
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+const CODE_DAYS = 7;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -24,7 +37,6 @@ Deno.serve(async (req) => {
   const until = /^\d{4}-\d{2}-\d{2}$/.test(String(b.until || "")) ? String(b.until) : null;
   const email = String(b.email || "").trim().toLowerCase();
   // where the link opens: the app's own address (sent by the app), "choose a password" screen
-  const redirectTo = /^https:\/\/[a-z0-9.-]+(\/|$)/i.test(String(b.redirect || "")) ? `${new URL(String(b.redirect)).origin}/?reset=1` : undefined;
 
   if (b.action === "list") {
     const { data } = await admin.from("app_users").select("user_id,name,email,is_admin,disabled,access_until,created_at").order("created_at");
@@ -37,22 +49,25 @@ Deno.serve(async (req) => {
   if (b.action === "invite") {
     if (!/^\S+@\S+\.\S+$/.test(email)) return json({ error: "כתובת המייל לא תקינה." }, 400);
     const name = String(b.name || "").trim().slice(0, 60) || null;
-    // a new person: an invitation; someone who already has a sign-in: a "choose a password" link
-    let link = await admin.auth.admin.generateLink({ type: "invite", email, options: { redirectTo } });
-    if (link.error) link = await admin.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo } });
-    if (link.error || !link.data?.user) return json({ error: "לא הצלחתי ליצור הזמנה: " + (link.error?.message || "") }, 400);
-    const uid = link.data.user.id;
-    const { error } = await admin.from("app_users").upsert({ user_id: uid, email, name, invited_by: me?.id, disabled: false, access_until: until }, { onConflict: "user_id" });
+    // the sign-in: new, or the one this e-mail already has
+    let uid: string | null = null;
+    const made = await admin.auth.admin.createUser({ email, email_confirm: true, password: crypto.randomUUID() + "Aa1!" });
+    if (made.data?.user) uid = made.data.user.id;
+    else { const { data } = await admin.rpc("auth_user_id", { e: email }); uid = data as string | null; }
+    if (!uid) return json({ error: "לא הצלחתי ליצור את החשבון: " + (made.error?.message || "") }, 400);
+    const code = newCode();
+    const { error } = await admin.from("app_users").upsert({ user_id: uid, email, name, invited_by: me?.id, disabled: false, access_until: until,
+      invite_code_hash: await sha(code), invite_expires: new Date(Date.now() + CODE_DAYS * 864e5).toISOString(), invite_attempts: 0 }, { onConflict: "user_id" });
     if (error) return json({ error: "לא הצלחתי לשמור את הסוכן: " + error.message }, 400);
-    return json({ link: link.data.properties?.action_link, user_id: uid });
+    return json({ code, days: CODE_DAYS, user_id: uid });
   }
 
   if (b.action === "reset") {
     const { data: a } = await admin.from("app_users").select("email").eq("user_id", b.user_id).maybeSingle();
     if (!a?.email) return json({ error: "הסוכן לא נמצא." }, 404);
-    const link = await admin.auth.admin.generateLink({ type: "recovery", email: a.email, options: { redirectTo } });
-    if (link.error) return json({ error: "לא הצלחתי ליצור קישור: " + link.error.message }, 400);
-    return json({ link: link.data.properties?.action_link });
+    const code = newCode();
+    const { error } = await admin.from("app_users").update({ invite_code_hash: await sha(code), invite_expires: new Date(Date.now() + CODE_DAYS * 864e5).toISOString(), invite_attempts: 0 }).eq("user_id", b.user_id);
+    return error ? json({ error: error.message }, 400) : json({ code, days: CODE_DAYS, email: a.email });
   }
 
   if (b.action === "disable" || b.action === "enable") {
