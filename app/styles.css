@@ -398,3 +398,7 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .clippick video{width:64px;height:48px;object-fit:cover;border-radius:10px;flex:none;background:#000;pointer-events:none}
 .clippick .ck{width:24px;height:24px;border-radius:7px;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-weight:900;color:var(--bg)}
 .clippick.on .ck{background:var(--lime);border-color:var(--lime)}
+
+.ysel{position:relative;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);font-weight:800;font-size:15px}
+.ysel select{flex:1;appearance:none;-webkit-appearance:none;background:transparent;border:0;color:inherit;font:inherit;height:100%;padding:0 0 0 22px;direction:rtl}
+.ysel .ychev{position:absolute;left:14px;pointer-events:none;color:var(--muted)}
