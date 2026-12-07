@@ -16,6 +16,7 @@ from . import ifa
 from .db import DB
 
 UNPLAYED_NOTE = "⚠️ ייתכן שהמשחק לא התקיים (נדחה או הופסק): באתר ההתאחדות יש הרכבים, אבל שעות אחרי שעת הפתיחה אין שום שער, כרטיס או חילוף"
+GAME_WINDOW_BEFORE = 60  # minutes before kick-off when the 5-minute checks start
 SEASON_ID = 28
 SEASON_LABEL = "2026/2027"
 
@@ -145,9 +146,12 @@ class Sync:
         return out
 
     # ------------------------------------------------------------------
-    def sync_team(self, team_id: int, league_id: Optional[int]) -> list[ifa.ScheduleRow]:
+    def sync_team(self, team_id: int, league_id: Optional[int], schedule_only: bool = False) -> list[ifa.ScheduleRow]:
         sched = ifa.parse_team_games(self.client.team_games(team_id, SEASON_ID))
-        standings = ifa.parse_standings(self.client.team_page(team_id, SEASON_ID))
+        # schedule_only: the quick reads around a game (cancelled / postponed / new time) skip the league table
+        standings = [] if schedule_only else ifa.parse_standings(self.client.team_page(team_id, SEASON_ID))
+        if schedule_only:
+            league_id = None
         if not standings and league_id:
             # some leagues (e.g. נערים ג' על) load the table separately after the page opens
             try:
@@ -223,8 +227,8 @@ class Sync:
         # today
         if g.get("kickoff_time"):
             ko = datetime.combine(self.today, datetime.strptime(g["kickoff_time"][:5], "%H:%M").time(), self.now.tzinfo)
-            if ko - timedelta(minutes=45) <= self.now <= ko + timedelta(hours=4):
-                return True  # live window: every cycle (~10 min)
+            if ko - timedelta(minutes=GAME_WINDOW_BEFORE) <= self.now <= ko + timedelta(hours=4):
+                return True  # game window: every run (every 5 minutes)
             return self.now > ko and age > timedelta(minutes=30)
         return 8 <= self.now.hour <= 23 and age > timedelta(minutes=60)
 
@@ -468,6 +472,23 @@ class Sync:
                 p["coach_name"] = coach
 
     # ------------------------------------------------------------------
+    def teams_in_game_window(self) -> list[tuple]:
+        """Our teams with a game today from GAME_WINDOW_BEFORE minutes before kick-off until 2.5 hours after it
+        (or while the site shows it live)."""
+        out = []
+        team_league = {p["ifa_team_id"]: p.get("ifa_league_id") for p in self.players if p.get("ifa_team_id")}
+        for g in self.db.select("games", f"game_date=eq.{self.today}&select=ifa_team_id,kickoff_time,status"):
+            tid = g["ifa_team_id"]
+            if tid not in team_league or any(t == tid for t, _ in out):
+                continue
+            inside = g["status"] == "live"
+            if g.get("kickoff_time") and g["kickoff_time"][:5] != "00:00":
+                ko = datetime.combine(self.today, datetime.strptime(g["kickoff_time"][:5], "%H:%M").time(), self.now.tzinfo)
+                inside = inside or ko - timedelta(minutes=GAME_WINDOW_BEFORE) <= self.now <= ko + timedelta(minutes=150)
+            if inside:
+                out.append((tid, team_league[tid]))
+        return out
+
     def _older_than(self, key: str, delta: timedelta) -> bool:
         v = self.db.get_state(key)
         if not v:
@@ -490,19 +511,26 @@ class Sync:
             except Exception as e:
                 log(f"transfers failed: {e}")
         game_day = bool(self.db.select("games", f"game_date=eq.{self.today}&select=id&limit=1"))
+        # from an hour before kick-off until the game is over: every run (every 5 minutes) read the team's schedule
+        # page too – a cancellation / postponement / new time often shows only there ("מבוטלת"), not on the game page
+        window_teams = self.teams_in_game_window()
         if self.full or self._older_than("last_schedule", timedelta(hours=1 if game_day else 6)):
             teams = {(p["ifa_team_id"], p.get("ifa_league_id")) for p in self.players if p.get("ifa_team_id")}
             for team_id, league_id in teams:
                 self.sync_team(team_id, league_id)
             self.db.set_state("last_schedule", self.now.isoformat())
             self.db.set_state("last_schedule_near", self.now.isoformat())
-        elif game_day and self._older_than("last_schedule_near", timedelta(minutes=30)):
+        elif window_teams:
+            for team_id, league_id in window_teams:
+                self.sync_team(team_id, league_id, schedule_only=True)
+            log(f"game window: schedule of {len(window_teams)} team(s) checked")
+        if game_day and not self.full and self._older_than("last_schedule_near", timedelta(minutes=30)):
             # teams that play today or tomorrow: their schedule page shows a cancellation / postponement / new time
             # ("מבוטלת", "נדחה") – read it every half hour so the alert comes early
             soon = {g["ifa_team_id"] for g in self.db.select("games", f"game_date=gte.{self.today}&game_date=lte.{self.today + timedelta(days=1)}&select=ifa_team_id")}
-            teams = {(p["ifa_team_id"], p.get("ifa_league_id")) for p in self.players if p.get("ifa_team_id") in soon}
+            teams = {(p["ifa_team_id"], p.get("ifa_league_id")) for p in self.players if p.get("ifa_team_id") in soon} - set(window_teams)
             for team_id, league_id in teams:
-                self.sync_team(team_id, league_id)
+                self.sync_team(team_id, league_id, schedule_only=True)
             self.db.set_state("last_schedule_near", self.now.isoformat())
         self.sync_games()
         if self.full:
