@@ -1284,7 +1284,7 @@ async function tabMedia(p) {
       return (rest.length ? `<div class="grid2">${byGame(rest).map(gtile).join('')}</div>` : '')
         + (tr.length ? `<p class="sec" style="margin:6px 0 0">🏋️ משחקי אימון</p><div class="grid2">${byGame(tr).map(gtile).join('')}</div>` : ''); })()
       : `<div class="card muted" style="padding:14px;font-size:14px">${empty}</div>`}
-    <button class="btn" data-act="addMedia" data-id="${p.id}">העלאת סרטונים / תמונות</button></div>`;
+    <button class="btn" data-act="addMedia" data-id="${p.id}">${sec === 'photo' ? 'העלאת תמונות' : `העלאת סרטונים · ${kind === 'שער' ? '⚽ שערים' : kind === 'בישול' ? '🎯 בישולים' : '⭐ פעולות טובות'}`}</button></div>`;
 }
 actions.mediaSec = (el) => { S.ui.mediaSec = el.dataset.v; render(); };
 actions.mediaKind = (el) => { S.ui.mediaKind = el.dataset.v; render(); };
@@ -1314,23 +1314,24 @@ function gameFromText(p, games, text) {
   const hit = games.filter((g) => { const o = normHe(perspective(p, g).opp || ''); return words.some((w) => o.includes(w)); });
   return hit.length ? hit[0] : null;
 }
-actions.addMedia = (el) => mediaForm(playerById(el.dataset.id));
+actions.addMedia = (el) => { const sec = S.ui.mediaSec || 'video';
+  mediaForm(playerById(el.dataset.id), [], '', sec === 'photo' ? { only: 'photo' } : { only: 'video', kind: S.ui.mediaKind || 'שער' }); };
 // one form for the player's page and for files sent to the assistant: several photos and videos at once.
 // Videos: "שער / בישול" (games where, by the app, he scored / gave an assist) or "פעולה טובה" (all games);
 // a game can always be written by hand too.
-function mediaForm(p, preset = [], text = '') {
+function mediaForm(p, preset = [], text = '', fixed = {}) {
   if (!p) return;
   const games = mediaGames(p);
   const gpOf = (g) => S.gp.find((x) => x.game_id === g.id && x.player_id === p.id);
   const scored = games.filter((g) => gpOf(g)?.goals > 0);
   const t = normHe(text || '');
-  let files = preset.slice(), kind = /בישול|אסיסט/.test(t) ? 'בישול' : /שער|גול/.test(t) ? 'שער' : /פעולה|פעולות/.test(t) ? 'פעולה טובה' : null;
+  let files = preset.slice(), kind = fixed.kind || (/בישול|אסיסט/.test(t) ? 'בישול' : /שער|גול/.test(t) ? 'שער' : /פעולה|פעולות/.test(t) ? 'פעולה טובה' : null);
   let fromGame = null, full = false;   // full: the whole list instead of only the games with a goal / assist
   const guess = gameFromText(p, games, text);
   if (guess) fromGame = true;
-  const m = modal(`<div class="num" style="font-size:28px">סרטונים ותמונות</div>
+  const m = modal(`<div class="num" style="font-size:28px">${fixed.only === 'photo' ? 'תמונות' : fixed.kind ? { 'שער': '⚽ שער', 'בישול': '🎯 בישול', 'פעולה טובה': '⭐ פעולה טובה' }[fixed.kind] : 'סרטונים ותמונות'}</div>
     <div class="muted" style="margin-top:-6px;font-size:14px">${esc(p.name)}</div>
-    <label class="btn2" style="display:flex;align-items:center;justify-content:center;cursor:pointer">📷 בחירה מהגלריה (כמה שרוצים)<input type="file" name="file" accept="image/*,video/*" multiple hidden></label>
+    <label class="btn2" style="display:flex;align-items:center;justify-content:center;cursor:pointer">📷 בחירה מהגלריה (כמה שרוצים)<input type="file" name="file" accept="${fixed.only === 'photo' ? 'image/*' : fixed.only === 'video' ? 'video/*' : 'image/*,video/*'}" multiple hidden></label>
     <div data-files class="muted" style="font-size:13.5px;text-align:center"></div>
     <div class="lbl" data-catbox>מה בסרטון?
       <div class="seg" data-cat style="margin-top:6px"><button type="button" data-c="ga">⚽ שער / 🎯 בישול</button><button type="button" data-c="good">⭐ פעולה טובה</button></div>
@@ -1347,7 +1348,7 @@ function mediaForm(p, preset = [], text = '') {
   const opt = (g) => { const x = gpOf(g); const marks = `${x?.goals ? ` · ⚽${x.goals > 1 ? '×' + x.goals : ''}` : ''}${x?.assists ? ` · 🎯${x.assists > 1 ? '×' + x.assists : ''}` : ''}`;
     return `<option value="${g.id}">${esc(mediaGameLabel(p, g) + marks)}</option>`; };
   // before any file is picked the question is already shown (most uploads are clips); only photos → no clip type
-  const vids = () => files.length ? files.filter(isVideoFile).length : 1;
+  const vids = () => files.length || fixed.only === 'photo' ? files.filter(isVideoFile).length : 1;
   const ga = () => vids() && (kind === 'שער' || kind === 'בישול' || kind === 'ga');
   const gaKnown = () => kind === 'שער' || kind === 'בישול';
   // the games offered: with a goal / an assist for those clips, otherwise all of them
@@ -1365,7 +1366,7 @@ function mediaForm(p, preset = [], text = '') {
     const v = files.filter(isVideoFile).length, ph = files.length - v, big = files.filter((f) => f.size > MAX_UPLOAD_MB * 1048576);
     $('[data-files]').innerHTML = files.length ? `נבחרו: ${[v ? `${v} ${v === 1 ? 'סרטון' : 'סרטונים'}` : '', ph ? `${ph} ${ph === 1 ? 'תמונה' : 'תמונות'}` : ''].filter(Boolean).join(' ו־')}`
       + (big.length ? `<br><b style="color:#F5C542">⚠️ ${big.length === 1 ? 'קובץ אחד גדול' : `${big.length} קבצים גדולים`} מ־${MAX_UPLOAD_MB}MB ולא יעלה: ${big.map((f) => esc(f.name)).join(', ')}</b>` : '') : 'עוד לא נבחרו קבצים';
-    $('[data-catbox]').style.display = vids() ? '' : 'none';
+    $('[data-catbox]').style.display = vids() && !fixed.kind ? '' : 'none';   // chosen already on the player's page
     m.querySelectorAll('[data-cat] button').forEach((b) => b.classList.toggle('on', b.dataset.c === (ga() ? 'ga' : kind === 'פעולה טובה' ? 'good' : '')));
     $('[data-ga]').style.display = ga() ? '' : 'none';
     m.querySelectorAll('[data-ga] button').forEach((b) => b.classList.toggle('on', b.dataset.k === kind));
