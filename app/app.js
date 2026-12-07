@@ -1322,7 +1322,7 @@ function mediaForm(p, preset = [], text = '') {
   if (!p) return;
   const games = mediaGames(p);
   const gpOf = (g) => S.gp.find((x) => x.game_id === g.id && x.player_id === p.id);
-  const scored = games.filter((g) => gpOf(g)?.goals > 0), assisted = games.filter((g) => gpOf(g)?.assists > 0);
+  const scored = games.filter((g) => gpOf(g)?.goals > 0);
   const t = normHe(text || '');
   let files = preset.slice(), kind = /בישול|אסיסט/.test(t) ? 'בישול' : /שער|גול/.test(t) ? 'שער' : /פעולה|פעולות/.test(t) ? 'פעולה טובה' : null;
   let fromGame = null, full = false;   // full: the whole list instead of only the games with a goal / assist
@@ -1351,15 +1351,15 @@ function mediaForm(p, preset = [], text = '') {
   const ga = () => vids() && (kind === 'שער' || kind === 'בישול' || kind === 'ga');
   const gaKnown = () => kind === 'שער' || kind === 'בישול';
   // the games offered: with a goal / an assist for those clips, otherwise all of them
-  const list = () => ga() && !full ? (kind === 'שער' ? scored : assisted) : games;
+  const list = () => kind === 'שער' && vids() && !full ? scored : games;   // assists: all games (the IFA site doesn't record assists)
   const fillGames = () => {
     const keep = sel.value, l = list();
     sel.innerHTML = `<option value="">${l.length ? 'בחר משחק…' : '—'}</option>${l.map(opt).join('')}`
-      + (ga() && !full && l.length < games.length ? '<option value="__all">📋 משחק אחר מהרשימה המלאה…</option>' : '')
+      + (kind === 'שער' && vids() && !full && l.length < games.length ? '<option value="__all">📋 משחק אחר מהרשימה המלאה…</option>' : '')
       + '<option value="__training">🏋️ משחק אימון</option><option value="__write">✏️ לכתוב שם משחק בעצמי</option>';
     if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
-    $('[data-gtitle]').textContent = ga() && !full ? (kind === 'שער' ? 'באיזה משחק? (משחקים שכבש בהם)' : 'באיזה משחק? (משחקים שבישל בהם)') : 'איזה משחק?';
-    $('[data-gnote]').textContent = ga() && !full && !l.length ? (kind === 'שער' ? 'לפי האפליקציה עוד אין משחק שבו כבש העונה – בחר "משחק אחר" או כתוב את שם המשחק.' : 'עוד לא נרשמו בישולים במשחקים שלו – בחר "משחק אחר" או כתוב את שם המשחק.') : '';
+    $('[data-gtitle]').textContent = kind === 'שער' && vids() && !full ? 'באיזה משחק? (משחקים שכבש בהם)' : 'איזה משחק?';
+    $('[data-gnote]').textContent = kind === 'שער' && vids() && !full && !l.length ? 'לפי האפליקציה עוד אין משחק שבו כבש העונה – בחר "משחק אחר" או כתוב את שם המשחק.' : '';
   };
   const show = () => {
     const v = files.filter(isVideoFile).length, ph = files.length - v, big = files.filter((f) => f.size > MAX_UPLOAD_MB * 1048576);
