@@ -106,6 +106,10 @@ def main(pid: int) -> None:
     db.update("player_profiles", f"player_id=eq.{pid}", {"highlights_status": "working", "highlights_error": None})
     try:
         clips = db.select("media", f"player_id=eq.{pid}&media_type=eq.video&select=file_path,taken_on,id,action_type&order=taken_on.desc.nullslast,id.desc")
+        chosen = prof.get("highlight_clip_ids")
+        if chosen:  # the agent picked clips (by season and one by one) – only those
+            keep = set(chosen)
+            clips = [c for c in clips if c["id"] in keep]
         order = {g: i for i, (g, _) in enumerate(GROUPS)}
         clips = sorted(clips, key=lambda c: order[group_of(c.get("action_type"))])[:MAX_CLIPS]  # stable: newest first in a group
         if not clips:

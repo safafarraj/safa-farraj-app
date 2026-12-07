@@ -1183,11 +1183,19 @@ route(/^\/share\/(\d+)$/, async (m) => {
   const [{ data: prof }, { data: photos }, { data: clips }] = await Promise.all([
     sb.from('player_profiles').select('*').eq('player_id', p.id).maybeSingle(),
     sb.from('media').select('id,file_path,media_type').eq('player_id', p.id).eq('media_type', 'photo').order('created_at', { ascending: false }),
-    sb.from('media').select('id,created_at').eq('player_id', p.id).eq('media_type', 'video')]);
+    sb.from('media').select('id,created_at,file_path,action_type,game_id,game_description,taken_on,player_id').eq('player_id', p.id).eq('media_type', 'video').order('taken_on', { ascending: false })]);
   const f = { ...profileDefaults(p), ...(prof || {}) };
   for (const k of Object.keys(f)) if (f[k] === null && profileDefaults(p)[k]) f[k] = profileDefaults(p)[k];
   const urls = await Promise.all((photos || []).map((x) => sb.storage.from('media').createSignedUrl(x.file_path, 3600).then((r) => ({ path: x.file_path, url: r.data?.signedUrl }))));
-  S.share = { p, f, token: prof?.token || null, photos: urls.filter((x) => x.url), clips: clips || [], hl: prof || {} };
+  const curls = await Promise.all((clips || []).map((x) => sb.storage.from('media').createSignedUrl(x.file_path, 3600).then((r) => r.data?.signedUrl || '')));
+  const cl = (clips || []).map((x, i) => ({ ...x, url: curls[i] }));
+  // the clips for the video: what was chosen last time, otherwise this season's (or all, when this season has none)
+  const ids = new Set(cl.map((x) => x.id));
+  const saved = (prof?.highlight_clip_ids || []).filter((id) => ids.has(id));
+  const thisSeason = cl.filter((x) => seasonOf(clipDate(x)) === curSeason()).map((x) => x.id);
+  const sel = new Set(saved.length ? saved : thisSeason.length ? thisSeason : cl.map((x) => x.id));
+  const hlSeasons = new Set(cl.filter((x) => sel.has(x.id)).map((x) => seasonOf(clipDate(x))));
+  S.share = { p, f, token: prof?.token || null, photos: urls.filter((x) => x.url), clips: cl, hl: prof || {}, sel, hlSeasons };
   drawShare();
   if (!prof) shareAutoFill(true);
   if (prof && (prof.highlights_status === 'queued' || prof.highlights_status === 'working')) S.hlTimer = setTimeout(hlPoll, 5000);
@@ -1229,7 +1237,8 @@ function drawShare() {
 }
 // the joined highlights video (built in the background by GitHub: intro + all the player's clips)
 function highlightsBox() {
-  const { clips, hl, token } = S.share; const n = clips.length;
+  const { clips: all, hl, token, sel, hlSeasons } = S.share;
+  const clips = all.filter((x) => sel.has(x.id)); const n = clips.length;
   const when = hl.highlights_updated_at ? new Date(hl.highlights_updated_at) : null;
   const newer = when && clips.some((c) => new Date(c.created_at) > when);
   const st = hl.highlights_status;
@@ -1239,9 +1248,21 @@ function highlightsBox() {
     : st === 'ready' ? `<span style="font-size:13px">✅ מוכן · ${hl.highlights_clips || n} קטעים · עודכן ${fmtDateFull(hl.highlights_updated_at.slice(0, 10))}</span>${newer ? '<span style="font-size:12px;color:#F5C542">יש סרטונים חדשים מאז – כדאי לעדכן את הסרטון.</span>' : ''}`
     : `<span class="muted" style="font-size:13px">${n} סרטונים מוכנים לחיבור. הסרטון ייפתח מהקישור בהודעה, בלי צורך באפליקציה.</span>`;
   const busy = st === 'queued' || st === 'working';
+  // which seasons, and in them which clips
+  const seasons = [...new Set(all.map((x) => seasonOf(clipDate(x))).filter(Boolean))].sort().reverse();
+  const pick = all.length ? `<div style="display:flex;flex-direction:column;gap:8px">
+    <span style="font-size:13.5px;font-weight:700">מאילו עונות?</span>
+    <div class="scroll-x" style="margin:0 -14px;padding:0 14px"><div class="ychips">${seasons.map((y) => `<button class="ychip ${hlSeasons.has(y) ? 'on' : ''}" data-act="hlSeason" data-v="${y}">עונת ${y}</button>`).join('')}</div></div>
+    ${[...hlSeasons].sort().reverse().map((y) => { const list = all.filter((x) => seasonOf(clipDate(x)) === y); const on = list.filter((x) => sel.has(x.id)).length;
+      return `<div style="display:flex;align-items:center;gap:8px;margin-top:4px"><b style="flex:1;font-size:13.5px">עונת ${y} · נבחרו ${on} מתוך ${list.length}</b>
+        <button class="btn2" style="height:30px;padding:0 10px;font-size:12px" data-act="hlAll" data-v="${y}">${on === list.length ? 'ניקוי' : 'בחירת הכול'}</button></div>
+        ${list.map((x) => `<button class="clippick ${sel.has(x.id) ? 'on' : ''}" data-act="hlClip" data-id="${x.id}"><span class="ck">${sel.has(x.id) ? '✓' : ''}</span>
+          <video src="${esc(x.url)}#t=0.5" preload="metadata" muted playsinline></video>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><b style="font-size:13px">${clipTag(x)}</b><span class="muted ell" style="font-size:12px">${esc(x.game_description || 'בלי משחק')}</span></span></button>`).join('')}`; }).join('')}
+  </div>` : '';
   return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
-    <b>🎬 סרטון היילייטס</b>${line}
-    ${n ? `<button class="btn2" data-act="hlMake" ${busy ? 'disabled' : ''}>${st === 'ready' ? '🔄 עדכון הסרטון' : '🎬 יצירת סרטון'} (פתיח + ${n} קטעים)</button>` : ''}
+    <b>🎬 סרטון היילייטס</b>${line}${pick}
+    ${all.length ? `<button class="btn2" data-act="hlMake" ${busy || !n ? 'disabled' : ''}>${st === 'ready' ? '🔄 עדכון הסרטון' : '🎬 יצירת סרטון'} (פתיח + ${n} קטעים)</button>` : ''}
     ${st === 'ready' && token ? `<a class="btn2" href="${SHARE_BASE}${shareSlug(S.share.f, S.share.p, token)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit">▶️ צפייה בסרטון</a>` : ''}
   </div>`;
 }
@@ -1254,10 +1275,22 @@ async function hlPoll() {
   if (data && (data.highlights_status === 'queued' || data.highlights_status === 'working')) S.hlTimer = setTimeout(hlPoll, 15000);
   else if (data?.highlights_status === 'ready') toast('🎬 הסרטון מוכן');
 }
+// highlights: seasons and clips chosen for the video
+const hlRedraw = () => { const box = document.getElementById('hlBox'); if (box) box.innerHTML = highlightsBox(); };
+const hlSeasonLabel = () => { const ys = [...S.share.hlSeasons].sort(); S.share.f.season_label = ys.map((y) => y.slice(2, 4) + '-' + y.slice(5)).join(' · ') || S.share.f.season_label;
+  const i = document.querySelector('[data-sf=season_label]'); if (i) i.value = S.share.f.season_label || ''; };
+actions.hlSeason = (el) => {
+  const y = el.dataset.v, { hlSeasons, sel, clips } = S.share, of = clips.filter((x) => seasonOf(clipDate(x)) === y);
+  if (hlSeasons.has(y)) { hlSeasons.delete(y); of.forEach((x) => sel.delete(x.id)); } else { hlSeasons.add(y); of.forEach((x) => sel.add(x.id)); }
+  hlSeasonLabel(); hlRedraw();
+};
+actions.hlAll = (el) => { const { sel, clips } = S.share, of = clips.filter((x) => seasonOf(clipDate(x)) === el.dataset.v);
+  const all = of.every((x) => sel.has(x.id)); of.forEach((x) => (all ? sel.delete(x.id) : sel.add(x.id))); hlRedraw(); };
+actions.hlClip = (el) => { const id = +el.dataset.id, { sel } = S.share; sel.has(id) ? sel.delete(id) : sel.add(id); hlRedraw(); };
 actions.hlMake = async () => {
   if (!(await shareSave())) return;
   const { data, error } = await sb.rpc('request_highlights', { pid: S.share.p.id });
-  if (error || data !== 'queued') return toast(data === 'no clips' ? 'אין סרטונים לשחקן' : 'לא הצלחתי להתחיל ביצירה');
+  if (error || data !== 'queued') return toast(data === 'no clips' ? 'לא נבחרו סרטונים' : 'לא הצלחתי להתחיל ביצירה');
   S.share.hl.highlights_status = 'queued'; document.getElementById('hlBox').innerHTML = highlightsBox();
   S.hlTimer = setTimeout(hlPoll, 20000);
 };
@@ -1285,6 +1318,7 @@ async function shareSave() {
   const { p, f } = S.share;
   const row = { player_id: p.id, updated_at: new Date().toISOString() };
   for (const k of ['name_en', 'team_en', 'league_en', 'pos_short', 'pos_long', 'height_cm', 'weight_kg', 'foot_en', 'nationality_en', 'flag', 'photo_path', 'season_label']) row[k] = f[k] ?? null;
+  if (S.share.clips.length) row.highlight_clip_ids = [...S.share.sel];   // the clips chosen for the video
   const { data, error } = await sb.from('player_profiles').upsert(row).select('token').single();
   if (error) { toast('השמירה נכשלה'); return null; }
   S.share.token = data.token; return data.token;
@@ -1328,12 +1362,18 @@ async function tabMedia(p) {
   const gtile = (grp) => grp.length === 1 ? wrap(tile(grp[0]), grp[0].id) : wrap(tile(grp[0]).replace('data-act="openMedia"', `data-act="openMediaGroup" data-ids="${grp.map((x) => x.id).join(',')}"`)
     .replace('<span class="mcap', `<span class="mcount">${grp.length} קטעים</span><span class="mcap`));
   // first videos or photos, and for videos: goals / assists / good actions
-  const videos = items.filter((x) => x.media_type === 'video'), photos = items.filter((x) => x.media_type !== 'video');
+  // by season: the seasons that have clips, newest first (the current one is opened first)
+  const seasons = [...new Set(items.map((x) => seasonOf(clipDate(x))).filter(Boolean))].sort().reverse();
+  let season = S.ui.mediaSeason; if (season !== 'all' && !seasons.includes(season)) season = seasons.includes(curSeason()) ? curSeason() : seasons[0] || 'all';
+  const inSeason = (x) => season === 'all' || seasonOf(clipDate(x)) === season;
+  const seasonBar = seasons.length > 1 ? `<div class="scroll-x" style="margin:0 -16px;padding:0 16px"><div class="ychips">${[...seasons, 'all'].map((y) => `<button class="ychip ${y === season ? 'on' : ''}" data-act="mediaSeason" data-v="${y}">${y === 'all' ? 'כל העונות' : 'עונת ' + y}</button>`).join('')}</div></div>` : '';
+  const videos = items.filter((x) => x.media_type === 'video' && inSeason(x)), photos = items.filter((x) => x.media_type !== 'video' && inSeason(x));
   const sec = S.ui.mediaSec || 'video', kind = S.ui.mediaKind || 'שער';
   const byKind = (k) => videos.filter((x) => clipKind(x.action_type) === k);
   const shown = sec === 'photo' ? photos : byKind(kind);
   const empty = sec === 'photo' ? 'אין עדיין תמונות.' : `אין עדיין סרטונים של ${kind === 'שער' ? 'שערים' : kind === 'בישול' ? 'בישולים' : 'פעולות טובות'}.`;
   return `<div class="stack">
+    ${seasonBar}
     <div class="seg"><button class="${sec === 'video' ? 'on' : ''}" data-act="mediaSec" data-v="video">🎬 סרטונים (${videos.length})</button><button class="${sec === 'photo' ? 'on' : ''}" data-act="mediaSec" data-v="photo">🖼️ תמונות (${photos.length})</button></div>
     ${sec === 'video' ? `<div class="seg seg-sm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-act="mediaKind" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
     ${shown.length ? (() => {
@@ -1350,6 +1390,7 @@ async function tabMedia(p) {
       : `<div class="card muted" style="padding:14px;font-size:14px">${empty}</div>`}
     <button class="btn" data-act="addMedia" data-id="${p.id}">${sec === 'photo' ? 'העלאת תמונות' : `העלאת סרטונים · ${kind === 'שער' ? '⚽ שערים' : kind === 'בישול' ? '🎯 בישולים' : '⭐ פעולות טובות'}`}</button></div>`;
 }
+actions.mediaSeason = (el) => { S.ui.mediaSeason = el.dataset.v; render(); };
 actions.mediaSec = (el) => { S.ui.mediaSec = el.dataset.v; render(); };
 actions.mediaKind = (el) => { S.ui.mediaKind = el.dataset.v; render(); };
 
@@ -1369,6 +1410,10 @@ function clipTag(x) {
 const CLIP_KINDS = [['שער', '⚽ שערים'], ['בישול', '🎯 בישולים'], ['פעולה טובה', '⭐ פעולות טובות']];
 const clipKind = (a) => a === 'שער' || a === 'בישול' ? a : 'פעולה טובה';   // older types (דריבל, מסירה…) are good actions
 const MAX_UPLOAD_MB = 50;   // the storage limit for one file
+// a season runs July–June: 2026-12-07 → "2026/27"
+const seasonOf = (iso) => { if (!iso) return null; const y = +iso.slice(0, 4), mo = +iso.slice(5, 7); const s = mo >= 7 ? y : y - 1; return `${s}/${String(s + 1).slice(2)}`; };
+const curSeason = () => seasonOf(todayIso());
+const clipDate = (x) => x.taken_on || (x.created_at || '').slice(0, 10);
 const TRAINING = 'משחק אימון';
 const OFFICIAL_UNKNOWN = 'משחק רשמי';   // an official game he doesn't remember   // clips from training games are filed together
 const isTraining = (x) => !x.game_id && String(x.game_description || '').startsWith(TRAINING);
