@@ -86,12 +86,60 @@ async function pdfText(blob: Blob): Promise<string> {
   const { extractText, getDocumentProxy } = await import("https://esm.sh/unpdf@0.12.1");
   const pdf = await getDocumentProxy(new Uint8Array(await blob.arrayBuffer()));
   const { text } = await extractText(pdf, { mergePages: true });
-  return String(text || "").trim();
+  return fixVisualHebrew(String(text || "").trim());
+}
+
+// Some PDFs keep Hebrew in visual order: every line comes out reversed ("הדיל ךיראת" = "תאריך לידה").
+// Hebrew final letters (ך ם ן ף ץ) only end words: when they mostly START words, the line is reversed.
+function fixVisualHebrew(t: string): string {
+  const starts = (t.match(/(?:^|[\s.,:;()'"])[ךםןףץ][א-ת]/g) || []).length;
+  const ends = (t.match(/[א-ת][ךםןףץ](?=$|[\s.,:;()'"])/gm) || []).length;
+  if (starts < 5 || starts < ends * 2) return t;
+  const mirror: Record<string, string> = { "(": ")", ")": "(", "[": "]", "]": "[", "<": ">", ">": "<" };
+  return t.split("\n").map((line) => {
+    if (!/[א-ת]/.test(line)) return line;
+    let r = [...line].reverse().map((c) => mirror[c] || c).join("");
+    // numbers, dates, e-mails and Latin words were not reversed in the file: turn them back
+    r = r.replace(/[A-Za-z0-9%][A-Za-z0-9@._\/&\-:%+]*(?: [A-Za-z][A-Za-z0-9@._\/&\-:%+]*)*/g, (w) => {
+      const core = w.match(/^(.*?)([.\-:\/]*)$/)!;   // keep trailing dots as they were
+      return [...core[1]].reverse().join("") + core[2];
+    });
+    // the clause number was at the start of the line ("3.4. ההסכם…")
+    const num = r.match(/^(.*[\u05D0-\u05EA].*?)\.?(\d+(?:\.\d+)+\.?)$/);
+    return num ? `${num[2].replace(/\.?$/, ".")} ${num[1]}.` : r;
+  }).join("\n");
+}
+
+// Hard rule: a term given as a length ("בתוקף למשך שנתיים ממועד החתימה", "לתקופה של 3 שנים", "24 חודשים")
+// with a start date but no end date → end = start + that length − 1 day. Option / extension lengths are not the term.
+const HE_YEARS: Record<string, number> = { "שנה": 1, "שנה אחת": 1, "שנתיים": 2, "שלוש שנים": 3, "ארבע שנים": 4, "חמש שנים": 5 };
+function applyDurationRule(f: Record<string, any>, doc: string): Record<string, any> {
+  const t = doc.replace(/[\u200e\u200f\u202a-\u202e]/g, "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.start_date || ""))) {   // no start date: the signing date
+    const m = t.match(/(?:נחתם|נערך|נכרת|בתאריך|ביום)[^\d\n]{0,25}(\d{1,2})\s*[./]\s*(\d{1,2})\s*[./]\s*(\d{4})/);
+    if (m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31 && +m[3] >= 2000) f.start_date = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.start_date || ""))) return f;
+  const re = /(שנה אחת|שלוש שנים|ארבע שנים|חמש שנים|שנתיים|שנה|(\d{1,2})\s*שנים|(\d{1,3})\s*חודשים)/g;
+  for (const m of t.matchAll(re)) {
+    const i = m.index ?? 0, before = t.slice(Math.max(0, i - 70), i), after = t.slice(i, i + 40);
+    if (!/(תוקף|תקופ|משך|למשך|לתקופה|ההסכם|החוזה|יעמוד)/.test(before)) continue;
+    if (/(אופצי|הארכ|נוספ|יוארך|להאריך|ניסיון|הודעה מוקדמת|לפני|תוך)/.test(before.slice(-40))) continue;
+    if (/^(שנה|שנתיים)\s*(קלנדרית|נוספת)/.test(after)) continue;
+    const years = m[2] ? +m[2] : m[3] ? 0 : HE_YEARS[m[1]] ?? 0, months = m[3] ? +m[3] : 0;
+    if (!years && !months) continue;
+    const s = new Date(f.start_date + "T12:00:00Z");
+    const e = new Date(Date.UTC(s.getUTCFullYear() + years, s.getUTCMonth() + months, s.getUTCDate() - 1, 12));
+    f.end_date = e.toISOString().slice(0, 10);
+    f.term_note = `${m[1]} מתאריך התחילה`;
+    return f;
+  }
+  return f;
 }
 
 // OCR of a bad page gives lines of stray symbols: drop lines that are mostly not letters / digits
 function cleanOcr(t: string): string {
-  return t.split("\n").filter((l) => {
+  return fixVisualHebrew(t).split("\n").filter((l) => {
     if (/^--- עמוד \d+ ---$/.test(l.trim())) return true;
     const words = (l.match(/[\u05D0-\u05EA]{3,}/g) || []).length;  // real Hebrew words (3+ letters)
     const date = /\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{4}-\d{2}-\d{2}|ב(ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)/.test(l);
@@ -403,12 +451,12 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
       body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 600, system: sys, messages: [{ role: "user", content: user }] }) });
     if (!r.ok) return { fields: {}, error: "model" };
     const out = await r.json();
-    try { return { fields: applySeasonRule(JSON.parse((out.content?.[0]?.text || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")), doc) }; } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
+    try { const f0 = JSON.parse((out.content?.[0]?.text || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, "")); if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f0.end_date || ""))) applyDurationRule(f0, doc); delete f0.term_note; return { fields: applySeasonRule(f0, doc) }; } catch { return { fields: applySeasonRule({}, doc), error: "parse" }; }
   }
   let res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500, response_format: { type: "json_object" } }, GROQ_MODELS);
   if (!res.ok && res.status === 400) res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500 }, GROQ_MODELS);
   // the fixed rules run even when the model fails, so the term, options and minutes are never lost
-  const rules = (f: Record<string, any>) => { applySeasonRule(f, doc); if (club && !loan) applyOptionRule(f, doc); if (club) applyMinutesRule(f, doc); normMinutes(f); return f; };
+  const rules = (f: Record<string, any>) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.end_date || ""))) applyDurationRule(f, doc); delete f.term_note; applySeasonRule(f, doc); if (club && !loan) applyOptionRule(f, doc); if (club) applyMinutesRule(f, doc); normMinutes(f); return f; };
   if (!res.ok) { const g = rules({}); return { fields: g, warnings: checkFields(g, doc, kind), error: res.status === 429 ? "busy" : "model" }; }
   try {
     const f = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
