@@ -383,4 +383,8 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 /* a row of clips that scrolls sideways */
 .hrow{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .hrow::-webkit-scrollbar{display:none}
-.hrow>.mtile{flex:0 0 150px;scroll-snap-align:start}
+.hrow>.mwrap{flex:0 0 150px;scroll-snap-align:start}
+
+.mwrap{position:relative;min-width:0}
+.mwrap>.mtile{width:100%}
+.mmore{position:absolute;bottom:34px;left:6px;width:34px;height:34px;border-radius:17px;border:0;background:rgba(12,23,18,.85);color:#fff;font-size:20px;font-weight:900;line-height:1;display:grid;place-items:center;padding:0 0 6px}
