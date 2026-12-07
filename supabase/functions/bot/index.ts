@@ -92,12 +92,16 @@ async function pdfText(blob: Blob): Promise<string> {
 // Some PDFs keep Hebrew in visual order: every line comes out reversed ("הדיל ךיראת" = "תאריך לידה").
 // Hebrew final letters (ך ם ן ף ץ) only end words: when they mostly START words, the line is reversed.
 function fixVisualHebrew(t: string): string {
-  const starts = (t.match(/(?:^|[\s.,:;()'"])[ךםןףץ][א-ת]/g) || []).length;
-  const ends = (t.match(/[א-ת][ךםןףץ](?=$|[\s.,:;()'"])/gm) || []).length;
-  if (starts < 5 || starts < ends * 2) return t;
+  const sig = (x: string) => [(x.match(/(?:^|[\s.,:;()'"])[ךםןףץ][\u05D0-\u05EA]/g) || []).length, (x.match(/[\u05D0-\u05EA][ךםןףץ](?=$|[\s.,:;()'"])/gm) || []).length];
+  const [ds, de] = sig(t);
+  const docReversed = ds >= 5 && ds >= de * 2;
+  if (ds < 2) return t;
   const mirror: Record<string, string> = { "(": ")", ")": "(", "[": "]", "]": "[", "<": ">", ">": "<" };
   return t.split("\n").map((line) => {
-    if (!/[א-ת]/.test(line)) return line;
+    if (!/[\u05D0-\u05EA]/.test(line)) return line;
+    const [s1, e1] = sig(line);
+    // each line by its own signs; a line without signs follows the document
+    if (!(s1 > e1 || (s1 === e1 && s1 === 0 && docReversed))) return line;
     let r = [...line].reverse().map((c) => mirror[c] || c).join("");
     // numbers, dates, e-mails and Latin words were not reversed in the file: turn them back
     r = r.replace(/[A-Za-z0-9%][A-Za-z0-9@._\/&\-:%+]*(?: [A-Za-z][A-Za-z0-9@._\/&\-:%+]*)*/g, (w) => {
@@ -112,21 +116,49 @@ function fixVisualHebrew(t: string): string {
 
 // Hard rule: a term given as a length ("בתוקף למשך שנתיים ממועד החתימה", "לתקופה של 3 שנים", "24 חודשים")
 // with a start date but no end date → end = start + that length − 1 day. Option / extension lengths are not the term.
-const HE_YEARS: Record<string, number> = { "שנה": 1, "שנה אחת": 1, "שנתיים": 2, "שלוש שנים": 3, "ארבע שנים": 4, "חמש שנים": 5 };
+const HE_YEARS: Record<string, number> = { "שנה": 1, "שנה אחת": 1, "שנתיים": 2, "שלוש שנים": 3, "ארבע שנים": 4, "חמש שנים": 5,
+  "one year": 1, "two years": 2, "three years": 3, "four years": 4, "five years": 5, "سنة": 1, "سنتين": 2, "سنتان": 2, "ثلاث سنوات": 3 };
+const MONTHS: Record<string, number> = { ינואר: 1, פברואר: 2, מרץ: 3, מרס: 3, אפריל: 4, מאי: 5, יוני: 6, יולי: 7, אוגוסט: 8, ספטמבר: 9, אוקטובר: 10, נובמבר: 11, דצמבר: 12,
+  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
+// "07/12/2026", "7.12.26", "7 בדצמבר 2026", "December 7, 2026", "2026-12-07" → 2026-12-07
+function anyDate(x: string): string | null {
+  let m = x.match(/(?<!\d)(\d{1,2})\s*[./\-]\s*(\d{1,2})\s*[./\-]\s*(\d{4}|\d{2})(?!\d)/);
+  let d = 0, mo = 0, y = 0;
+  if (m) { d = +m[1]; mo = +m[2]; y = +m[3]; }
+  else if ((m = x.match(/(?<!\d)(20\d\d)-(\d{1,2})-(\d{1,2})(?!\d)/))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if ((m = x.match(/(?<!\d)(\d{1,2})\s*(?:ב|ל|of\s+)?\s*([א-ת]{3,8}|[A-Za-z]{3,9})\s*,?\s*(20\d\d)/)) && MONTHS[m[2].toLowerCase()]) { d = +m[1]; mo = MONTHS[m[2].toLowerCase()]; y = +m[3]; }
+  else if ((m = x.match(/([A-Za-z]{3,9})\s+(\d{1,2}),?\s*(20\d\d)/)) && MONTHS[m[1].toLowerCase()]) { mo = MONTHS[m[1].toLowerCase()]; d = +m[2]; y = +m[3]; }
+  else return null;
+  if (y < 100) y += 2000;
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return null;
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
 function applyDurationRule(f: Record<string, any>, doc: string): Record<string, any> {
   const t = doc.replace(/[\u200e\u200f\u202a-\u202e]/g, "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.start_date || ""))) {   // no start date: the signing date
-    const m = t.match(/(?:נחתם|נערך|נכרת|בתאריך|ביום)[^\d\n]{0,25}(\d{1,2})\s*[./]\s*(\d{1,2})\s*[./]\s*(\d{4})/);
-    if (m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31 && +m[3] >= 2000) f.start_date = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    for (const m of t.matchAll(/(?:נחתם|נערך|נכרת|בתאריך|ביום|signed on|dated|made on|entered into on|حرر|بتاريخ)/gi)) {
+      const d = anyDate(t.slice(m.index! + m[0].length, m.index! + m[0].length + 40)); if (d) { f.start_date = d; break; }
+    }
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.start_date || ""))) return f;
-  const re = /(שנה אחת|שלוש שנים|ארבע שנים|חמש שנים|שנתיים|שנה|(\d{1,2})\s*שנים|(\d{1,3})\s*חודשים)/g;
+  // an explicit end date ("עד ליום 30.6.2028", "until 30 June 2028") is the end – no counting needed
+  for (const m of t.matchAll(/(?:בתוקף\s*)?(?:עד\s*ל?יום|עד\s*לתאריך|עד\s*תאריך|ועד\s*ה?-?|ending on|until|expires on|حتى تاريخ)/gi)) {
+    const before = t.slice(Math.max(0, m.index! - 60), m.index!);
+    if (!/(תוקף|תקופ|ההסכם|החוזה|agreement|term|valid|الاتفاق)/i.test(before + m[0])) continue;
+    if (/(אופצי|הודעה|להודיע|לממש|notice|option)/i.test((before.split(/[.;\n]/).pop() || "").slice(-40))) continue;
+    const d = anyDate(t.slice(m.index! + m[0].length, m.index! + m[0].length + 30));
+    if (d && d > f.start_date) { f.end_date = d; return f; }
+  }
+  const re = /(שנה אחת|שלוש שנים|ארבע שנים|חמש שנים|שנתיים|שנה|(\d{1,2})\s*שנים|(\d{1,3})\s*חודשים|(?:a period of\s+)?(one|two|three|four|five) (?:\(\d\) )?years?|(\d{1,2}) years?|(\d{1,3}) months|سنتين|سنتان|ثلاث سنوات|سنة|(\d{1,2})\s*سنوات)/gi;
   for (const m of t.matchAll(re)) {
     const i = m.index ?? 0, before = t.slice(Math.max(0, i - 70), i), after = t.slice(i, i + 40);
-    if (!/(תוקף|תקופ|משך|למשך|לתקופה|ההסכם|החוזה|יעמוד)/.test(before)) continue;
-    if (/(אופצי|הארכ|נוספ|יוארך|להאריך|ניסיון|הודעה מוקדמת|לפני|תוך)/.test(before.slice(-40))) continue;
-    if (/^(שנה|שנתיים)\s*(קלנדרית|נוספת)/.test(after)) continue;
-    const years = m[2] ? +m[2] : m[3] ? 0 : HE_YEARS[m[1]] ?? 0, months = m[3] ? +m[3] : 0;
+    if (!/(תוקף|תקופ|משך|למשך|לתקופה|ההסכם|החוזה|יעמוד|term|period|valid|duration|agreement|لمدة|مدة|الاتفاق|العقد)/i.test(before)) continue;
+    const sentence = before.split(/[.;\n]/).pop() || "";   // only the same sentence counts ("תקופת ניסיון של שנה. ההסכם בתוקף לשנתיים")
+    if (/(אופצי|הארכ|נוספ|יוארך|להאריך|ניסיון|הודעה מוקדמת|לפני|תוך|option|extend|renew|notice|within|trial|تمديد)/i.test(sentence.slice(-40))) continue;
+    if (/^(שנה|שנתיים)\s*(קלנדרית|נוספת)/.test(after) || /^(one|two|three) (?:\(\d\) )?years? (?:option|extension)/i.test(after)) continue;
+    const word = m[1].toLowerCase().replace(/^a period of\s+/, "").replace(/\s*\(\d\)\s*/, " ").replace(/\s+/g, " ").replace(/years?$/, "years").replace(/^one years$/, "one year");
+    const years = m[2] ? +m[2] : m[5] ? +m[5] : m[7] ? +m[7] : (m[3] || m[6]) ? 0 : HE_YEARS[word] ?? HE_YEARS[m[1]] ?? 0;
+    const months = m[3] ? +m[3] : m[6] ? +m[6] : 0;
     if (!years && !months) continue;
     const s = new Date(f.start_date + "T12:00:00Z");
     const e = new Date(Date.UTC(s.getUTCFullYear() + years, s.getUTCMonth() + months, s.getUTCDate() - 1, 12));
@@ -302,7 +334,7 @@ function isoDate(d: number, m: number, y: number): string | null {
 }
 function birthInText(t: string): string | null {
   t = t.replace(/[\u200e\u200f\u202a-\u202e]/g, "");
-  const label = /תאריך\s*(?:ה)?לידה|ת\.?\s*לידה|ילי(?:ד|דת)\s|נולד(?:ה)?\s/g;
+  const label = /תאריך\s*(?:ה)?לידה|ת\.?\s*לידה|ילי(?:ד|דת)\s|נולד(?:ה)?\s|date\s*of\s*birth|birth\s*date|D\.?O\.?B\.?|born\s*(?:on)?|تاريخ\s*الميلاد|مواليد/gi;
   for (const m of t.matchAll(label)) {
     if (/^\s*(?:של\s*)?(?:ה?אב|ה?אם|ה?הורה|ה?אפוטרופוס)/.test(t.slice(m.index! + m[0].length, m.index! + m[0].length + 20))) continue;  // a parent's date
     const near = t.slice(m.index! + m[0].length, m.index! + m[0].length + 60) + " | " + t.slice(Math.max(0, m.index! - 40), m.index!);
@@ -434,6 +466,17 @@ function checkFields(f: Record<string, any>, doc: string, kind: boolean | string
   return w;
 }
 
+// a long contract: the opening (parties, dates) and every paragraph about the term, dates, money, options, minutes and penalties
+function keyParts(doc: string, max: number): string {
+  if (doc.length <= max) return doc;
+  const head = doc.slice(0, 2500);
+  const paras = doc.slice(2500).split(/\n(?=\s*\d+(?:\.\d+)*\.?\s)|\n{2,}/);
+  const key = /תקופ|תוקף|תאריך|לידה|עד ל?יום|שנים|שנתיים|חודשים|עונ|אופצי|הארכ|דקות|%|₪|ש"ח|שכר|תשלום|עמלה|פיצוי|קנס|שחרור|השאל|term|period|valid|date|birth|fee|commission|option|salary|penalt|minutes|مدة|تاريخ|عمولة/i;
+  let out = head + "\n…\n";
+  for (const p of paras) { if (!key.test(p)) continue; if (out.length + p.length > max) break; out += p.trim() + "\n"; }
+  return out;
+}
+
 // contract fields from the document text, in one small request (no tools, no chat history)
 async function extractContract(doc: string, kind: boolean | string, groqKey?: string, key?: string) {
   const loan = kind === "loan", club = kind === true || kind === "club" || loan;
@@ -443,9 +486,9 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
     : club
     ? "start_date, end_date, minutes_commitment_pct (מספר), salary (שכר ותשלומים לשחקן), release_clause (סעיף שחרור, פיצוי, קנס או תשלום שהשחקן או הוריו חייבים), extension_option (אופציה להארכת החוזה: לאיזו עונה, מי מממש ועד איזה מועד), discounts (הנחות בדמי פעילות וכו'), travel_allowance, agent_fee, performance_clause (סעיף דקות משחק / ביצועים: מה נדרש – אחוז דקות, הופעות, שערים – עד מתי, ומה קורה אם לא מתקיים), player_birth_date"
     : "start_date, end_date, agent_fee, player_birth_date";
-  const sys = `אתה מחלץ נתונים מחוזה כדורגל בעברית (הטקסט מסריקה ועלול להכיל שגיאות). החזר JSON בלבד עם השדות: ${want}.
+  const sys = `אתה מחלץ נתונים מחוזה כדורגל (בעברית, באנגלית או בערבית; הטקסט מסריקה ועלול להכיל שגיאות). קרא את כל המסמך מילה במילה. החזר JSON בלבד עם השדות: ${want}. ערכי הטקסט בעברית.
 תאריכים בפורמט YYYY-MM-DD ("15 ביולי 2026" → 2026-07-15). end_date = תום תוקף/תקופת החוזה (אם כתוב משך, למשל "לשנתיים", חשב מתאריך התחילה). "לעונת המשחקים 2026-2027" (או 2026/27) = מ-2026-07-01 עד 2027-06-30; כמה עונות = עד 30 ביוני של שנת הסיום של העונה האחרונה. תאריך יעד למו"מ על הארכה, חלון העברות או תאריך חתימה – אינם תאריך הסיום. start_date = תחילת התקופה (אם לא כתוב – תאריך החתימה). player_birth_date = תאריך הלידה של השחקן (לא של ההורה).${loan ? ` בהסכם השאלה: start_date = תחילת ההשאלה (אם לא כתוב – תאריך כריתת ההסכם), end_date = סוף תקופת ההשאלה בלבד (\"עד לתום עונת 2026/27\" → 2027-06-30), לא תקופת החוזה המקורי ולא אופציות. כל שדה מתאר רק את נושא המסמך עצמו: בהסכם השאלה – את ההשאלה בלבד. אופציות, הארכות ותקופות של החוזה המקורי (למשל אופציה של המועדון להאריך את החוזה שלו עם השחקן) אינן אופציה של ההשאלה – השמט אותן.` : " אופציה להארכת החוזה (\"לקבוצה נתונה האופציה להאריך...\", \"ואופציה לעונות...\") – חובה למלא ב-extension_option את כל האופציה: כל העונות שהיא כוללת, מי מממש, עד איזה מועד ובאיזה אופן. אם האופציה מוזכרת ביותר מסעיף אחד (למשל בסעיף תקופת ההסכם ובסעיף מימוש האופציה) – אחד את כל הפרטים מכל הסעיפים לשדה אחד, אל תסתפק בסעיף אחד. מספרים הפוכים מהסריקה (\"2028 - 2027\") = עונת 2027/28."} end_date = סוף התקופה המחייבת בלבד; עונות אופציה אינן חלק מהתקופה. minutes_commitment_pct = האחוז מדקות המשחק שמופיע בכל סעיף על דקות משחק (גם אם הוא תנאי לשחרור או להשאלה), ו-performance_clause = תיאור הסעיף במשפט. סעיף פיצוי, קנס או תשלום (בכל סוג מסמך): הסכום ומשפט אחד שמפרט מי משלם, למי, ובגין איזה מעשה מוגדר בדיוק (אם הפיצוי מפנה לסעיף אחר – קרא את הסעיף ההוא ותאר במילים מה הוא מחייב; אסור לכתוב רק "הפרת סעיף 4" או "הפרת תנאים"), למשל "100,000 ₪ – ישלם המועדון לשחקן אם לא יעמוד בהתחייבות לשתף אותו ב-50% מהדקות". כל שדה הוא מחרוזת אחת בעברית (לא אובייקט ולא רשימה), קצרה. עבור על כל סעיפי המסמך עד הסוף – אל תפספס אופציה, הנחה, פיצוי או קנס שמופיעים בהמשך. שדה שלא מופיע – השמט. אל תמציא.`;
-  const user = doc.slice(0, 7000);
+  const user = keyParts(doc, 7000);
   if (key) {
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 600, system: sys, messages: [{ role: "user", content: user }] }) });
@@ -456,7 +499,8 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
   let res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500, response_format: { type: "json_object" } }, GROQ_MODELS);
   if (!res.ok && res.status === 400) res = await groqCall(groqKey!, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], temperature: 0, max_tokens: 2500 }, GROQ_MODELS);
   // the fixed rules run even when the model fails, so the term, options and minutes are never lost
-  const rules = (f: Record<string, any>) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.end_date || ""))) applyDurationRule(f, doc); delete f.term_note; applySeasonRule(f, doc); if (club && !loan) applyOptionRule(f, doc); if (club) applyMinutesRule(f, doc); normMinutes(f); return f; };
+  let termNote = "";
+  const rules = (f: Record<string, any>) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.end_date || ""))) applyDurationRule(f, doc); termNote = f.term_note || ""; delete f.term_note; applySeasonRule(f, doc); if (club && !loan) applyOptionRule(f, doc); if (club) applyMinutesRule(f, doc); normMinutes(f); return f; };
   if (!res.ok) { const g = rules({}); return { fields: g, warnings: checkFields(g, doc, kind), error: res.status === 429 ? "busy" : "model" }; }
   try {
     const f = JSON.parse((res.data.choices?.[0]?.message?.content || "{}").replace(/^[^{]*/, "").replace(/[^}]*$/, ""));
@@ -466,7 +510,8 @@ async function extractContract(doc: string, kind: boolean | string, groqKey?: st
     }
     const g = rules(f);
     await explainRefs(g, doc, groqKey);
-    return { fields: g, warnings: checkFields(g, doc, kind) };
+    const w = checkFields(g, doc, kind); if (termNote && g.end_date) w.push(`מועד הסיום לא כתוב במפורש – חושב לפי "${termNote}" (בדוק)`);
+    return { fields: g, warnings: w };
   } catch { const g = rules({}); return { fields: g, warnings: checkFields(g, doc, kind), error: "parse" }; }
 }
 
@@ -714,6 +759,7 @@ Deno.serve(async (req) => {
   const content: unknown[] = [];
   const extracted = new Map<string, Record<string, unknown>>();  // contract data pulled from an attachment (by name)
   for (const a of attachments.slice(0, 5)) {
+    if (!a.text && a.read_error) { content.push({ type: "text", text: `לא הצלחתי לקרוא את הקובץ ${a.name}: ${a.read_error}` }); continue; }
     if (a.text && !(key && /^image\//.test(a.type))) {  // already read on the phone (photo of a document / Word file)
       const clean = cleanOcr(a.text).trim();
       if (clean.length <= 40) { content.push({ type: "text", text: `לא נמצא טקסט קריא בקובץ ${a.name}.` }); continue; }

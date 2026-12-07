@@ -1014,10 +1014,13 @@ actions.editContract = async (el) => {
     try {
       st.textContent = 'קורא את החוזה…';
       readText = await readDocText(file, (msg) => { st.textContent = msg; }); readFor = saved ? 'saved' : file;
-      if (!readText || readText.replace(/\s+/g, '').length < 40) { st.textContent = 'לא הצלחתי לקרוא טקסט מהקובץ. אפשר למלא ידנית.'; return; }
+      if (!readText || readText.replace(/\s+/g, '').length < 40) { st.textContent = (S.docReadError || 'לא נמצא טקסט קריא בקובץ (אולי הצילום מטושטש או חתוך). אפשר לצלם שוב בתאורה טובה, או למלא ידנית.'); return; }
       st.textContent = 'מחלץ את נתוני החוזה…';
-      const extra = saved ? { file_path: c.file_path } : (file.size < 3_500_000 && (isPdf(file) || /^image\/(jpeg|png|webp)$/.test(file.type)) ? { file_b64: await fileB64(file), file_type: isPdf(file) ? 'application/pdf' : file.type } : {});
-      const { data } = await sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: loan ? 'loan' : club ? 'club' : 'agent', doc_text: readText.slice(0, 50000), player_id: +el.dataset.p, ...extra } });
+      const small = file.type.startsWith('image/') ? await shrinkImage(file) : file;   // a big phone photo is made smaller so the server can look at it too
+      const extra = saved ? { file_path: c.file_path } : (small && small.size < 3_500_000 && (isPdf(file) || /^image\/(jpeg|png|webp)$/.test(small.type)) ? { file_b64: await fileB64(small), file_type: isPdf(file) ? 'application/pdf' : small.type } : {});
+      const ask = () => sb.functions.invoke('bot', { body: { mode: 'extract_contract', contract_type: loan ? 'loan' : club ? 'club' : 'agent', doc_text: readText.slice(0, 50000), player_id: +el.dataset.p, ...extra } });
+      let { data } = await ask();
+      if (data?.error === 'busy') { st.textContent = 'השירות עמוס – מנסה שוב בעוד רגע…'; await new Promise((r) => setTimeout(r, 15000)); ({ data } = await ask()); }   // one automatic retry
       if (data?.error === 'busy') { st.textContent = 'השירות החינמי עמוס כרגע. נסה שוב בעוד דקה (כפתור "קריאה מחדש").'; return; }
       const fields = data?.fields || {};
       let n = 0;
@@ -1801,6 +1804,7 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
 const loadScript = (src) => new Promise((ok, bad) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = bad; document.head.appendChild(el); });
 const isWord = (f) => /\.docx$/i.test(f.name) || f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 async function readDocText(file, onStatus) {
+  S.docReadError = null;   // why a file could not be read – shown to the agent instead of a vague "failed"
   try {
     if (isWord(file)) {
       onStatus && onStatus('קורא את קובץ ה-Word…');
@@ -1808,22 +1812,32 @@ async function readDocText(file, onStatus) {
       const r = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
       return (r.value || '').trim();
     }
-    if (file.type.startsWith('image/')) {
+    if (/\.(doc|pages|odt|rtf)$/i.test(file.name || '')) { S.docReadError = 'הקובץ בפורמט ישן או לא נתמך. שמור אותו כ-PDF (או צלם אותו) ונסה שוב.'; return null; }
+    if (file.type.startsWith('image/') || /\.(heic|heif)$/i.test(file.name || '')) {
       onStatus && onStatus('קורא את הטקסט מהתמונה… (עד דקה)');
+      let bmp;
+      try { bmp = await createImageBitmap(file); } catch { S.docReadError = 'לא הצלחתי לפתוח את התמונה. צלם שוב (או שמור כ-JPG) ונסה שוב.'; return null; }
+      // a phone photo can be huge: at most 3000 px on the long side (enough for reading, and the phone doesn't run out of memory)
+      const k = Math.min(1, 3000 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
       await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-      const bmp = await createImageBitmap(file);
-      const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
-      cv.getContext('2d').drawImage(bmp, 0, 0);
       const worker = await window.Tesseract.createWorker('heb+eng');
       try { return await ocrBest(worker, cv, (a) => onStatus && onStatus(`קורא את הטקסט מהתמונה… (מסובב ${a}°)`)); }
       finally { await worker.terminate(); cv.width = cv.height = 0; }
     }
     if (isPdf(file)) return await readPdfText(file, onStatus);
-  } catch (e) { console.error('readDocText', e); }
+    S.docReadError = 'סוג הקובץ לא נתמך. אפשר PDF, Word (docx) או תמונה.';
+  } catch (e) {
+    console.error('readDocText', e);
+    const msg = String(e?.name || '') + ' ' + String(e?.message || '');
+    S.docReadError = /Password/i.test(msg) ? 'הקובץ מוגן בסיסמה. פתח אותו, שמור עותק בלי סיסמה (או צלם אותו) ונסה שוב.'
+      : /Invalid PDF|corrupt|structure/i.test(msg) ? 'הקובץ פגום ולא נפתח. נסה לשמור אותו מחדש כ-PDF או לצלם אותו.'
+      : !navigator.onLine ? 'אין חיבור לאינטרנט – הקריאה צריכה חיבור. נסה שוב כשהחיבור יחזור.'
+      : 'לא הצלחתי לקרוא את הקובץ. נסה שוב, או צלם את העמודים ושלח כתמונות.';
+  }
   return null;
 }
-// OCR a page; a page scanned sideways / upside down reads as nonsense with low confidence,
-// so then try it turned 90°, 270° and 180° and keep the clearest reading
 async function ocrBest(worker, canvas, onRotate) {
   let best = await worker.recognize(canvas);
   if ((best.data?.confidence || 0) >= 70) return (best.data.text || '').trim();
@@ -1842,6 +1856,17 @@ async function ocrBest(worker, canvas, onRotate) {
   }
   return (best.data?.text || '').trim();
 }
+// a photo made smaller for sending (JPEG, at most 2000 px): keeps it under the size the server accepts
+async function shrinkImage(f) {
+  try {
+    if (f.size < 1_500_000 && /^image\/(jpeg|png|webp)$/.test(f.type)) return f;
+    const bmp = await createImageBitmap(f), k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    const b = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85)); cv.width = cv.height = 0;
+    return b ? new File([b], (f.name || 'photo').replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : f;
+  } catch { return f; }
+}
 const fileB64 = (f) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => ok(''); r.readAsDataURL(f); });
 const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 // PDF: the typed text if there is one; a scanned PDF (pages are pictures) is read page by page with OCR
@@ -1852,29 +1877,44 @@ async function readPdfText(file, onStatus) {
   lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
   const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const pages = Math.min(pdf.numPages, 20);
-  let typed = '';
-  for (let i = 1; i <= pages; i++) {
-    const tc = await (await pdf.getPage(i)).getTextContent();
-    typed += tc.items.map((x) => x.str).join(' ') + '\n';
-  }
-  if (typed.replace(/\s+/g, '').length > 80 * pages) return typed.trim();  // a real text PDF
-  // scanned: render each page and read it
-  await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-  const worker = await window.Tesseract.createWorker('heb+eng');
-  let out = '';
-  try {
-    for (let i = 1; i <= pages; i++) {
-      onStatus && onStatus(`קורא קובץ סרוק… עמוד ${i} מתוך ${pages}`);
-      const page = await pdf.getPage(i);
-      const vp = page.getViewport({ scale: 2 });
-      const cv = document.createElement('canvas');
-      cv.width = vp.width; cv.height = vp.height;
-      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-      const text = await ocrBest(worker, cv, (a) => onStatus && onStatus(`קורא קובץ סרוק… עמוד ${i} מתוך ${pages} (מסובב ${a}°)`));
-      out += `--- עמוד ${i} ---\n${text}\n`;
-      cv.width = cv.height = 0;  // free the memory on the phone
+  // the typed text of a page, line by line (by the position of the words, so a line stays a line)
+  const typedPage = async (page) => {
+    const tc = await page.getTextContent();
+    let out = '', lastY = null;
+    for (const it of tc.items) {
+      const y = it.transform ? Math.round(it.transform[5]) : null;
+      if (lastY != null && y != null && Math.abs(y - lastY) > 3) out += '\n';
+      else if (out && !out.endsWith(' ') && !out.endsWith('\n')) out += ' ';
+      out += it.str; if (it.hasEOL) out += '\n';
+      lastY = y;
     }
-  } finally { await worker.terminate(); }
+    return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  };
+  // a text layer that is gibberish (broken fonts) is not text: that page is read from its picture
+  const readable = (t) => { const c = t.replace(/\s+/g, ''); if (c.length < 80) return false;
+    const good = (c.match(/[\u05D0-\u05EA\u0600-\u06FFA-Za-z0-9.,:;'"()\/\-%₪]/g) || []).length; return good / c.length > 0.75; };
+  const typed = [];
+  for (let i = 1; i <= pages; i++) typed.push(await typedPage(await pdf.getPage(i)));
+  const need = typed.map((t, i) => (readable(t) ? null : i + 1)).filter(Boolean);
+  let worker = null;
+  try {
+    if (need.length) {
+      await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+      worker = await window.Tesseract.createWorker('heb+eng');
+      for (const [n, i] of need.entries()) {
+        onStatus && onStatus(`קורא עמוד סרוק… ${n + 1} מתוך ${need.length}`);
+        const page = await pdf.getPage(i);
+        const vp0 = page.getViewport({ scale: 1 });
+        const vp = page.getViewport({ scale: Math.min(2.5, 2400 / Math.max(vp0.width, vp0.height)) });   // sharp enough, not too big for the phone
+        const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+        await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        const t = await ocrBest(worker, cv, (a) => onStatus && onStatus(`קורא עמוד סרוק… ${n + 1} מתוך ${need.length} (מסובב ${a}°)`));
+        if (t.replace(/\s+/g, '').length > typed[i - 1].replace(/\s+/g, '').length / 2) typed[i - 1] = t;
+        cv.width = cv.height = 0;   // free the memory on the phone
+      }
+    }
+  } finally { if (worker) await worker.terminate(); }
+  let out = typed.map((t, i) => `--- עמוד ${i + 1} ---\n${t}`).join('\n');
   if (pdf.numPages > pages) out += `\n(נקראו ${pages} העמודים הראשונים מתוך ${pdf.numPages})`;
   return out.trim();
 }
@@ -2055,7 +2095,7 @@ actions.botSend = async () => {
       const att = { path, bucket, name: f.name, type: f.type || 'application/octet-stream' };
       if (isWord(f) || isPdf(f) || f.type.startsWith('image/')) {
         const t = await readDocText(f, (msg) => { S.chatStatus = msg; if ((location.hash || '').startsWith('#/bot')) render(); });
-        if (t) att.text = t.slice(0, 50000);
+        if (t) att.text = t.slice(0, 50000); else if (S.docReadError) att.read_error = S.docReadError;
         S.chatStatus = '';
       }
       atts.push(att);
