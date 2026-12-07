@@ -2774,8 +2774,8 @@ async function agentsCall(body) {
 function shareCodeModal(title, name, email, code, days, isNew) {
   const link = `${location.origin}/?welcome=1`;
   const text = isNew
-    ? `שלום ${name}, הוזמנת לאפליקציית SAFA FARRAJ לסוכני שחקנים ⚽\n\n1. פתח את הקישור ובחר אייפון או אנדרואיד – יופיעו הוראות התקנה קצרות.\n2. אחרי ההתקנה פתח את האפליקציה מהאייקון ולחץ "כניסה ראשונה עם קוד".\n\nמייל: ${email}\nקוד: ${code}\n(הקוד תקף ${days} ימים)\n\n${link}`
-    : `קוד לבחירת סיסמה חדשה באפליקציית SAFA FARRAJ:\nבמסך הכניסה לחץ "כניסה עם קוד", כתוב את המייל ואת הקוד, ובחר סיסמה חדשה.\n\nמייל: ${email}\nקוד: ${code}\n(תקף ${days} ימים)`;
+    ? `שלום ${name}, הוזמנת לאפליקציית SF לסוכני שחקנים ⚽\n\n1. פתח את הקישור ובחר אייפון או אנדרואיד – יופיעו הוראות התקנה קצרות.\n2. אחרי ההתקנה פתח את האפליקציה מהאייקון ולחץ "כניסה ראשונה עם קוד".\n\nמייל: ${email}\nקוד: ${code}\n(הקוד תקף ${days} ימים)\n\n${link}`
+    : `קוד לבחירת סיסמה חדשה באפליקציית SF לסוכני שחקנים:\nבמסך הכניסה לחץ "כניסה עם קוד", כתוב את המייל ואת הקוד, ובחר סיסמה חדשה.\n\nמייל: ${email}\nקוד: ${code}\n(תקף ${days} ימים)`;
   const m = modal(`<h3 style="margin:0 0 6px">${title}</h3>
     <div class="muted" style="font-size:13px;line-height:1.6;margin-bottom:10px">שלח ל${esc(name)} את ההודעה (עם הקישור, המייל והקוד). הקוד תקף ${days} ימים ופועל פעם אחת. ${isNew ? 'הוא מתקין את האפליקציה, ובפעם הראשונה נכנס עם המייל והקוד ובוחר סיסמה.' : 'הוא בוחר איתו סיסמה חדשה.'}</div>
     <div class="card" style="padding:14px;text-align:center;margin-bottom:10px"><div class="muted" style="font-size:12px">קוד</div><div class="num" style="font-size:40px;letter-spacing:3px;direction:ltr">${esc(code)}</div><div class="muted" style="font-size:12.5px;direction:ltr">${esc(email)}</div></div>
