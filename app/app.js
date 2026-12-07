@@ -1266,6 +1266,10 @@ async function tabMedia(p) {
       ${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>${x.action_type ? `<span class="mtag">${x.action_type === 'שער' ? '⚽ שער' : x.action_type === 'בישול' ? '🎯 בישול' : '⭐ פעולה'}</span>` : ''}` : `<img src="${u}" alt="" loading="lazy">`}
       <span class="mcap ell">${esc(cap(x))}</span></button>`;
   };
+  // several clips from the same game = one tile (tap → that game's clips); side by side only different games
+  const byGame = (list) => { const m = new Map(); for (const x of list) { const k = x.game_id ? 'g' + x.game_id : 'd' + (x.game_description || x.taken_on || x.id); m.set(k, [...(m.get(k) || []), x]); } return [...m.values()]; };
+  const gtile = (grp) => grp.length === 1 ? tile(grp[0]) : tile(grp[0]).replace('data-act="openMedia"', `data-act="openMediaGroup" data-ids="${grp.map((x) => x.id).join(',')}"`)
+    .replace('<span class="mcap', `<span class="mcount">${grp.length} קטעים</span><span class="mcap`);
   // first videos or photos, and for videos: goals / assists / good actions
   const videos = items.filter((x) => x.media_type === 'video'), photos = items.filter((x) => x.media_type !== 'video');
   const sec = S.ui.mediaSec || 'video', kind = S.ui.mediaKind || 'שער';
@@ -1276,8 +1280,8 @@ async function tabMedia(p) {
     <div class="seg"><button class="${sec === 'video' ? 'on' : ''}" data-act="mediaSec" data-v="video">🎬 סרטונים (${videos.length})</button><button class="${sec === 'photo' ? 'on' : ''}" data-act="mediaSec" data-v="photo">🖼️ תמונות (${photos.length})</button></div>
     ${sec === 'video' ? `<div class="seg seg-sm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-act="mediaKind" data-v="${k}" style="line-height:1.25;padding:6px 4px">${l}<br><small style="font-weight:600;opacity:.8">${byKind(k).length}</small></button>`).join('')}</div>` : ''}
     ${shown.length ? (() => { const tr = shown.filter(isTraining), rest = shown.filter((x) => !isTraining(x));
-      return (rest.length ? `<div class="grid2">${rest.map(tile).join('')}</div>` : '')
-        + (tr.length ? `<p class="sec" style="margin:6px 0 0">🏋️ משחקי אימון <span class="muted" style="font-weight:600">(${tr.length})</span></p><div class="grid2">${tr.map(tile).join('')}</div>` : ''); })()
+      return (rest.length ? `<div class="grid2">${byGame(rest).map(gtile).join('')}</div>` : '')
+        + (tr.length ? `<p class="sec" style="margin:6px 0 0">🏋️ משחקי אימון <span class="muted" style="font-weight:600">(${tr.length})</span></p><div class="grid2">${byGame(tr).map(gtile).join('')}</div>` : ''); })()
       : `<div class="card muted" style="padding:14px;font-size:14px">${empty}</div>`}
     <button class="btn" data-act="addMedia" data-id="${p.id}">העלאת סרטונים / תמונות</button></div>`;
 }
@@ -1419,6 +1423,16 @@ function mediaForm(p, preset = [], text = '') {
     };
   });
 }
+// the clips of one game together: a small window with all of them, tap one to open it
+actions.openMediaGroup = (el) => {
+  const list = el.dataset.ids.split(',').map((id) => S.ui.mediaItems?.[id]).filter(Boolean); if (!list.length) return;
+  const x0 = list[0], vid = list.filter((x) => x.media_type === 'video').length;
+  const m = modal(`<div class="num" style="font-size:24px;line-height:1.2">${esc(x0.game_description || fmtDate(x0.taken_on))}</div>
+    <div class="muted" style="margin-top:-6px;font-size:13px">${vid ? `${vid} ${vid === 1 ? 'סרטון' : 'סרטונים'}` : ''}${vid && list.length - vid ? ' · ' : ''}${list.length - vid ? `${list.length - vid} תמונות` : ''}</div>
+    <div class="grid2">${list.map((x) => { const u = esc(S.ui.mediaUrls[x.id] || ''); return `<button data-act="openMedia" data-id="${x.id}" class="mtile">${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>` : `<img src="${u}" alt="">`}</button>`; }).join('')}</div>
+    <button class="btn" data-close>סגירה</button>`);
+  m.querySelectorAll('[data-act=openMedia]').forEach((b) => b.addEventListener('click', () => m.remove()));
+};
 // a photo or video opened in a window, with the game it is from underneath
 actions.openMedia = (el) => {
   const x = S.ui.mediaItems?.[el.dataset.id]; if (!x) return;
