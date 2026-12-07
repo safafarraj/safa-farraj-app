@@ -24,7 +24,7 @@ def not_played(g: dict) -> bool:
 def player_minutes(db: DB, player: dict, length: int) -> dict:
     """Minutes played vs possible this season, over the team's finished games (excluded games removed)."""
     since = player.get("loan_start") if player.get("transfer_status") == "loan" else None  # on loan: from the loan start
-    games = db.select("games", f"ifa_team_id=eq.{player['ifa_team_id']}&status=eq.final&season_id=eq.{player['current_season_id']}"
+    games = db.select("games", f"team_ids=cs.{{{player['ifa_team_id']}}}&status=eq.final&season_id=eq.{player['current_season_id']}"
                                + (f"&game_date=gte.{since}" if since else "") + "&select=id")
     gp = {r["game_id"]: r for r in db.select("game_players", f"player_id=eq.{player['id']}&select=game_id,minutes,excluded_from_contract")}
     counted = [g["id"] for g in games if not (gp.get(g["id"]) or {}).get("excluded_from_contract")]
@@ -194,7 +194,7 @@ class Alerts:
             if self.db.select("notifications", f"dedupe_key=eq.{dedupe}&select=id"):
                 continue
             teams = ",".join(str(t) for t in {p["ifa_team_id"] for p in players})
-            games = self.db.select("games", f"ifa_team_id=in.({teams})&game_date=gte.{monday}&game_date=lte.{sunday}"
+            games = self.db.select("games", f"team_ids=ov.{{{teams}}}&game_date=gte.{monday}&game_date=lte.{sunday}"
                                             f"&status=neq.postponed&select=*&order=game_date,kickoff_time")
             if wd == 0:
                 ready = self.at_least(8)
@@ -208,7 +208,7 @@ class Alerts:
                 continue
             lines = []
             for p in players:
-                pg = [g for g in games if g["ifa_team_id"] == p["ifa_team_id"]]
+                pg = [g for g in games if p["ifa_team_id"] in (g.get("team_ids") or [g["ifa_team_id"]])]
                 if not pg:
                     lines.append(f"{p['name']}: אין משחק השבוע")
                     continue
@@ -238,7 +238,7 @@ class Alerts:
                     extra = f", {r['goals']} ש'" if r and r.get("goals") else ""
                     parts.append(f"{ours}:{theirs} מול {opp} ({'בית' if home else 'חוץ'}), {role}{extra}")
                 lines.append(f"{p['name']}: " + " | ".join(parts))
-            ids = [g["id"] for g in games if any(g["ifa_team_id"] == p["ifa_team_id"] for p in players)]
+            ids = [g["id"] for g in games if any(p["ifa_team_id"] in (g.get("team_ids") or [g["ifa_team_id"]]) for p in players)]
             self.notify("weekly_summary", f"🗓️ סיכום שבועי · {label}", "\n".join(lines), dedupe, {"kind": aud}, "/", {"game_ids": ids})
 
 

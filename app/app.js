@@ -154,7 +154,7 @@ setInterval(() => { if (navigator.onLine) flushQueue(); }, 60000);
 
 const $app = document.getElementById('app');
 // the games list without the heavy full-page details (those are read per game, on the game screen)
-const GAME_COLS = 'id,round,venue,status,away_team,game_date,season_id,site_note,away_coach,away_score,home_coach,home_score,home_team,updated_at,competition,ifa_game_id,ifa_team_id,kickoff_time,competition_name,details_complete,details_at';
+const GAME_COLS = 'id,round,venue,status,away_team,game_date,season_id,site_note,away_coach,away_score,home_coach,home_score,home_team,updated_at,competition,ifa_game_id,ifa_team_id,kickoff_time,competition_name,details_complete,details_at,team_ids';
 const IFA_GAME = (g) => `https://www.football.org.il/leagues/games/game/?season_id=${g.season_id || 28}&game_id=${g.ifa_game_id}`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'שישי', 'שבת'];
@@ -305,7 +305,7 @@ const teamLeague = (sid, tid) => {
 };
 const teamGames = (p, sid) => {
   const c = seasonCtx(p, sid);
-  const own = S.games.filter((g) => g.season_id === c.sid && (g.ifa_team_id === c.team || (!c.current && g.ifa_team_id == null && S.gp.some((x) => x.game_id === g.id && x.player_id === p.id))));
+  const own = S.games.filter((g) => g.season_id === c.sid && (g.ifa_team_id === c.team || (c.team != null && (g.team_ids || []).includes(c.team)) || (!c.current && g.ifa_team_id == null && S.gp.some((x) => x.game_id === g.id && x.player_id === p.id))));
   // a game stored under the other team (when two of our teams play each other)
   const nm = c.team != null && ourName({ season_id: c.sid, ifa_team_id: c.team });
   if (!nm) return own;

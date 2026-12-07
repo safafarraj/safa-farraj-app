@@ -477,16 +477,16 @@ class Sync:
         (or while the site shows it live)."""
         out = []
         team_league = {p["ifa_team_id"]: p.get("ifa_league_id") for p in self.players if p.get("ifa_team_id")}
-        for g in self.db.select("games", f"game_date=eq.{self.today}&select=ifa_team_id,kickoff_time,status"):
-            tid = g["ifa_team_id"]
-            if tid not in team_league or any(t == tid for t, _ in out):
-                continue
+        for g in self.db.select("games", f"game_date=eq.{self.today}&select=ifa_team_id,team_ids,kickoff_time,status,site_note"):
             inside = g["status"] == "live"
             if g.get("kickoff_time") and g["kickoff_time"][:5] != "00:00":
                 ko = datetime.combine(self.today, datetime.strptime(g["kickoff_time"][:5], "%H:%M").time(), self.now.tzinfo)
                 inside = inside or ko - timedelta(minutes=GAME_WINDOW_BEFORE) <= self.now <= ko + timedelta(minutes=150)
-            if inside:
-                out.append((tid, team_league[tid]))
+            if not inside:
+                continue
+            for tid in set(g.get("team_ids") or []) | {g["ifa_team_id"]}:  # both teams when two of ours play each other
+                if tid in team_league and not any(t == tid for t, _ in out):
+                    out.append((tid, team_league[tid]))
         return out
 
     def _older_than(self, key: str, delta: timedelta) -> bool:

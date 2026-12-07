@@ -835,7 +835,7 @@ Deno.serve(async (req) => {
         }
         const { data: lg } = await sb.from("leagues").select("game_length_min").eq("ifa_league_id", leagueId).eq("season_id", sid).maybeSingle();
         const L = lg?.game_length_min || 90;
-        const { data } = await sb.from("games").select("id,game_date,kickoff_time,competition,home_team,away_team,home_score,away_score,status,venue,game_players(player_id,status,minutes,goals,assists,excluded_from_contract)").eq("season_id", sid).eq("ifa_team_id", teamId).order("game_date");
+        const { data } = await sb.from("games").select("id,game_date,kickoff_time,competition,home_team,away_team,home_score,away_score,status,venue,game_players(player_id,status,minutes,goals,assists,excluded_from_contract)").eq("season_id", sid).or(`ifa_team_id.eq.${teamId},team_ids.cs.{${teamId}}`).order("game_date");  // also games stored under the other team (two of ours playing each other)
         const rows = (data || []).map((g: any) => ({ ...g, me: (g.game_players || []).find((x: any) => x.player_id === p.id) || null, game_players: undefined }));
         const show = ({ id, ...g }: any) => ({ game_id: id, ...g });
         const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
