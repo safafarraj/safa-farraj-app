@@ -1318,7 +1318,7 @@ function mediaForm(p, preset = [], text = '') {
     <div data-files class="muted" style="font-size:13.5px;text-align:center"></div>
     <div class="lbl" data-catbox>מה בסרטונים?
       <div class="seg" data-cat style="margin-top:6px"><button type="button" data-c="ga">⚽ שער / 🎯 בישול</button><button type="button" data-c="good">⭐ פעולה טובה</button></div>
-      <div class="seg seg-sm" data-ga style="margin-top:8px"><button type="button" data-k="שער">⚽ שער</button><button type="button" data-k="בישול">🎯 בישול</button></div></div>
+      <div data-ga style="margin-top:10px">שער או בישול?<div class="seg seg-sm" style="margin-top:6px"><button type="button" data-k="שער">⚽ שער</button><button type="button" data-k="בישול">🎯 בישול</button></div></div></div>
     <div class="lbl" data-fgbox>האם זה ממשחק מסוים?<div class="seg" data-fg style="margin-top:6px"><button type="button" data-v="1">כן, ממשחק</button><button type="button" data-v="0">לא</button></div></div>
     <label class="lbl" data-game><span data-gtitle>איזה משחק?</span><select class="field" name="game_id"></select>
       <span data-gnote class="muted" style="font-size:12.5px;font-weight:500"></span></label>
@@ -1330,7 +1330,8 @@ function mediaForm(p, preset = [], text = '') {
   const opt = (g) => { const x = gpOf(g); const marks = `${x?.goals ? ` · ⚽${x.goals > 1 ? '×' + x.goals : ''}` : ''}${x?.assists ? ` · 🎯${x.assists > 1 ? '×' + x.assists : ''}` : ''}`;
     return `<option value="${g.id}">${esc(mediaGameLabel(p, g) + marks)}</option>`; };
   const vids = () => files.filter(isVideoFile).length;
-  const ga = () => vids() && (kind === 'שער' || kind === 'בישול');
+  const ga = () => vids() && (kind === 'שער' || kind === 'בישול' || kind === 'ga');
+  const gaKnown = () => kind === 'שער' || kind === 'בישול';
   // the games offered: with a goal / an assist for those clips, otherwise all of them
   const list = () => ga() && !full ? (kind === 'שער' ? scored : assisted) : games;
   const fillGames = () => {
@@ -1354,13 +1355,13 @@ function mediaForm(p, preset = [], text = '') {
     $('[data-fgbox]').style.display = ga() ? 'none' : '';
     m.querySelectorAll('[data-fg] button').forEach((b) => b.classList.toggle('on', fromGame != null && b.dataset.v === (fromGame ? '1' : '0')));
     const gameOn = ga() || fromGame === true;
-    $('[data-game]').style.display = gameOn ? '' : 'none';
+    $('[data-game]').style.display = gameOn && (!ga() || gaKnown()) ? '' : 'none';   // the games come after "שער או בישול?"
     $('[data-write]').style.display = gameOn && sel.value === '__write' ? '' : 'none';
     $('[data-other]').style.display = !ga() && fromGame === false ? '' : 'none';
   };
   sel.onchange = () => { if (sel.value === '__all') { full = true; fillGames(); sel.value = ''; } show(); if (sel.value === '__write') $('[name=game_write]').focus(); };
   $('[name=file]').onchange = (e) => { files = files.concat([...e.target.files].filter(isMediaFile)); e.target.value = ''; fillGames(); show(); };
-  m.querySelectorAll('[data-cat] button').forEach((b) => b.onclick = () => { kind = b.dataset.c === 'ga' ? (kind === 'בישול' ? 'בישול' : 'שער') : 'פעולה טובה'; full = false; fillGames(); show(); });
+  m.querySelectorAll('[data-cat] button').forEach((b) => b.onclick = () => { kind = b.dataset.c === 'ga' ? (gaKnown() ? kind : 'ga') : 'פעולה טובה'; full = false; fillGames(); show(); });
   m.querySelectorAll('[data-ga] button').forEach((b) => b.onclick = () => { kind = b.dataset.k; full = false; fillGames(); show(); });
   m.querySelectorAll('[data-fg] button').forEach((b) => b.onclick = () => { fromGame = b.dataset.v === '1'; show(); });
   fillGames();
@@ -1373,6 +1374,7 @@ function mediaForm(p, preset = [], text = '') {
       if (!files.length) return toast('בחר תמונות או סרטונים מהגלריה');
       if (!ok.length) return toast(`כל הקבצים גדולים מ־${MAX_UPLOAD_MB}MB`);
       if (vids() && !kind) return toast('בחר מה בסרטונים: שער / בישול או פעולה טובה');
+      if (kind === 'ga' && vids()) return toast('ענה: שער או בישול?');
       const gameOn = ga() || fromGame === true;
       if (!gameOn && fromGame == null) return toast('ענה: האם זה ממשחק מסוים?');
       const written = sel.value === '__write' ? $('[name=game_write]').value.trim() : '';
