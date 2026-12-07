@@ -1338,7 +1338,7 @@ async function tabMedia(p) {
       // videos: a row of official games (league / cup) and a row of training games, each scrolling sideways
       const official = shown.filter((x) => x.game_id), tr = shown.filter(isTraining), other = shown.filter((x) => !x.game_id && !isTraining(x));
       const row = (title, list) => list.length ? `<p class="sec" style="margin:6px 0 0">${title}</p><div class="hrow">${byGame(list).map(gtile).join('')}</div>` : '';
-      if (sec === 'video') return row('🏆 משחקים רשמיים · ליגה וגביע', official) + row('🏋️ משחקי אימון', tr) + row('📁 אחר', other);
+      if (sec === 'video') return row('🏆 משחקים רשמיים · ליגה וגביע', official) + row('🏋️ משחקי אימון', tr) + row('📁 בלי משחק / אחר', other);
       const rest = shown.filter((x) => !isTraining(x));
       return (rest.length ? `<div class="grid2">${byGame(rest).map(gtile).join('')}</div>` : '')
         + (tr.length ? `<p class="sec" style="margin:6px 0 0">🏋️ משחקי אימון</p><div class="grid2">${byGame(tr).map(gtile).join('')}</div>` : ''); })()
@@ -1446,7 +1446,8 @@ function mediaForm(p, preset = [], text = '', fixed = {}) {
     const keep = sel.value, l = list();
     sel.innerHTML = `<option value="">${l.length ? 'בחר משחק…' : '—'}</option>${l.map(opt).join('')}`
       + (kind === 'שער' && vids() && !full && l.length < games.length ? '<option value="__all">📋 משחק אחר מהרשימה המלאה…</option>' : '')
-      + '<option value="__training">🏋️ משחק אימון</option><option value="__write">✏️ לכתוב שם משחק בעצמי</option>';
+      + '<option value="__training">🏋️ משחק אימון</option><option value="__write">✏️ לכתוב שם משחק בעצמי</option>'
+      + (ga() ? '<option value="__none">🤷 לא זוכר באיזה משחק – בלי משחק</option>' : '');
     if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
     $('[data-gtitle]').textContent = kind === 'שער' && vids() && !full ? 'באיזה משחק? (משחקים שכבש בהם)' : 'איזה משחק?';
     $('[data-gnote]').textContent = kind === 'שער' && vids() && !full && !l.length ? 'לפי האפליקציה עוד אין משחק שבו כבש העונה – בחר "משחק אחר" או כתוב את שם המשחק.' : '';
@@ -1490,7 +1491,7 @@ function mediaForm(p, preset = [], text = '', fixed = {}) {
       const train = sel.value === '__training' ? $('[name=train_write]').value.trim() : null;
       const written = sel.value === '__write' ? $('[name=game_write]').value.trim() : train != null ? TRAINING + (train ? ' · ' + train : '') : '';
       const g = gameOn && !sel.value.startsWith('__') ? games.find((x) => String(x.id) === sel.value) : null;
-      if (gameOn && !g && !written) return toast(sel.value === '__write' ? 'כתוב את שם המשחק' : 'בחר את המשחק');
+      if (gameOn && !g && !written && sel.value !== '__none') return toast(sel.value === '__write' ? 'כתוב את שם המשחק' : 'בחר את המשחק');
       if (!navigator.onLine) return toast('אין חיבור לאינטרנט – אי אפשר להעלות קבצים כרגע');
       ev.target.disabled = true;
       const desc = g ? mediaGameLabel(p, g) : written || $('[name=game_description]').value.trim() || null;
