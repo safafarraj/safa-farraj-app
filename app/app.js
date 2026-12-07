@@ -290,6 +290,11 @@ async function loadCore() {
   S.unread = n.count || 0;
 }
 
+const NOPHOTO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 76"><rect width="64" height="76" fill="#16241C"/><circle cx="32" cy="28" r="13" fill="#2C3F33"/><path d="M8 76c2-17 12-25 24-25s22 8 24 25z" fill="#2C3F33"/></svg>');
+const photoSrc = (u) => esc(u || NOPHOTO);
+document.addEventListener('error', (e) => { const t = e.target; if (t && t.tagName === 'IMG' && t.classList.contains('photo') && !t.src.startsWith('data:')) { t.src = NOPHOTO; t.style.visibility = ''; } }, true);
+// a player just added: his data comes from the IFA site in the next sync round
+const isLoadingPlayer = (p) => !p.current_season_id;
 const playerById = (id) => S.players.find((p) => String(p.id) === String(id));
 // season context: the selected season in the profile (falls back to the current one)
 const curSid = (p) => (S.ui.season && S.seasons.some((s) => s.player_id === p.id && s.season_id === S.ui.season)) ? S.ui.season : p.current_season_id;
@@ -432,7 +437,9 @@ route(/^\/?$/, () => {
       <b style="font-size:16px">ברוך הבא! 👋 בוא נוסיף את השחקן הראשון</b>
       <span style="font-size:14px;line-height:1.6">1. פתח באתר ההתאחדות את דף השחקן והעתק את הקישור.<br>2. לחץ על כפתור העוזר (הבועה הירוקה למטה) והדבק את הקישור.<br>3. כתוב אם הוא <b>שחקן שלי</b> או <b>במעקב</b>.</span>
       <span class="muted" style="font-size:12.5px">תוך כ־20 דקות כל הנתונים שלו נטענים: משחקים, דקות, שערים, עונות קודמות, והתראות.</span>
-      <button class="btn" data-go="#/bot">לעוזר ←</button></div>` : ''}
+      <button class="btn" data-go="#/bot">לעוזר ←</button>
+      ${'Notification' in window && Notification.permission !== 'granted' ? `<span style="font-size:14px;line-height:1.6;margin-top:6px">🔔 וכדי לקבל התראות לטלפון (הרכבים, שערים, ביטולים):</span>
+      <button class="btn2" data-act="enablePush">הפעלת התראות לטלפון</button>` : ''}</div>` : ''}
     <div class="grid2">
       <button data-go="#/mine" style="text-align:right;border:0;border-radius:22px;background:var(--lime);color:var(--bg);padding:16px;height:168px;display:flex;flex-direction:column;justify-content:space-between">
         <span style="font-size:13px;font-weight:700">שחקנים שלי</span><span class="num" style="font-size:88px">${mine.length}</span><span style="font-size:12px;font-weight:600">לפי שנתונים ←</span></button>
@@ -472,11 +479,12 @@ async function loadToday() {
 
 route(/^\/mine$/, () => {
   const mine = S.players.filter((p) => p.kind === 'mine');
-  const groups = [...new Set(mine.map((p) => p.age_group || 'אחר'))];
+  const grp = (p) => p.age_group || (isLoadingPlayer(p) ? 'בטעינה' : 'אחר');
+  const groups = [...new Set(mine.map(grp))];
   const cur = S.ui.group && groups.includes(S.ui.group) ? S.ui.group : groups[0];
   shell('שחקנים שלי', `<div class="stack">
-    <div class="scroll-x">${groups.map((g) => `<button class="chip ${g === cur ? 'on' : ''}" data-act="group" data-g="${esc(g)}">${esc(g)} · ${mine.filter((p) => (p.age_group || 'אחר') === g).length}</button>`).join('')}</div>
-    ${mine.filter((p) => (p.age_group || 'אחר') === cur).map(playerCard).join('') || '<div class="muted">אין שחקנים.</div>'}
+    <div class="scroll-x">${groups.map((g) => `<button class="chip ${g === cur ? 'on' : ''}" data-act="group" data-g="${esc(g)}">${esc(g)} · ${mine.filter((p) => grp(p) === g).length}</button>`).join('')}</div>
+    ${mine.filter((p) => grp(p) === cur).map(playerCard).join('') || '<div class="muted">אין שחקנים.</div>'}
   </div>`, { back: '#/' });
 });
 actions.tab = (el) => { location.replace(el.dataset.to); };
@@ -484,7 +492,7 @@ actions.group = (el) => { S.ui.group = el.dataset.g; render(); };
 
 function playerCard(p) {
   return `<button class="card pitch" data-go="#/player/${p.id}/info" style="width:100%;text-align:right;padding:14px;display:flex;gap:14px;align-items:center">
-    <img class="photo" src="${esc(p.photo_url || '')}" alt="" style="width:64px;height:76px;border-radius:16px;border:1px solid rgba(255,255,255,.12)" onerror="this.style.visibility='hidden'">
+    <img class="photo" src="${photoSrc(p.photo_url)}" alt="" style="width:64px;height:76px;border-radius:16px;border:1px solid rgba(255,255,255,.12)" onerror="this.style.visibility='hidden'">
     <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
       <span style="font-size:17px;font-weight:800" class="ell">${esc(p.name)}</span>
       <span class="muted ell" style="font-size:13px">${esc(p.team_name || '')}</span>
@@ -499,7 +507,7 @@ route(/^\/tracked$/, () => {
   const tr = S.players.filter((p) => p.kind === 'tracked');
   shell('שחקנים במעקב', `<div class="stack">
     ${tr.length ? `<div class="grid2">${tr.map((p) => `<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:8px">
-      <button data-act="quick" data-id="${p.id}" style="border:0;padding:0;background:none"><img class="photo" src="${esc(p.photo_url || '')}" alt="פרטים מהירים" style="width:100%;height:130px;border-radius:14px"></button>
+      <button data-act="quick" data-id="${p.id}" style="border:0;padding:0;background:none"><img class="photo" src="${photoSrc(p.photo_url)}" alt="פרטים מהירים" style="width:100%;height:130px;border-radius:14px"></button>
       <div style="font-weight:800;overflow-wrap:anywhere">${esc(p.name)}</div><div class="muted" style="font-size:12px;overflow-wrap:anywhere">${esc(p.team_name || '')} · ${esc(p.league_name || '')}</div>
       <button class="btn2" data-go="#/player/${p.id}/info" style="height:38px;font-size:13px">פרטי השחקן</button></div>`).join('')}</div>`
     : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין שחקנים במעקב. שלח ל-Claude קישור לפרופיל של שחקן באתר ההתאחדות, והוא יוסיף אותו.</div>'}
@@ -538,7 +546,7 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
   const tab = m[2] || 'info';
   shell(p.name, `<div class="stack">
     <div class="pitch hero">
-      <img class="photo hero-photo" src="${esc(p.photo_url || '')}" alt="">
+      <img class="photo hero-photo" src="${photoSrc(p.photo_url)}" alt="">
       <div class="hero-num">
         <span class="num" style="font-size:${String(p.shirt_number || '').length > 2 ? 52 : 64}px;color:var(--lime)">${esc(p.shirt_number || '')}</span>
         <img class="crest" src="${crestUrl(p.ifa_team_id)}" alt="סמל הקבוצה" style="width:52px;height:52px;padding:4px" onerror="this.remove()"></div>
@@ -549,6 +557,7 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
     </div>
     <button class="htile" data-go="#/share/${p.id}" style="padding:10px 14px"><span class="htile-ic" style="width:38px;height:38px">📤</span><span style="flex:1;min-width:0"><b>פרופיל לשליחה</b><span class="htile-sub muted">הודעת וואטסאפ מוכנה למועדונים, עם היילייטס</span></span><span class="htile-go">←</span></button>
     <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${TABS.map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
+    ${isLoadingPlayer(p) ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6;border:1px solid var(--lime)">⏳ <b>הנתונים של השחקן נטענים מאתר ההתאחדות.</b><br><span class="muted" style="font-size:13px">בדרך כלל זה לוקח עד כ־20 דקות: פרטים, קבוצה, משחקים, דקות ועונות קודמות. אין צורך לעשות כלום – הכול יופיע כאן לבד.</span></div>` : ''}
     <div id="tab"><div class="spinner"></div></div>
   </div>`, { back: p.kind === 'tracked' ? '#/tracked' : '#/mine', src: true });
   fitText();
@@ -1540,7 +1549,7 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
   weekend.sort((a, b) => (a.g.game_date + (a.g.kickoff_time || '')).localeCompare(b.g.game_date + (b.g.kickoff_time || '')));
   // "no game" = no game at all in this week's round (Monday–Sunday; a Sunday game belongs with Friday/Saturday)
   const mon = new Date(fri); mon.setDate(fri.getDate() - 4);
-  const noGame = ps.filter((p) => !teamGames(p).some((g) => g.game_date >= iso(mon) && g.game_date <= iso(sun)));
+  const noGame = ps.filter((p) => !isLoadingPlayer(p) && !teamGames(p).some((g) => g.game_date >= iso(mon) && g.game_date <= iso(sun)));
   // midweek games from today until the weekend (e.g. a Wednesday game), shown separately above the weekend round
   const midweek = [];
   for (const p of ps) for (const g of teamGames(p)) if (g.game_date >= today && g.game_date < iso(fri) && g.status !== 'final') midweek.push({ p, g });
@@ -2713,7 +2722,7 @@ route(/^\/policy$/, async () => {
   shell('מדיניות', `<div class="stack">
     <div class="seg"><button class="${t === 'alerts' ? 'on' : ''}" data-act="policyTab" data-t="alerts">התראות שוטפות</button><button class="${t === 'imp' ? 'on' : ''}" data-act="policyTab" data-t="imp">⭐ התראות חשובות</button><button class="${t === 'bot' ? 'on' : ''}" data-act="policyTab" data-t="bot">עוזר</button></div>
     ${t === 'bot' ? '' : '<div class="muted" style="font-size:12px">🔔 צהוב – ההתראה פעילה. לחיצה על הפעמון מכבה או מדליקה אותה.</div>'}
-    ${policyList(t === 'bot' ? BOT_POLICY : t === 'imp' ? POLICY_IMP : POLICY)}
+    ${policyList((t === 'bot' ? BOT_POLICY : t === 'imp' ? POLICY_IMP : POLICY).filter((r) => S.me?.is_admin || r[2] !== 'token'))}
   </div>`, { tab: 'policy' });
 });
 actions.policyTab = (el) => { S.ui.policyTab = el.dataset.t; render(); };
@@ -2884,7 +2893,7 @@ function b64ToUint8(b64) {
 actions.enablePush = async () => {
   try {
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return toast('ההרשאה לא ניתנה. אפשר לשנות בהגדרות האייפון.');
+    if (perm !== 'granted') return toast(IS_IOS ? 'ההרשאה לא ניתנה. אפשר לשנות בהגדרות האייפון ← התראות ← SF.' : 'ההרשאה לא ניתנה. אפשר לשנות בהגדרות הטלפון ← אפליקציות ← כרום ← התראות.');
     const { data } = await sb.from('app_state').select('value').eq('key', 'vapid_public_key').maybeSingle();
     if (!data?.value) return toast('השרת עוד מכין את ההתראות – נסה שוב בעוד 10 דקות');
     const reg = await navigator.serviceWorker.ready;
@@ -2896,7 +2905,7 @@ actions.enablePush = async () => {
     }
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(data.value) });
     const j = sub.toJSON();
-    const { error } = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, keys: j.keys, device_label: navigator.userAgent.includes('iPhone') ? 'iPhone' : 'דפדפן' }, { onConflict: 'endpoint' });
+    const { error } = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, keys: j.keys, device_label: navigator.userAgent.includes('iPhone') ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'דפדפן' }, { onConflict: 'endpoint' });
     if (error) throw error;
     await sendTestPush();
     toast('ההתראות הופעלו ✅ התראת בדיקה תגיע תוך דקה'); render();
@@ -2915,7 +2924,7 @@ async function keepPushAlive() {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(data.value) });
     }
     const j = sub.toJSON();
-    await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, keys: j.keys, device_label: navigator.userAgent.includes('iPhone') ? 'iPhone' : 'דפדפן' }, { onConflict: 'endpoint' });
+    await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, keys: j.keys, device_label: navigator.userAgent.includes('iPhone') ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'דפדפן' }, { onConflict: 'endpoint' });
   } catch (e) { console.warn('push keep-alive', e); }
 }
 async function sendTestPush() {
@@ -2927,6 +2936,11 @@ actions.testPush = async () => { await sendTestPush(); toast('נשלחה התר�
 actions.logout = async () => {
   try { localStorage.removeItem('sf-known-user'); localStorage.removeItem('sf-me'); } catch { /* storage unavailable */ }
   try { indexedDB.deleteDatabase('sf-offline'); } catch { /* not available */ }   // nothing stays on the phone after signing out
+  try {  // this phone stops getting this agent's alerts (another agent may sign in on it)
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.ready : null;
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) { await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe().catch(() => {}); }
+  } catch { /* offline: the server drops the dead connection by itself */ }
   await sb.auth.signOut(); location.hash = '#/'; location.reload();
 };
 
@@ -2999,7 +3013,7 @@ function codeView() {
   const v = (id) => document.getElementById(id).value, msg = (t) => { document.getElementById('cMsg').textContent = t; };
   document.getElementById('cBack').onclick = () => loginView();
   document.getElementById('cGo').onclick = async (e) => {
-    const email = v('cEm').trim(), code = v('cCode').trim(), a = v('cPw1'), b = v('cPw2');
+    const email = v('cEm').trim().toLowerCase(), code = v('cCode').trim(), a = v('cPw1'), b = v('cPw2');
     if (!/^\S+@\S+\.\S+$/.test(email)) return msg('כתוב את המייל שלך');
     if (!code) return msg('כתוב את הקוד מההודעה');
     if (a.length < 8) return msg('הסיסמה צריכה להיות באורך 8 תווים לפחות');
@@ -3027,7 +3041,7 @@ function loginView() {
     <button class="btn2" id="forgot">שכחתי סיסמה</button>
     <div class="muted" style="font-size:12.5px;text-align:center;line-height:1.6">חשבון חדש נפתח בהזמנה בלבד.<br>שכחת סיסמה? בקש ממי שהזמין אותך קוד חדש, ולחץ "כניסה ראשונה עם קוד".</div>
     <div id="msg" class="muted" style="font-size:13px;text-align:center"></div></div></main>`;
-  const em = () => document.getElementById('em').value.trim(), pw = () => document.getElementById('pw').value;
+  const em = () => document.getElementById('em').value.trim().toLowerCase(), pw = () => document.getElementById('pw').value;
   const msg = (t) => { document.getElementById('msg').textContent = t; };
   if (LINK_ERROR) {
     msg(LINK_ERROR === 'expired' ? '⚠️ הקישור מהמייל כבר שומש או שפג תוקפו. כתוב את המייל ולחץ שוב על "שכחתי סיסמה" כדי לקבל קישור חדש (תמיד להשתמש בקישור מהמייל האחרון).' : '⚠️ הקישור מהמייל לא עבד. כתוב את המייל ולחץ שוב על "שכחתי סיסמה".');
@@ -3049,8 +3063,8 @@ function loginView() {
     setTimeout(() => { btn.disabled = false; btn.style.opacity = ''; }, error ? 3000 : 120000);
     msg(error ? (/seconds/i.test(error.message) ? 'נשלח כבר מייל לפני רגע. חכה דקה ונסה שוב.'
       : /rate|429/i.test(error.message + error.status) ? 'שירות המיילים מאפשר עד 2 מיילים בשעה, והמגבלה כבר נוצלה. השתמש בקישור מהמייל האחרון שקיבלת (הוא תקף שעה), או נסה שוב בעוד כשעה.'
-      : 'לא הצלחתי לשלוח מייל. בדוק את כתובת המייל ונסה שוב.')
-      : 'נשלח אליך מייל לאיפוס סיסמה (אם לא הגיע תוך כמה דקות – בדוק בספאם). לחץ על הקישור פעם אחת – ייפתח מסך לבחירת סיסמה חדשה.');
+      : 'לא הצלחתי לשלוח מייל. בקש ממי שהזמין אותך קוד חדש ולחץ "כניסה ראשונה עם קוד".')
+      : 'שלחנו מייל לאיפוס סיסמה. אם לא הגיע תוך כמה דקות (בדוק גם בספאם), בקש ממי שהזמין אותך קוד חדש ולחץ "כניסה ראשונה עם קוד".');
   };
 }
 
