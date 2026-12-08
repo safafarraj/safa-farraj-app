@@ -3070,7 +3070,7 @@ const POLICY_IMP = [
 ];
 
 // two pages behind the bell: this round's alerts (cleared when the round is over) and the important ones (kept)
-const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'minutes_color', 'team_change', 'token', 'window'];
+const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'minutes_color', 'team_change', 'token', 'window', 'regs'];
 // ---------------------------------------------------------------- scouting
 // every player of the youth leagues (נוער – נערים ג', על / לאומית / ארצית), from the weekly scan of the IFA site
 const SC_AGES = ["נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'"];
