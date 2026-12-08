@@ -30,6 +30,7 @@ const DATA: Record<string, { he: string; read: string; edit?: string[]; insert?:
   player_seasons: { he: "עונות קודמות של שחקן (קריאה בלבד; העונה הנוכחית: find_games)", read: "player_id,season_label,team_name,league_name,goals,yellow_cards,red_cards" },
   leagues: { he: "ליגות וטבלאות (קריאה בלבד)", read: "id,name,age_group,season_id,standings", text: ["name"] },
   window_categories: { he: "קטגוריות חלונות העברות (code; ליגה→קטגוריה: ילדים/טרום=yeladim, נוער על/לאומית=noar_al, נערים על=nearim_al, ארצית/נערים לאומית=artzit, מחוזית=mehozit, ליגת העל/לאומית=premier, ליגה א'=liga_a)", read: "code,title,leagues,description" },
+  club_categories_official: { he: "הסיווג הרשמי של ההתאחדות למועדונים לדמי השבחה (season כמו 2026/27; category 1–4; rank=מקום; total=נקודות)", read: "season,rank,club_no,club,category,total", text: ["club"] },
   transfer_windows: { he: "מועדי חלונות העברות 2026/27 (category=window_categories.code)", read: "id,season,category,label,opens,closes,open_note,close_note" },
 };
 const DATA_MAP = Object.entries(DATA).map(([t, d]) => `${t} = ${d.he}${d.edit ? ` | ${d.edit.join(",")}` : " | read only"}${d.insert ? " | +add" : ""}${d.del ? " | +delete" : ""}`).join("\n");
