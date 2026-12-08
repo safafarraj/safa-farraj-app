@@ -35,34 +35,48 @@ def parse(text: str) -> list[dict]:
     return out
 
 
+COLS_BBOX = ["level", "total", "hist_senior", "hist_young", "academy", "nat_points", "players_count", "coaches", "staff",
+             "boys_c", "boys_b", "boys_a", "youth", "seniors", "club_no"]   # left → right in the 2025/26 file
+
+
 def parse_bbox(xml: str) -> list[dict]:
-    """Words with coordinates (pdftotext -bbox): one row = words on the same line of a page. The numbers are the
-    criteria (right to left: level, total, …), the Hebrew words the club name, the first number on the right the place."""
+    """Files whose name column is clipped in the text view (2025/26): read the words with their positions.
+    The letters of each Hebrew word come reversed, and the words run left → right."""
     import html as H
     out = []
     for page in re.split(r"<page ", xml)[1:]:
-        lines: dict[int, list[tuple[float, str]]] = {}
-        for x0, y0, w in re.findall(r'<word xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>([^<]*)</word>', page):
-            lines.setdefault(round(float(y0) / 3), []).append((float(x0), H.unescape(w)))
-        for _, ws in sorted(lines.items()):
-            ws.sort()
-            words = [BIDI.sub("", w) for _, w in ws]
-            nums = [w for w in words if re.fullmatch(r"\d+", w)]
-            heb = [w for w in words if not re.fullmatch(r"\d+", w)]
-            if len(nums) < 12 or not heb:
+        ws = sorted((float(y), float(x), H.unescape(w)) for x, y, w in re.findall(r'<word xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>([^<]*)</word>', page))
+        lines, cur, cy = [], [], None
+        for y, x, w in ws:
+            if cy is not None and y - cy > 2.5:
+                lines.append(cur); cur = []
+            if not cur:
+                cy = y
+            cur.append((x, BIDI.sub("", w)))
+        if cur:
+            lines.append(cur)
+        for ln in lines:
+            ln.sort()
+            nums = [int(w) for _, w in ln if re.fullmatch(r"\d+", w)]
+            heb = [w for _, w in ln if not re.fullmatch(r"\d+", w) and re.search(r"[א-ת]", w)]
+            if len(nums) < 14 or not heb:
                 continue
-            out.append({"words": words, "nums": nums, "heb": heb})
-    return [] if not out else _rows_from_bbox(out)
-
-
-def _rows_from_bbox(lines: list[dict]) -> list[dict]:
-    rows = []
-    for ln in lines:
-        nums = [int(x) for x in ln["nums"]]
-        name = " ".join(reversed(ln["heb"])) if False else " ".join(ln["heb"][::-1])
-        rows.append({"nums": nums, "name": name})
-    print("bbox rows:", len(rows)); [print("  ", r) for r in rows[:5]]
-    return []
+            vals = dict(zip(reversed(COLS_BBOX), reversed(nums)))   # anchored on the right (club no.); the level may be missing
+            name = " ".join(w[::-1] for w in heb[::-1])
+            name = re.sub(r"\)([^()]*)\(", r"(\1)", name)
+            out.append({"club_no": vals.pop("club_no"), "club": name, "category": str(vals.pop("level", "")) or "",
+                        "total": vals.pop("total"), "details": vals})
+    out.sort(key=lambda r: -r["total"])
+    for i, r in enumerate(out):   # place by points (ties share the better place)
+        r["rank"] = next(j for j, x in enumerate(out) if x["total"] == r["total"]) + 1
+        if r["category"] not in ("1", "2", "3", "4"):
+            r["category"] = "1" if r["rank"] <= 15 else "2" if r["rank"] <= 35 else "3" if r["rank"] <= 60 else "4"
+    seen, uniq = set(), []
+    for r in out:
+        if r["club_no"] not in seen:
+            seen.add(r["club_no"]); uniq.append(r)
+    print("bbox rows:", len(uniq), [ (r["rank"], r["club_no"], r["club"], r["category"], r["total"]) for r in uniq[:3] ])
+    return uniq
 
 
 PAGE = "/?itemid=%7B7668CA21-5279-44A9-9321-422ABDC938FB%7D"   # "מעמד והעברות של שחקנים קטינים: דף מידע ותקנון"
