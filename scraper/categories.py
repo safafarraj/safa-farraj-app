@@ -35,6 +35,36 @@ def parse(text: str) -> list[dict]:
     return out
 
 
+def parse_bbox(xml: str) -> list[dict]:
+    """Words with coordinates (pdftotext -bbox): one row = words on the same line of a page. The numbers are the
+    criteria (right to left: level, total, …), the Hebrew words the club name, the first number on the right the place."""
+    import html as H
+    out = []
+    for page in re.split(r"<page ", xml)[1:]:
+        lines: dict[int, list[tuple[float, str]]] = {}
+        for x0, y0, w in re.findall(r'<word xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>([^<]*)</word>', page):
+            lines.setdefault(round(float(y0) / 3), []).append((float(x0), H.unescape(w)))
+        for _, ws in sorted(lines.items()):
+            ws.sort()
+            words = [BIDI.sub("", w) for _, w in ws]
+            nums = [w for w in words if re.fullmatch(r"\d+", w)]
+            heb = [w for w in words if not re.fullmatch(r"\d+", w)]
+            if len(nums) < 12 or not heb:
+                continue
+            out.append({"words": words, "nums": nums, "heb": heb})
+    return [] if not out else _rows_from_bbox(out)
+
+
+def _rows_from_bbox(lines: list[dict]) -> list[dict]:
+    rows = []
+    for ln in lines:
+        nums = [int(x) for x in ln["nums"]]
+        name = " ".join(reversed(ln["heb"])) if False else " ".join(ln["heb"][::-1])
+        rows.append({"nums": nums, "name": name})
+    print("bbox rows:", len(rows)); [print("  ", r) for r in rows[:5]]
+    return []
+
+
 PAGE = "/?itemid=%7B7668CA21-5279-44A9-9321-422ABDC938FB%7D"   # "מעמד והעברות של שחקנים קטינים: דף מידע ותקנון"
 REG_START = "2025-06-04"   # the regulation took effect (the first classification ran from this day)
 
@@ -93,7 +123,12 @@ def discover() -> None:
             pdf = f"{d}/c.pdf"
             r = c.s.get(url, timeout=90); r.raise_for_status(); open(pdf, "wb").write(r.content)
             txt = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, text=True).stdout
-        rows = parse(txt)
+            rows = parse(txt)
+            if len(rows) < 50:   # some files clip the name column in the layout view → read the words with their positions
+                bbox = subprocess.run(["pdftotext", "-bbox", pdf, "-"], capture_output=True, text=True).stdout
+                rows = parse_bbox(bbox)
+                if len(rows) < 50:
+                    print("bbox sample:", bbox[:3000])
         if len(rows) < 50:
             print("skip", season, "– only", len(rows), "rows parsed. sample:")
             for ln in [x for x in txt.splitlines() if x.strip()][:40]:
