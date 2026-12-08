@@ -572,6 +572,35 @@ function clubCatInfo(name) {
   const e = catEstimate(name);
   return e ? { cat: e.cat, src: 'est', est: e } : { cat: '', src: '' };
 }
+// סעיף 19(ג): the transferring club's last 30 league games (this season and back), the player's share of their minutes.
+// No stoppage time (minutes capped at the game length); games marked "לא נספר" (injury, suspension…) are left out; loan seasons elsewhere are not the club's.
+// When the league publishes no minutes (children leagues) the rule counts games he took part in instead.
+function last30(p, club) {
+  const sids = [...new Set(S.seasons.filter((r) => r.player_id === p.id && sameClub(r.team_name, club)).map((r) => r.season_id))];
+  if (sameClub(p.team_name, club) && !sids.includes(p.current_season_id)) sids.push(p.current_season_id);
+  const loanSince = p.transfer_status === 'loan' && p.loan_start ? p.loan_start : '';
+  let list = [];
+  for (const sid of sids) {
+    const L = gameLength(p, sid) || 0;
+    for (const g of teamGames(p, sid)) {
+      if (g.status !== 'final' || (g.competition && g.competition !== 'league')) continue;
+      if (loanSince && sid === p.current_season_id && !sameClub(p.team_name, club) && g.game_date >= loanSince) continue;
+      list.push({ g, L, gp: S.gp.find((x) => x.game_id === g.id && x.player_id === p.id) });
+    }
+  }
+  list = list.filter((r) => !(r.gp && r.gp.excluded_from_contract)).sort((a, b) => b.g.game_date.localeCompare(a.g.game_date)).slice(0, 30);
+  if (!list.length) return null;
+  const noMin = list.some((r) => r.gp && r.gp.status === 'played') || list.some((r) => !r.L);
+  const took = list.filter((r) => r.gp && ['starter', 'sub_in', 'played'].includes(r.gp.status) && (r.gp.status === 'played' || (r.gp.minutes || 0) > 0)).length;
+  const n = list.length, base = { games: n, took, from: list[n - 1].g.game_date, to: list[0].g.game_date };
+  // fewer than 30 games known (he joined lately / older games not loaded): the missing ones can only lower his share,
+  // so under 25% is sure; 25%+ is sure only if it holds even with the missing games counted as 0
+  const verdict = (pct, low) => (pct < 25 ? 'yes' : low >= 25 ? 'no' : 'unsure');
+  if (noMin) { const pct = (100 * took) / n; return { ...base, byGames: true, pct, ex: verdict(pct, (100 * took) / 30 * (n >= 30 ? 30 / n : 1)) }; }
+  const played = list.reduce((a, r) => a + Math.min(r.gp ? r.gp.minutes || 0 : 0, r.L), 0), possible = list.reduce((a, r) => a + r.L, 0);
+  const pct = (100 * played) / possible, low = n >= 30 ? pct : (100 * played) / (possible + (30 - n) * (possible / n));
+  return { ...base, played, possible, byGames: false, pct, ex: verdict(pct, low) };
+}
 // a player's details for the calculator, from what the app knows (all can be changed on the screen)
 function compFromPlayer(p) {
   const today = todayIso();
@@ -597,13 +626,15 @@ function compFromPlayer(p) {
   for (const r of rows) {
     const st = stats(p, r.season_id); if (st.pct == null || !st.games) continue;
     const y0 = +String(r.season_label || '').slice(0, 4); if (!y0) continue;
-    for (const y of [y0, y0 + 1]) (hint[y] = hint[y] || []).push(Math.round(st.pct));
+    for (const y of [y0, y0 + 1]) if (y <= +today.slice(0, 4)) (hint[y] = hint[y] || []).push(Math.round(st.pct));
   }
   for (const y of Object.keys(hint)) low[y] = hint[y].reduce((a, b) => a + b, 0) / hint[y].length < 50;
   const cur = stats(p, p.current_season_id);
+  const l30 = from ? last30(p, from) : null;
   const fi = clubCatInfo(from);
   return { mode: 'player', pid: p.id, name: p.name, birth, decisive: today, fromClub: from || '', fromCat: fi.cat, fromSrc: fi.src, toClub: '', toCat: '', toSrc: '',
-    periods, low, hint, fees: {}, ex25: cur.pct != null && cur.games >= 5 && cur.pct < 25, ex25hint: cur.pct != null && cur.games ? Math.round(cur.pct) : null, loanNote: !!loan };
+    periods, low, hint, fees: {}, ex25: l30 ? l30.ex === 'yes' : !loan && cur.pct != null && cur.games >= 5 && cur.pct < 25,
+    ex25hint: l30 ? Math.round(l30.pct) : !loan && cur.pct != null && cur.games ? Math.round(cur.pct) : null, l30, loanNote: !!loan };
 }
 const compBlank = () => ({ mode: 'manual', pid: null, name: '', birth: '', decisive: todayIso(), fromClub: '', fromCat: '', toClub: '', toCat: '',
   periods: [{ from: '', to: todayIso(), loan: false }], low: {}, hint: {}, fees: {}, ex25: false, ex25hint: null });
@@ -728,7 +759,7 @@ function drawComp() {
     <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
       <b>פטורים</b>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px"><input type="checkbox" data-c="ex25" ${c.ex25 ? 'checked' : ''} style="width:20px;height:20px">
-        <span>שיחק פחות מ־25% מהדקות ב־30 משחקי הליגה האחרונים בקבוצה המעבירה${c.ex25hint != null ? ` <span class="muted" style="font-size:12px">(העונה לפי האפליקציה: ${c.ex25hint}%)</span>` : ''}</span></label>
+        <span>שיחק פחות מ־25% מהדקות ב־30 משחקי הליגה האחרונים בקבוצה המעבירה${c.ex25hint != null ? ` <span class="muted" style="font-size:12px">(${c.l30 ? `לפי האפליקציה: ${c.ex25hint}% ב־${c.l30.games} משחקי ליגה${c.l30.byGames ? ', לפי מספר משחקים – אין נתוני דקות' : ''}` : `העונה לפי האפליקציה: ${c.ex25hint}%`})</span>` : ''}</span></label>
       <span class="muted" style="font-size:12px">גיל מתחת ל־12 ופחות משתי עונות בקבוצה נבדקים לבד.</span>
     </div>`}
   </div>`;
@@ -1622,6 +1653,7 @@ async function tabComp(p) {
     ${cur.rows.filter((x) => x.days).map((x) => `<div style="padding:8px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.6">
       <div style="display:flex;gap:8px"><b style="flex:1">${x.y} · גיל ${x.ageY}</b><b>${shekel(cur.exempt.length ? 0 : x.amount)}</b></div>
       <span class="muted">${shekel(x.full)} (${CAT_NAME[cur.lower]}, גיל ${x.ageY}) × ${x.days === x.yearDays ? 'שנה מלאה' : `${x.days}/${x.yearDays} ימים`}${x.low ? ' × 50% (פחות מחצי מהדקות)' : ''}${cur.older && cur.pct !== 1 ? ` × ${Math.round(cur.pct * 100)}%` : ''}${x.fee ? ` − דמי חבר ${shekel(x.fee)}` : ''}</span></div>`).join('')}
+    ${c.l30 ? `<span style="font-size:12.5px;line-height:1.5;padding-top:6px;border-top:1px solid var(--line)">30 משחקי הליגה האחרונים של ${esc(c.fromClub)} (${fmtDateFull(c.l30.from)}–${fmtDateFull(c.l30.to)}, נמצאו ${c.l30.games}): ${c.l30.byGames ? `שיחק ב־${c.l30.took} משחקים` : `${c.l30.played} מתוך ${c.l30.possible} דקות`} = <b>${Math.round(c.l30.pct)}%</b> → ${c.l30.ex === 'yes' ? 'פחות מ־25%: פטור לפי סעיף 19(ג)' : c.l30.ex === 'no' ? '25% ומעלה: אין פטור לפי סעיף 19(ג)' : `לא ודאי – נמצאו רק ${c.l30.games} משחקים, והמשחקים החסרים עד 30 עלולים להוריד מתחת ל־25%. בדוק ידנית`}. בלי תוספת זמן; משחקים שסומנו "לא נספר" (פציעה, הרחקה) לא נכללים.</span>` : ''}
     <span class="muted" style="font-size:12px;line-height:1.5">התקופה בקבוצה: ${c.periods.map((x) => `מ־${fmtDateFull(x.from)} עד ${fmtDateFull(x.to)}${x.loan ? ' (השאלה, לא נספרת)' : ''}`).join(' · ')}${Object.keys(c.hint || {}).length ? ` · דקות לפי האפליקציה: ${Object.entries(c.hint).map(([y, v]) => `${y}: ${v.join('/')}%`).join(', ')}` : ''}</span>`;
   return `<div class="stack">${head}
     <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:6px">
