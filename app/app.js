@@ -515,10 +515,63 @@ const dayMs = 864e5, dd = (s) => new Date(s + 'T12:00:00Z');
 const isoOf = (d) => d.toISOString().slice(0, 10);
 // "הפועל עירוני כרמיאל 2" = "הפועל עירוני כרמיאל"; "מכבי הרצליה ליאור אסולין" = "מכבי הרצליה"
 const clubBase = (n) => clubKey(n).replace(/\s\d+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
-const sameClub = (a, b) => { const x = clubBase(a), y = clubBase(b); return !!x && !!y && (x === y || x.startsWith(y + ' ') || y.startsWith(x + ' ')); };
+const sameClub = (a, b) => { const x = clubBase(a), y = clubBase(b); return !!x && !!y && (x === y || x.startsWith(y + ' ') || y.startsWith(x + ' ') || clubId(a) === clubId(b)); };
 const clubCat = (name) => { const k = clubBase(name); if (!k) return ''; const cc = S.clubCats || {};
   if (cc[k]) return cc[k]; const hit = Object.keys(cc).find((x) => sameClub(x, k)); return hit ? cc[hit] : ''; };
 
+// ---- a club's category estimated by the IFA's own formula (תוספת ראשונה), from the youth leagues the app scans.
+// The IFA publishes the official classification each year (final on 1 June); this is an estimate from part of the formula.
+const CITIES = ['ירושלים', 'חיפה', 'נתניה', 'אשדוד', 'אשקלון', 'הרצליה', 'רעננה', 'חדרה', 'סכנין', 'עכו', 'נהריה', 'טבריה', 'עפולה', 'כרמיאל', 'רחובות', 'חולון', 'יבנה', 'שפרעם', 'נשר', 'דימונה', 'אילת', 'באר שבע', 'פתח תקווה', 'ראשון לציון', 'רמת השרון', 'נוף הגליל', 'תל אביב', 'קרית שמונה', 'כפר סבא', 'נוה יוסף', 'נהלל יזרעאל', 'רמת גן', 'קרית גת',
+  'קרית אתא', 'קרית ביאליק', 'קרית מוצקין', 'קרית ים', 'קרית אונו', 'קרית מלאכי', 'נס ציונה', 'הוד השרון', 'מעלה אדומים', 'בית שמש', 'ראש העין', 'אור יהודה', 'גבעת שמואל',
+  'כפר קאסם', 'כפר יונה', 'כפר קרע', 'כפר מנדא', 'מגדל העמק', 'טירת כרמל', 'עמק חפר', 'בת ים', 'בני ברק', 'רמת ישראל', 'דיר חנא', 'דיר אל אסד', 'מג\'ד אל כרום', 'אום אל פחם', 'נצרת עילית', 'בית שאן', 'זכרון יעקב', 'ג\'סר א זרקא'];
+const CLUB_SPONSORS = new Set(['איתוראן', 'ע']);   // words inside a club's name that are not the club ('ע' = עירוני)
+const CLUB_TYPES = new Set(['הפועל', 'מכבי', 'ביתר', 'בני', 'הכח', 'אליצור', 'ס', 'אס', 'איחוד', 'ספורטינג', 'צעירי', 'עירוני']);
+function clubId(name) {
+  let s = String(name || '').replace(/[״“”]/g, '"').replace(/[׳’]/g, "'").replace(/כפ"ס/g, 'כפר סבא').replace(/י-ם/g, 'ירושלים').replace(/ראשל'צ/g, 'ראשון לציון').replace(/ת'א/g, 'תל אביב')
+    .replace(/פתח תקוה/g, 'פתח תקווה').replace(/יזראעל/g, 'יזרעאל').replace(/\//g, ' ');
+  const w = clubKey(s).replace(/\s\d+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  if (!w.length) return '';
+  // the city right after the type (multi-word cities as one); sponsor words before it are skipped ("הפועל איתוראן קרית שמונה")
+  const cityAt = (i) => { while (i < w.length - 1 && CLUB_SPONSORS.has(w[i])) i++; const rest = w.slice(i).join(' ');
+    return CITIES.find((x) => rest === x || rest.startsWith(x + ' ')) || w[i] || ''; };
+  if (CLUB_TYPES.has(w[0])) { let i = 1; if (w[i] === 'עירוני' && w.length > 2) i++; return [w[0], cityAt(i)].filter(Boolean).join(' '); }
+  return cityAt(0);
+}
+const LEVEL_PTS = { 'נוער': { 'על': 15, 'לאומית': 8, 'ארצית': 4, 'מחוזית': 1 }, "נערים א'": { 'על': 15, 'לאומית': 8, 'ארצית': 4, 'מחוזית': 1 },
+  "נערים ב'": { 'על': 12, 'לאומית': 6, 'ארצית': 3, 'מחוזית': 1 }, "נערים ג'": { 'על': 12, 'לאומית': 6, 'ארצית': 3, 'מחוזית': 1 } };
+async function loadCatEstimates() {
+  if (S.catEst) return;
+  const { data } = await sb.rpc('scout_team_levels');
+  const clubs = {};
+  for (const r of data || []) {
+    const id = clubId(r.team); if (!id) continue;
+    const pts = (LEVEL_PTS[r.age] || {})[r.level] || 0;
+    const c = clubs[id] = clubs[id] || { id, by: {}, names: new Set() };
+    c.names.add(r.team);
+    if (!c.by[r.age] || pts > c.by[r.age].pts) c.by[r.age] = { pts, level: r.level };   // the highest team in each age group
+  }
+  const list = Object.values(clubs).map((c) => ({ ...c, pts: Object.values(c.by).reduce((a, x) => a + x.pts, 0) })).sort((a, b) => b.pts - a.pts);
+  // places 1–15 → 1, 16–35 → 2, 36–60 → 3, the rest → 4; equal points share the higher category
+  list.forEach((c, i) => { const first = list.findIndex((x) => x.pts === c.pts); c.rank = first + 1; c.cat = c.rank <= 15 ? '1' : c.rank <= 35 ? '2' : c.rank <= 60 ? '3' : '4'; });
+  S.catEst = Object.fromEntries(list.map((c) => [c.id, c]));
+  S.clubNames = [...new Set(list.flatMap((c) => [...c.names].map((n) => clubKey(n).replace(/\s\d+(?=\s|$)/g, ''))))].sort();
+}
+// the estimate for a club name (null when the club has no team in the scanned leagues → only district leagues → category 4)
+function catEstimate(name) {
+  if (!S.catEst || !name) return null;
+  const e = S.catEst[clubId(name)];
+  if (e) return e;
+  return { id: clubId(name), cat: '4', pts: 0, rank: null, by: {}, none: true };
+}
+const estText = (e) => !e ? '' : e.none ? 'אין לקבוצה קבוצות נוער / נערים בליגות הארציות (על, לאומית, ארצית) – לכן קטגוריה 4.'
+  : `${Object.entries(e.by).map(([a, x]) => `${a} – ${x.level} (${x.pts})`).join(' · ')} = ${e.pts} נק', מקום ${e.rank} → ${CAT_NAME[e.cat]}.`;
+// the category to use: what an agent set for the club, otherwise the estimate
+function clubCatInfo(name) {
+  const saved = clubCat(name);
+  if (saved) return { cat: saved, src: 'saved' };
+  const e = catEstimate(name);
+  return e ? { cat: e.cat, src: 'est', est: e } : { cat: '', src: '' };
+}
 // a player's details for the calculator, from what the app knows (all can be changed on the screen)
 function compFromPlayer(p) {
   const today = todayIso();
@@ -548,7 +601,8 @@ function compFromPlayer(p) {
   }
   for (const y of Object.keys(hint)) low[y] = hint[y].reduce((a, b) => a + b, 0) / hint[y].length < 50;
   const cur = stats(p, p.current_season_id);
-  return { mode: 'player', pid: p.id, name: p.name, birth, decisive: today, fromClub: from || '', fromCat: clubCat(from), toClub: '', toCat: '',
+  const fi = clubCatInfo(from);
+  return { mode: 'player', pid: p.id, name: p.name, birth, decisive: today, fromClub: from || '', fromCat: fi.cat, fromSrc: fi.src, toClub: '', toCat: '', toSrc: '',
     periods, low, hint, fees: {}, ex25: cur.pct != null && cur.games >= 5 && cur.pct < 25, ex25hint: cur.pct != null && cur.games ? Math.round(cur.pct) : null, loanNote: !!loan };
 }
 const compBlank = () => ({ mode: 'manual', pid: null, name: '', birth: '', decisive: todayIso(), fromClub: '', fromCat: '', toClub: '', toCat: '',
@@ -606,11 +660,19 @@ route(/^\/comp(?:\/(\d+))?$/, async (mm) => {
   shell('מחשבון דמי השבחה', '<div class="spinner"></div>', { back: '#/' });
   if (!(await compGate())) return;
   if (!S.clubCats) { const { data } = await sb.from('club_categories').select('key,category'); S.clubCats = Object.fromEntries((data || []).map((x) => [x.key, x.category])); }
+  await loadCatEstimates();
   const p = mm[1] && playerById(mm[1]);
   if (p && S.comp?.pid !== p.id) S.comp = compFromPlayer(p);
   if (!S.comp) S.comp = S.players.some((x) => x.kind === 'mine') ? { ...compBlank(), mode: 'player' } : compBlank();   // first: "my player"
   drawComp();
 });
+// under a category: where it came from (set by an agent / estimated, and how)
+function catNote(club, src) {
+  if (!club) return '';
+  if (src === 'saved') return '<span class="muted" style="font-size:12px">✔︎ נקבע ידנית ונשמר לקבוצה.</span>';
+  const e = catEstimate(club); if (!e) return '';
+  return `<span style="font-size:12px;line-height:1.5;color:#F5C542">≈ הערכה לפי נוסחת ההתאחדות (רמת הליגות של הנוער והנערים בלבד): ${esc(estText(e))} הסיווג הרשמי מתפרסם ע"י ההתאחדות – אם הוא ידוע לך, בחר ידנית.</span>`;
+}
 function drawComp() {
   const el = document.querySelector('main'); if (!el || !location.hash.startsWith('#/comp')) return;
   const c = S.comp, r = compCalc(c), mine = S.players.filter((p) => p.kind === 'mine' && p.active !== false);
@@ -639,9 +701,10 @@ function drawComp() {
       <div class="grid2"><label class="lbl">תאריך לידה<input class="field" type="date" data-c="birth" value="${esc(c.birth)}"></label>
         <label class="lbl">מועד המעבר<input class="field" type="date" data-c="decisive" value="${esc(c.decisive)}"></label></div>
       <label class="lbl">הקבוצה המעבירה (שהשחקן עוזב)<input class="field" data-c="fromClub" value="${esc(c.fromClub)}" placeholder="שם הקבוצה"></label>
-      <label class="lbl" style="margin-top:-4px">הקטגוריה שלה${catSel('fromCat')}</label>
-      <label class="lbl">הקבוצה הקולטת (שהשחקן עובר אליה)<input class="field" data-c="toClub" value="${esc(c.toClub)}" placeholder="שם הקבוצה"></label>
-      <label class="lbl" style="margin-top:-4px">הקטגוריה שלה${catSel('toCat')}</label>
+      <label class="lbl" style="margin-top:-4px">הקטגוריה שלה${catSel('fromCat')}</label>${catNote(c.fromClub, c.fromSrc)}
+      <label class="lbl">הקבוצה הקולטת (שהשחקן עובר אליה)<input class="field" data-c="toClub" value="${esc(c.toClub)}" placeholder="שם הקבוצה" list="clubList"></label>
+      <datalist id="clubList">${(S.clubNames || []).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <label class="lbl" style="margin-top:-4px">הקטגוריה שלה${catSel('toCat')}</label>${catNote(c.toClub, c.toSrc)}
       <span class="muted" style="font-size:12px;line-height:1.5">הקטגוריות (1–4 ואקדמיה) מתפרסמות באתר ההתאחדות כל שנה, וסופיות ב־1 ביוני. קטגוריה שבחרת לקבוצה נשמרת, ובפעם הבאה היא תתמלא לבד.</span>
     </div>
     <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
@@ -673,8 +736,8 @@ function drawComp() {
     const k = i.dataset.c, v = i.type === 'checkbox' ? i.checked : i.value;
     if (k === 'pid') { const p = playerById(v); S.comp = p ? compFromPlayer(p) : { ...S.comp, pid: null }; return drawComp(); }
     c[k] = v;
-    if (k === 'fromClub' && !c.fromCat) c.fromCat = clubCat(v);
-    if (k === 'toClub' && !c.toCat) c.toCat = clubCat(v);
+    if (k === 'fromClub' || k === 'toClub') { const side = k === 'fromClub' ? 'from' : 'to', ci = clubCatInfo(v); if (ci.cat) { c[side + 'Cat'] = ci.cat; c[side + 'Src'] = ci.src; } }
+    if (k === 'fromCat' || k === 'toCat') c[k === 'fromCat' ? 'fromSrc' : 'toSrc'] = 'saved';
     if ((k === 'fromCat' || k === 'toCat') && v) { const name = k === 'fromCat' ? c.fromClub : c.toClub; const key = clubBase(name);
       if (key) { S.clubCats[key] = v; sb.from('club_categories').upsert({ key, category: v, updated_at: new Date().toISOString() }).then(() => {}); } }
     drawComp();
@@ -1538,15 +1601,19 @@ actions.shareSend = async () => {
 async function tabComp(p) {
   if (!(await compGate())) return '';
   if (!S.clubCats) { const { data } = await sb.from('club_categories').select('key,category'); S.clubCats = Object.fromEntries((data || []).map((x) => [x.key, x.category])); }
+  await loadCatEstimates();
   const c = compFromPlayer(p);
   const catSel = `<select class="field" data-compcat="${esc(c.fromClub)}"><option value="">בחר קטגוריה…</option>${Object.entries(CAT_NAME).map(([v, l]) => `<option value="${v}" ${c.fromCat === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const head = `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
     <span class="muted" style="font-size:13px">אם ${esc(p.name)} עובר היום (${fmtDate(todayIso())})</span>
     <span style="font-size:14px">הקבוצה המעבירה: <b>${esc(c.fromClub || '—')}</b>${c.loanNote ? ' <span class="muted">(הקבוצה המשאילה)</span>' : ''}</span>
-    <label class="lbl">הקטגוריה שלה${catSel}</label></div>`;
+    <label class="lbl">הקטגוריה שלה${catSel}</label>${catNote(c.fromClub, c.fromSrc)}</div>`;
   if (!S.seasons.some((s) => s.player_id === p.id)) return `<div class="stack"><div class="card muted" style="padding:14px;font-size:14px">עוד אין לאפליקציה את העונות של השחקן מאתר ההתאחדות (בדרך כלל נטען תוך כמה דקות אחרי ההוספה). אפשר לחשב ידנית במחשבון.</div><button class="btn2" data-act="compFor" data-id="${p.id}">פתיחה במחשבון</button></div>`;
   if (!c.fromCat) return `<div class="stack">${head}<div class="card muted" style="padding:14px;font-size:14px">בחר את הקטגוריה של הקבוצה המעבירה (מתפרסמת באתר ההתאחדות כל שנה). היא תישמר, ומיד יופיע החישוב.</div></div>`;
-  const pick = S.ui.compTo || '1';
+  // the receiving club (optional): its category picks the line below
+  const toClub = (S.ui.compToClub || {})[p.id] || '';
+  const toInfo = toClub ? clubCatInfo(toClub) : null;
+  const pick = (toInfo && toInfo.cat) || S.ui.compTo || '1';
   const sc = ['1', '2', '3', '4'].map((k) => ({ k, r: compCalc({ ...c, toCat: k }) }));
   const cur = sc.find((x) => x.k === pick).r;
   const how = cur.missing.length ? `<span class="muted">חסר: ${cur.missing.join(' · ')}</span>` : `
@@ -1558,7 +1625,11 @@ async function tabComp(p) {
     <span class="muted" style="font-size:12px;line-height:1.5">התקופה בקבוצה: ${c.periods.map((x) => `מ־${fmtDateFull(x.from)} עד ${fmtDateFull(x.to)}${x.loan ? ' (השאלה, לא נספרת)' : ''}`).join(' · ')}${Object.keys(c.hint || {}).length ? ` · דקות לפי האפליקציה: ${Object.entries(c.hint).map(([y, v]) => `${y}: ${v.join('/')}%`).join(', ')}` : ''}</span>`;
   return `<div class="stack">${head}
     <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:6px">
-      <b>לפי הקטגוריה של הקבוצה הקולטת</b>
+      <b>לאן הוא עובר?</b>
+      <input class="field" data-comptoclub="${p.id}" value="${esc(toClub)}" placeholder="שם הקבוצה הקולטת (לא חובה)" list="clubList2">
+      <datalist id="clubList2">${(S.clubNames || []).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      ${toInfo && toInfo.cat ? `<span style="font-size:13px">${esc(toClub)} → <b>${CAT_NAME[toInfo.cat]}</b></span>${catNote(toClub, toInfo.src)}` : ''}
+      <b style="margin-top:6px">לפי הקטגוריה של הקבוצה הקולטת</b>
       ${sc.map(({ k, r }) => `<button class="clippick ${k === pick ? 'on' : ''}" data-act="compTo" data-v="${k}" data-id="${p.id}" style="justify-content:space-between">
         <span style="font-size:14px;font-weight:700">אם יעבור לקבוצה ב${CAT_NAME[k]}</span>
         <span class="num" style="font-size:24px;color:${k === pick ? 'var(--lime)' : 'inherit'}">${r.missing.length ? '—' : shekel(r.total)}</span></button>`).join('')}
@@ -1570,7 +1641,11 @@ async function tabComp(p) {
     <span class="muted" style="font-size:11.5px;line-height:1.5">חישוב עזר לפי תקנון מעמד והעברות שחקנים קטינים, פרק 4 והתוספת השנייה, לפני עדכון המדד השנתי. הקביעה המחייבת היא של ההתאחדות לפי הרישומים שלה.</span>
   </div>`;
 }
-actions.compTo = (el) => { S.ui.compTo = el.dataset.v; render(); };
+actions.compTo = (el) => { S.ui.compTo = el.dataset.v; if (S.ui.compToClub) delete S.ui.compToClub[el.dataset.id]; render(); };
+document.addEventListener('change', (e) => {   // the receiving club typed on the player's page
+  const t = e.target; if (!t.matches || !t.matches('[data-comptoclub]')) return;
+  (S.ui.compToClub = S.ui.compToClub || {})[t.dataset.comptoclub] = t.value.trim(); render();
+});
 document.addEventListener('change', (e) => {   // the transferring club's category, chosen on the player's page: saved for everyone
   const t = e.target; if (!t.matches || !t.matches('[data-compcat]') || !t.value) return;
   const key = clubBase(t.dataset.compcat); if (!key) return;
