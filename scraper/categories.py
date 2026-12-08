@@ -95,7 +95,10 @@ def discover() -> None:
             txt = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, text=True).stdout
         rows = parse(txt)
         if len(rows) < 50:
-            print("skip", season, "– only", len(rows), "rows parsed"); continue
+            print("skip", season, "– only", len(rows), "rows parsed. sample:")
+            for ln in [x for x in txt.splitlines() if x.strip()][:40]:
+                print("  |", BIDI.sub("", ln)[:220])
+            continue
         load(db, rows, season, url)
 
 
