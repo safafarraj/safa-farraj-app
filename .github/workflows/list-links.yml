@@ -28,5 +28,10 @@ jobs:
               seen.add((href, t))
               if os.environ["G"] and not re.search(os.environ["G"], t + " " + href): continue
               print("LINK", t[:80], "|", href[:160])
+          for href in sorted(set(re.findall(r'href=["\']([^"\']+\.(?:pdf|xlsx?|docx?))["\']', h, re.I))):
+              print("FILE", href[:220])
+          for m in re.finditer(os.environ["G"] or "$^", h):
+              print("CTX", re.sub(r"\s+", " ", h[max(0, m.start()-300):m.end()+300])[:700])
+              break
           print("bytes", c.bytes_received)
           PY
