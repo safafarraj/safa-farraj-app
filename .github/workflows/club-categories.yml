@@ -1,0 +1,30 @@
+name: Official club categories (training compensation)
+# downloads the IFA's published club classification (PDF, through the Israeli proxy) and loads it into the app
+on:
+  workflow_dispatch:
+    inputs:
+      url: { description: "classification PDF on football.org.il", required: true }
+      season: { description: "season label, e.g. 2026/27", required: true }
+      dry: { description: "1 = only print the text", required: false, default: "0" }
+permissions: { contents: read }
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - env: { IL_PROXY: "${{ secrets.IL_PROXY }}", U: "${{ inputs.url }}" }
+        run: |
+          set -e
+          [[ "$U" =~ ^https://www\.football\.org\.il/files/ ]] || { echo "bad url"; exit 1; }
+          curl -fsSL --retry 3 ${IL_PROXY:+--proxy "$IL_PROXY"} -A "Mozilla/5.0" -o cat.pdf "$U"
+          file cat.pdf | grep -q PDF || { echo "not a PDF"; exit 1; }
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          pdftotext -layout cat.pdf cat.txt; wc -l cat.txt
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - env: { SUPABASE_SECRET_KEY: "${{ secrets.SUPABASE_SECRET_KEY }}", SEASON: "${{ inputs.season }}", DRY: "${{ inputs.dry }}", U: "${{ inputs.url }}" }
+        run: |
+          if [ "$DRY" = "1" ]; then cat cat.txt; exit 0; fi
+          pip install -q requests
+          python -m scraper.categories cat.txt
