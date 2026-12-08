@@ -1,11 +1,13 @@
 name: Official club categories (training compensation)
-# downloads the IFA's published club classification (PDF, through the Israeli proxy) and loads it into the app
+# the IFA's published club classification (PDF, through the Israeli proxy) → the app (club_categories_official).
+# Weekly: looks for a new file on the IFA page (the classification is published 1.5 / 15.5 / 1.6 each year).
 on:
+  schedule:
+    - cron: "17 6 * * 1"
   workflow_dispatch:
     inputs:
-      url: { description: "classification PDF on football.org.il", required: true }
-      season: { description: "season label, e.g. 2026/27", required: true }
-      dry: { description: "1 = only print the text", required: false, default: "0" }
+      url: { description: "classification PDF on football.org.il (empty = look on the IFA page)", required: false, default: "" }
+      season: { description: "season label, e.g. 2026/27 (with url)", required: false, default: "" }
 permissions: { contents: read }
 jobs:
   load:
@@ -13,18 +15,17 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - env: { IL_PROXY: "${{ secrets.IL_PROXY }}", U: "${{ inputs.url }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          pip install -q -r scraper/requirements.txt
+      - env: { IL_PROXY: "${{ secrets.IL_PROXY }}", SUPABASE_SECRET_KEY: "${{ secrets.SUPABASE_SECRET_KEY }}", U: "${{ inputs.url }}", SEASON: "${{ inputs.season }}" }
         run: |
           set -e
+          if [ -z "$U" ]; then python -m scraper.categories --discover; exit 0; fi
           [[ "$U" =~ ^https://www\.football\.org\.il/files/ ]] || { echo "bad url"; exit 1; }
           curl -fsSL --retry 3 ${IL_PROXY:+--proxy "$IL_PROXY"} -A "Mozilla/5.0" -o cat.pdf "$U"
           file cat.pdf | grep -q PDF || { echo "not a PDF"; exit 1; }
-          sudo apt-get install -y -qq poppler-utils >/dev/null
-          pdftotext -layout cat.pdf cat.txt; wc -l cat.txt
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - env: { SUPABASE_SECRET_KEY: "${{ secrets.SUPABASE_SECRET_KEY }}", SEASON: "${{ inputs.season }}", DRY: "${{ inputs.dry }}", U: "${{ inputs.url }}" }
-        run: |
-          if [ "$DRY" = "1" ]; then cat cat.txt; exit 0; fi
-          pip install -q requests
+          pdftotext -layout cat.pdf cat.txt
           python -m scraper.categories cat.txt
