@@ -514,7 +514,7 @@ const shekel = (n) => '₪' + Math.round(n).toLocaleString('he-IL');
 const dayMs = 864e5, dd = (s) => new Date(s + 'T12:00:00Z');
 const isoOf = (d) => d.toISOString().slice(0, 10);
 // "הפועל עירוני כרמיאל 2" = "הפועל עירוני כרמיאל"; "מכבי הרצליה ליאור אסולין" = "מכבי הרצליה"
-const clubBase = (n) => clubKey(String(n || '').replace(/"[^"]*"/g, ' ')).replace(/\s\d+(\s|$)/g, ' ').trim();
+const clubBase = (n) => clubKey(n).replace(/\s\d+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
 const sameClub = (a, b) => { const x = clubBase(a), y = clubBase(b); return !!x && !!y && (x === y || x.startsWith(y + ' ') || y.startsWith(x + ' ')); };
 const clubCat = (name) => { const k = clubBase(name); if (!k) return ''; const cc = S.clubCats || {};
   if (cc[k]) return cc[k]; const hit = Object.keys(cc).find((x) => sameClub(x, k)); return hit ? cc[hit] : ''; };
@@ -528,19 +528,17 @@ function compFromPlayer(p) {
   const from = loan ? p.loan_from : p.team_name;
   const startOf = (r) => `${String(r.season_label || '').slice(0, 4) || (2000 + r.season_id - 2)}-07-01`;
   const periods = [];
-  if (loan) {   // with the lending club since the start of this season (as far as the app knows), then on loan
-    const cur = rows.find((r) => r.season_id === p.current_season_id) || rows[rows.length - 1];
-    periods.push({ from: cur ? startOf(cur) : today, to: p.loan_start || today, loan: false });
-    if (p.loan_start) periods.push({ from: p.loan_start, to: today, loan: true });
-  } else {      // the seasons in a row with the same club, back from this season
-    let first = null;
-    for (let i = rows.length - 1; i >= 0; i--) {
-      if (!sameClub(rows[i].team_name, from)) break;
-      if (first && first.season_id - rows[i].season_id > 1) break;   // a season missing in between
-      first = rows[i];
-    }
-    periods.push({ from: first ? startOf(first) : today, to: today, loan: false });
+  // the seasons in a row with the transferring club, going back (on loan: before the loan, with the lending club)
+  let first = null, started = false;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const same = sameClub(rows[i].team_name, from);
+    if (!same) { if (loan && !started && rows[i].season_id === p.current_season_id) continue; break; }   // this season's row is the borrowing club
+    if (first && first.season_id - rows[i].season_id > 1) break;   // a season missing in between
+    first = rows[i]; started = true;
   }
+  const nowRow = rows.find((r) => r.season_id === p.current_season_id) || rows[rows.length - 1];
+  periods.push({ from: first ? startOf(first) : nowRow ? startOf(nowRow) : today, to: today, loan: false });
+  if (loan && p.loan_start) periods.push({ from: p.loan_start, to: today, loan: true });   // on loan: not counted
   // under 50% of the minutes in a training year (calendar year): from the seasons the app has minutes for
   const low = {}, hint = {};
   for (const r of rows) {
@@ -606,6 +604,7 @@ function compCalc(c) {
 
 route(/^\/comp(?:\/(\d+))?$/, async (mm) => {
   shell('מחשבון דמי השבחה', '<div class="spinner"></div>', { back: '#/' });
+  if (!(await compGate())) return;
   if (!S.clubCats) { const { data } = await sb.from('club_categories').select('key,category'); S.clubCats = Object.fromEntries((data || []).map((x) => [x.key, x.category])); }
   const p = mm[1] && playerById(mm[1]);
   if (p && S.comp?.pid !== p.id) S.comp = compFromPlayer(p);
@@ -782,7 +781,8 @@ window.addEventListener('resize', () => fitText());
 document.fonts && document.fonts.ready.then(() => fitText());
 
 // ---------------------------------------------------------------- player profile
-const TABS = [['info', 'מידע כללי'], ['games', 'לוח משחקים'], ['stats', 'נתונים'], ['contracts', 'חוזים'], ['media', 'סרטונים ותמונות'], ['notes', 'הערות']];
+const TABS = [['info', 'מידע כללי'], ['games', 'לוח משחקים'], ['stats', 'נתונים'], ['contracts', 'חוזים'], ['media', 'סרטונים ותמונות'], ['comp', 'דמי השבחה'], ['notes', 'הערות']];
+const tabsFor = (p) => TABS.filter(([k]) => k !== 'comp' || p.kind === 'mine');   // training compensation: my players
 
 route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
   const p = playerById(m[1]); if (!p) return go('#/');
@@ -800,12 +800,12 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
     </div>
     <button class="htile" data-go="#/share/${p.id}" style="padding:10px 14px"><span class="htile-ic" style="width:38px;height:38px">📤</span><span style="flex:1;min-width:0"><b>פרופיל לשליחה</b><span class="htile-sub muted">הודעת וואטסאפ מוכנה למועדונים, עם היילייטס</span></span><span class="htile-go">←</span></button>
     ${p.kind === 'tracked' ? `<button class="btn2" data-act="toMine" data-id="${p.id}" style="border-color:var(--lime);color:var(--lime)">⬆️ העברה לשחקנים שלי</button>` : ''}
-    <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${TABS.map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
+    <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${tabsFor(p).map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
     ${isLoadingPlayer(p) ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6;border:1px solid var(--lime)">⏳ <b>הנתונים של השחקן נטענים מאתר ההתאחדות.</b><br><span class="muted" style="font-size:13px">בדרך כלל זה לוקח עד כ־20 דקות: פרטים, קבוצה, משחקים, דקות ועונות קודמות. אין צורך לעשות כלום – הכול יופיע כאן לבד.</span></div>` : ''}
     <div id="tab"><div class="spinner"></div></div>
   </div>`, { back: p.kind === 'tracked' ? '#/tracked' : '#/mine', src: true });
   fitText();
-  const html = await ({ info: tabInfo, games: tabGames, stats: tabStats, contracts: tabContracts, media: tabMedia, notes: tabNotes }[tab] || tabInfo)(p);
+  const html = await ({ info: tabInfo, games: tabGames, stats: tabStats, contracts: tabContracts, media: tabMedia, comp: tabComp, notes: tabNotes }[tab] || tabInfo)(p);
   const el = document.getElementById('tab'); if (el) el.innerHTML = html;  // the user may have moved on meanwhile
 });
 
@@ -1534,6 +1534,49 @@ actions.shareSend = async () => {
   if (fi) fi.oninput = () => { const q = fi.value.trim().toLowerCase(); md.querySelectorAll('.row[data-q]').forEach((r) => { r.style.display = !q || r.dataset.q.includes(q) ? '' : 'none'; }); };
 };
 
+// "דמי השבחה" on the player's page: if he moved today – how much, for each category of the receiving club, and how it was counted
+async function tabComp(p) {
+  if (!(await compGate())) return '';
+  if (!S.clubCats) { const { data } = await sb.from('club_categories').select('key,category'); S.clubCats = Object.fromEntries((data || []).map((x) => [x.key, x.category])); }
+  const c = compFromPlayer(p);
+  const catSel = `<select class="field" data-compcat="${esc(c.fromClub)}"><option value="">בחר קטגוריה…</option>${Object.entries(CAT_NAME).map(([v, l]) => `<option value="${v}" ${c.fromCat === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const head = `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
+    <span class="muted" style="font-size:13px">אם ${esc(p.name)} עובר היום (${fmtDate(todayIso())})</span>
+    <span style="font-size:14px">הקבוצה המעבירה: <b>${esc(c.fromClub || '—')}</b>${c.loanNote ? ' <span class="muted">(הקבוצה המשאילה)</span>' : ''}</span>
+    <label class="lbl">הקטגוריה שלה${catSel}</label></div>`;
+  if (!S.seasons.some((s) => s.player_id === p.id)) return `<div class="stack"><div class="card muted" style="padding:14px;font-size:14px">עוד אין לאפליקציה את העונות של השחקן מאתר ההתאחדות (בדרך כלל נטען תוך כמה דקות אחרי ההוספה). אפשר לחשב ידנית במחשבון.</div><button class="btn2" data-act="compFor" data-id="${p.id}">פתיחה במחשבון</button></div>`;
+  if (!c.fromCat) return `<div class="stack">${head}<div class="card muted" style="padding:14px;font-size:14px">בחר את הקטגוריה של הקבוצה המעבירה (מתפרסמת באתר ההתאחדות כל שנה). היא תישמר, ומיד יופיע החישוב.</div></div>`;
+  const pick = S.ui.compTo || '1';
+  const sc = ['1', '2', '3', '4'].map((k) => ({ k, r: compCalc({ ...c, toCat: k }) }));
+  const cur = sc.find((x) => x.k === pick).r;
+  const how = cur.missing.length ? `<span class="muted">חסר: ${cur.missing.join(' · ')}</span>` : `
+    ${cur.exempt.length ? `<b style="color:#F5C542;font-size:14px">אין פיצוי:</b>${cur.exempt.map((x) => `<span style="font-size:13.5px">• ${x}</span>`).join('')}` : ''}
+    <span style="font-size:13px;line-height:1.6">${cur.notes.join(' ')}</span>
+    ${cur.rows.filter((x) => x.days).map((x) => `<div style="padding:8px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.6">
+      <div style="display:flex;gap:8px"><b style="flex:1">${x.y} · גיל ${x.ageY}</b><b>${shekel(cur.exempt.length ? 0 : x.amount)}</b></div>
+      <span class="muted">${shekel(x.full)} (${CAT_NAME[cur.lower]}, גיל ${x.ageY}) × ${x.days === x.yearDays ? 'שנה מלאה' : `${x.days}/${x.yearDays} ימים`}${x.low ? ' × 50% (פחות מחצי מהדקות)' : ''}${cur.older && cur.pct !== 1 ? ` × ${Math.round(cur.pct * 100)}%` : ''}${x.fee ? ` − דמי חבר ${shekel(x.fee)}` : ''}</span></div>`).join('')}
+    <span class="muted" style="font-size:12px;line-height:1.5">התקופה בקבוצה: ${c.periods.map((x) => `מ־${fmtDateFull(x.from)} עד ${fmtDateFull(x.to)}${x.loan ? ' (השאלה, לא נספרת)' : ''}`).join(' · ')}${Object.keys(c.hint || {}).length ? ` · דקות לפי האפליקציה: ${Object.entries(c.hint).map(([y, v]) => `${y}: ${v.join('/')}%`).join(', ')}` : ''}</span>`;
+  return `<div class="stack">${head}
+    <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:6px">
+      <b>לפי הקטגוריה של הקבוצה הקולטת</b>
+      ${sc.map(({ k, r }) => `<button class="clippick ${k === pick ? 'on' : ''}" data-act="compTo" data-v="${k}" data-id="${p.id}" style="justify-content:space-between">
+        <span style="font-size:14px;font-weight:700">אם יעבור לקבוצה ב${CAT_NAME[k]}</span>
+        <span class="num" style="font-size:24px;color:${k === pick ? 'var(--lime)' : 'inherit'}">${r.missing.length ? '—' : shekel(r.total)}</span></button>`).join('')}
+    </div>
+    <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:6px">
+      <b>איך זה חושב – מעבר לקבוצה ב${CAT_NAME[pick]}</b>${how}
+    </div>
+    <button class="btn2" data-act="compFor" data-id="${p.id}">פתיחה במחשבון לשינוי פרטים</button>
+    <span class="muted" style="font-size:11.5px;line-height:1.5">חישוב עזר לפי תקנון מעמד והעברות שחקנים קטינים, פרק 4 והתוספת השנייה, לפני עדכון המדד השנתי. הקביעה המחייבת היא של ההתאחדות לפי הרישומים שלה.</span>
+  </div>`;
+}
+actions.compTo = (el) => { S.ui.compTo = el.dataset.v; render(); };
+document.addEventListener('change', (e) => {   // the transferring club's category, chosen on the player's page: saved for everyone
+  const t = e.target; if (!t.matches || !t.matches('[data-compcat]') || !t.value) return;
+  const key = clubBase(t.dataset.compcat); if (!key) return;
+  (S.clubCats = S.clubCats || {})[key] = t.value;
+  sb.from('club_categories').upsert({ key, category: t.value, updated_at: new Date().toISOString() }).then(() => render());
+});
 async function tabMedia(p) {
   const { data } = await sb.from('media').select('*').eq('player_id', p.id).order('taken_on', { ascending: false }).order('created_at', { ascending: false });
   const items = data || [];
@@ -2302,8 +2345,44 @@ async function assistantGate() {
     };
   });
 }
+// the same kind of notice before the training-compensation calculator (its own wording version)
+const COMP_CONSENT_VERSION = 'comp-2026-12-08';
+async function compGate() {
+  if (S.compConsentOk === COMP_CONSENT_VERSION) return true;
+  document.querySelector('.consent-bg')?.remove();
+  const { data: { user } } = await sb.auth.getUser();
+  const { data } = await sb.from('assistant_consents').select('id').eq('user_id', user?.id).eq('version', COMP_CONSENT_VERSION).limit(1);
+  if (data && data.length) { S.compConsentOk = COMP_CONSENT_VERSION; return true; }
+  const bg = document.createElement('div'); bg.className = 'consent-bg';
+  bg.innerHTML = `<div class="consent" role="dialog" aria-modal="true" aria-labelledby="ccTitle">
+    <div id="ccTitle" class="consent-title"><span class="consent-ic">❗</span>הודעה חשובה – מחשבון דמי השבחה</div>
+    <div class="consent-text">
+      <p>המחשבון הוא <b>כלי עזר בלבד</b>, המציג הערכה של הפיצוי בגין קידום ואימון של שחקן קטין ("דמי השבחה") לפי פרק 4 והתוספת השנייה לתקנון מעמד והעברות שחקנים קטינים של ההתאחדות לכדורגל בישראל, כנוסחם באפליקציה.</p>
+      <p>התוצאה מבוססת על נתונים שהוזנו על ידי המשתמש או נאספו מאתר ההתאחדות – כגון תקופות רישום, דקות משחק וקטגוריות קבוצות – שעשויים להיות חלקיים, לא מדויקים או לא עדכניים. הסכומים אינם כוללים את עדכון המדד השנתי ואת נסיבות המקרה הספציפי.</p>
+      <p>החישוב <b>אינו מהווה ייעוץ משפטי, חוות דעת או התחייבות לסכום כלשהו</b>, ואין להסתמך עליו כתחליף לבדיקה מול הנוסח הרשמי של התקנון, מול ההתאחדות או מול עורך דין.</p>
+      <p><b>הקביעה המחייבת</b> לעניין הזכאות לפיצוי ולגובהו היא של ההתאחדות לכדורגל בישראל ומוסדותיה בלבד, על פי הרישומים שלה.</p>
+      <p>המחשבון ותוצאותיו ניתנים "כמות שהם" (AS IS). מפעילי האפליקציה לא יישאו באחריות לכל נזק, הפסד או הוצאה, ישירים או עקיפים, הנובעים מהשימוש במחשבון או מהסתמכות על תוצאותיו.</p>
+    </div>
+    <label class="consent-check"><input type="checkbox" id="ccAgree"><span>קראתי והבנתי, ואני מסכים שהשימוש במחשבון ובתוצאותיו הוא באחריותי בלבד</span></label>
+    <button class="btn" id="ccGo" disabled>המשך</button>
+    <button class="btn2" id="ccBack">חזרה</button>
+  </div>`;
+  document.body.appendChild(bg);
+  const chk = bg.querySelector('#ccAgree'), go_ = bg.querySelector('#ccGo');
+  chk.onchange = () => { go_.disabled = !chk.checked; };
+  return new Promise((resolve) => {
+    bg.querySelector('#ccBack').onclick = () => { bg.remove(); resolve(false); history.length > 1 ? history.back() : go('#/'); };
+    go_.onclick = async () => {
+      if (!chk.checked) return;
+      go_.disabled = true;
+      const { error } = await sb.from('assistant_consents').insert({ version: COMP_CONSENT_VERSION, user_agent: navigator.userAgent.slice(0, 200) });
+      if (error) { go_.disabled = false; return toast('השמירה נכשלה, נסה שוב'); }
+      S.compConsentOk = COMP_CONSENT_VERSION; bg.remove(); resolve(true);
+    };
+  });
+}
 // leaving the assistant page (back / another tab) removes a notice that is still open
-window.addEventListener('hashchange', () => { if (!/^#\/regsbot/.test(location.hash)) document.querySelector('.consent-bg')?.remove(); });
+window.addEventListener('hashchange', () => { if (!/^#\/(regsbot|comp)|^#\/player\/\d+\/comp/.test(location.hash)) document.querySelector('.consent-bg')?.remove(); });
 
 route(/^\/bot$/, () => {
   const bubbles = S.chat.map((m) => `<div class="bubble ${m.role === 'user' ? 'me' : 'bot'}">${esc(m.text)}${m.atts?.length ? `<div class="att">📎 ${m.atts.map(esc).join(', ')}</div>` : ''}${m.contract ? `<div style="margin-top:8px"><button class="btn" style="height:38px;font-size:13px" data-act="botContract" data-i="${S.chat.indexOf(m)}">פתיחת טופס החוזה לאישור</button></div>` : ''}</div>`).join('');
