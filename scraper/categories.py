@@ -128,11 +128,9 @@ def discover() -> None:
         season = season_of(unquote(name))
         if season:
             links[season] = urljoin("https://www.football.org.il/", href if "%" in href else quote(href, safe="/:"))   # last one on the page wins
-    have = {r["season"]: r["src_url"] for r in db.select("club_categories_official", "select=season,src_url&rank=eq.1")}
-    print("on the page:", links, "· loaded:", have)
+    print("on the page:", links)
     for season, url in sorted(links.items()):
-        if have.get(season) == url:
-            continue
+        # read every week, also when the file name stays the same: the IFA may fix a file in place
         with tempfile.TemporaryDirectory() as d:
             pdf = f"{d}/c.pdf"
             r = c.s.get(url, timeout=90); r.raise_for_status(); open(pdf, "wb").write(r.content)
@@ -148,7 +146,51 @@ def discover() -> None:
             for ln in [x for x in txt.splitlines() if x.strip()][:40]:
                 print("  |", BIDI.sub("", ln)[:220])
             continue
+        sig = lambda rs: sorted((r["club_no"], r["category"], r["rank"], r["total"]) for r in rs)
+        old = db.select("club_categories_official", f"season=eq.{season}&select=club_no,category,rank,total")
+        if old and sig(old) == sig(rows):
+            print("unchanged", season); continue
+        changed = [r for r in rows if {o["club_no"]: o["category"] for o in old}.get(r["club_no"]) not in (None, r["category"])]
         load(db, rows, season, url)
+        title = f"עודכן הסיווג הרשמי של המועדונים ({season})" if old else f"התפרסם סיווג מועדונים חדש ({season})"
+        body = (f"השתנתה הקטגוריה של {len(changed)} מועדונים" + (": " + ", ".join(f"{r['club']} → {r['category']}" for r in changed[:6]) if changed else "") + ". מחשבון דמי ההשבחה כבר מעודכן."
+                if old else f"{len(rows)} מועדונים. מחשבון דמי ההשבחה כבר מעודכן לפיו.")
+        notify(db, title, body, f"cats:{season}:" + __import__("hashlib").sha1(str(sig(rows)).encode()).hexdigest()[:12])
+    check_regulation(c, db)
+
+
+def notify(db, title: str, body: str, key: str, admins_only: bool = False) -> None:
+    """An alert to every active agent (or only the admins), once per key; sent with the next push round."""
+    from datetime import date
+    users = db.select("app_users", "disabled=eq.false&select=user_id,is_admin,access_until")
+    for u in users:
+        if admins_only and not u.get("is_admin"):
+            continue
+        if u.get("access_until") and u["access_until"][:10] < date.today().isoformat():
+            continue
+        if db.select("notifications", f"agent_id=eq.{u['user_id']}&dedupe_key=eq.{key}&select=id"):
+            continue
+        db.upsert("notifications", {"agent_id": u["user_id"], "kind": "regs", "audience": "all", "title": title, "body": body,
+                                    "url": "/#/comp", "dedupe_key": key}, "id", returning=False)
+    print("alert:", title)
+
+
+def check_regulation(c, db) -> None:
+    """A new version of the minors regulation (its amounts and rules are in the app's code) → an alert to the admins to review it."""
+    from urllib.parse import unquote
+    import html as H
+    page = c.get("/association/aboutassociation/rules/")
+    m = [H.unescape(h) for h, t in re.findall(r'<a[^>]+href=["\']([^"\']+\.pdf)["\'][^>]*>(.*?)</a>', page, re.S | re.I)
+         if "קטינים" in re.sub("<[^>]+>", "", t) and "שחקניות" not in re.sub("<[^>]+>", "", t)]
+    if not m:
+        print("regulation link not found"); return
+    now = unquote(m[0]).rsplit("/", 1)[-1].strip()
+    src = next((ln.split()[1] for ln in open("regs/sources.txt", encoding="utf-8") if ln.startswith("ktinim ")), "")
+    have = unquote(src).rsplit("/", 1)[-1].strip()
+    print("regulation on the site:", now, "· in the app:", have)
+    if re.sub(r"\s+", " ", now) != re.sub(r"\s+", " ", have):
+        notify(db, "התפרסמה גרסה חדשה של תקנון הקטינים", f"באתר ההתאחדות: {now}. צריך לבדוק אם השתנו הסכומים או כללי החישוב של דמי ההשבחה.",
+               f"reg:{now}", admins_only=True)
 
 
 def main() -> None:
