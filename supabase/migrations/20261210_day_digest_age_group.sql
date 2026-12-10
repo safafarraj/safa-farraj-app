@@ -1,4 +1,4 @@
--- day-before (22:00) and morning (08:00) alerts: each player's age group next to his name, e.g. אמיליאן פלאח "נערים ג'"
+-- day-before (22:00) and morning (08:00) alerts: each player's age group next to his name, e.g. אמיליאן פלאח (נערים ג')
 create or replace function public.schedule_day_digests()
  returns void
  language plpgsql
@@ -15,7 +15,7 @@ begin
     group by 1, 2, 3
   ), gp as (
     select g.game_date, g.home, g.away, g.ko, g.venue, g.ids, p.agent_id, p.kind aud,
-           string_agg(p.name || case when coalesce(trim(p.age_group), '') <> '' then ' "' || trim(p.age_group) || '"' else '' end, ', ' order by p.name) names,
+           string_agg(p.name || case when coalesce(trim(p.age_group), '') <> '' then ' (' || trim(p.age_group) || ')' else '' end, ', ' order by p.name) names,
            array_agg(p.id) pids
     from g join players p on p.active and p.ifa_team_id = any(g.teams)
     group by g.game_date, g.home, g.away, g.ko, g.venue, g.ids, p.agent_id, p.kind
