@@ -6,7 +6,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Optional
 
-from .db import DB, active_players
+from .db import DB, active_players, game_after_added
 
 AGENT_OFFSETS = [120, 60, 30, 7, 1]      # 4 months, 2 months, 1 month, week, day
 CLUB_OFFSETS = [182, 91, 30, 7, 1]       # half year, 3 months, 1 month, week, day
@@ -147,6 +147,7 @@ class Alerts:
         for p in self.players:
             rows = self.db.select("game_players", f"player_id=eq.{p['id']}&select=status,minutes,games!inner(id,game_date,status,site_note)&games.status=eq.final")
             rows = [r for r in rows if not not_played(r["games"])]  # a cancelled game is not a game he missed
+            rows = [r for r in rows if game_after_added(p, r["games"]["game_date"])]  # only games since the agent added him
             rows = sorted(rows, key=lambda r: r["games"]["game_date"], reverse=True)
             if rows and all(r["status"] == "played" for r in rows[:3]):
                 continue  # children's leagues: the site has no minutes

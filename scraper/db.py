@@ -88,3 +88,21 @@ def active_players(db: "DB") -> list[dict]:
     ok = {a["user_id"] for a in db.select("app_users", "select=user_id,disabled,access_until")
           if not a.get("disabled") and (not a.get("access_until") or a["access_until"] >= today)}
     return [p for p in db.select("players", "active=eq.true&select=*") if p.get("agent_id") in ok]
+
+
+def game_after_added(p: dict, game_date, kickoff: str | None = None) -> bool:
+    """Alerts about a player start from the moment the agent added him: a game that was over before that
+    (kick-off + 3 hours, Israel time) brings no lineup / event / report / streak alert. Missing data → alert as usual."""
+    from datetime import date as _d, datetime, timedelta
+    from zoneinfo import ZoneInfo
+    added = p.get("created_at")
+    if not added or not game_date:
+        return True
+    try:
+        added_at = datetime.fromisoformat(str(added).replace("Z", "+00:00").replace(" ", "T"))
+        gd = game_date if isinstance(game_date, _d) else _d.fromisoformat(str(game_date)[:10])
+        hh, mm = (int(x) for x in (kickoff or "23:59").split(":")[:2]) if kickoff and kickoff != "00:00" else (23, 59)
+        start = datetime(gd.year, gd.month, gd.day, hh, mm, tzinfo=ZoneInfo("Asia/Jerusalem"))
+        return start + timedelta(hours=3) >= added_at
+    except (ValueError, TypeError):
+        return True

@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 
 from . import ifa
-from .db import DB, active_players
+from .db import DB, active_players, game_after_added
 
 UNPLAYED_NOTE = "⚠️ ייתכן שהמשחק לא התקיים (נדחה או הופסק): באתר ההתאחדות יש הרכבים, אבל שעות אחרי שעת הפתיחה אין שום שער, כרטיס או חילוף"
 GAME_WINDOW_BEFORE = 60  # minutes before kick-off when the 5-minute checks start
@@ -372,7 +372,8 @@ class Sync:
             if shirt and shirt != p.get("shirt_number"):
                 self.db.update("players", f"id=eq.{p['id']}", {"shirt_number": shirt})
 
-            fresh = g.game_date >= self.today - timedelta(days=1)
+            # only games from when the agent added the player (not yesterday's game of a player added today)
+            fresh = g.game_date >= self.today - timedelta(days=1) and game_after_added(p, g.game_date, g.kickoff)
             inserted = self.save_events(game_row_id, p["id"], events)
             home_side = g.home_team_id == p_team or (p_team not in (g.home_team_id, g.away_team_id) and g.home_team.strip() == (p.get("team_name") or "").strip())
             opp = g.away_team if home_side else g.home_team
