@@ -2207,11 +2207,15 @@ function myScheduleView() {
   const rows = groups.map(({ g, ids }) => {
     const ps = S.players.filter((p) => teamGames(p).some((x) => ids.includes(x.id)));
     const p0 = ps[0];
-    const label = (p) => { const v = perspective(p, g); return `<b>${esc(p.name)}</b> <span style="font-weight:500">(${esc(v.home ? g.home_team : g.away_team)}, ${p.kind === 'tracked' ? 'מ' : 'ש'})</span>`; };
+    // players of the same team, list and age group on one line: names, then (team, age group, ש/מ) once
+    const lines = [];
+    for (const p of ps) { const v = perspective(p, g), team = v.home ? g.home_team : g.away_team, key = [team, p.kind, p.age_group || ''].join('|');
+      const e = lines.find((x) => x.key === key); if (e) e.ps.push(p); else lines.push({ key, team, kind: p.kind, age: p.age_group || '', ps: [p] }); }
+    const label = (l) => `<b>${l.ps.map((p) => esc(p.name)).join(', ')}</b> <span style="font-weight:500">(${esc(l.team)}${l.age ? `, ${esc(l.age)}` : ''}, ${l.kind === 'tracked' ? 'מ' : 'ש'})</span>`;
     return `<div class="row" style="align-items:center">
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-act="game" data-p="${p0 ? p0.id : ''}" data-g="${g.id}">
-        <div style="font-size:13px;line-height:1.45">${ps.map(label).join('<br>')}</div>
+        <div style="font-size:13px;line-height:1.45">${lines.map(label).join('<br>')}</div>
         <div class="ell" style="font-size:12px;margin-top:2px">${esc(g.home_team)} – ${esc(g.away_team)}</div>
         <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
       </button>
