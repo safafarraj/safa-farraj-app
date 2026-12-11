@@ -913,7 +913,7 @@ const namesAge = (list) => { const groups = [];
 const posLine = (p) => [p.position, p.strong_foot && `רגל ${p.strong_foot}`].filter(Boolean).join(' · ');
 const EDIT_BTN = (p, style = '') => `<button class="pedit" data-act="editInfo" data-id="${p.id}" aria-label="עריכת פרטים" style="${style}">✏️</button>`;
 function playerCard(p) {
-  return `<div style="position:relative">${EDIT_BTN(p, 'position:absolute;top:6px;right:6px;z-index:2;width:30px;height:30px;font-size:13px')}<button class="card pitch" data-go="#/player/${p.id}/info" style="width:100%;text-align:right;padding:14px;display:flex;gap:14px;align-items:center">
+  return `<div style="position:relative"><button class="card pitch" data-go="#/player/${p.id}/info" style="width:100%;text-align:right;padding:14px;display:flex;gap:14px;align-items:center">
     <img class="photo" src="${photoSrc(p.photo_url)}" alt="" style="width:64px;height:76px;border-radius:16px;border:1px solid rgba(255,255,255,.12)" onerror="this.style.visibility='hidden'">
     <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
       <span style="font-size:17px;font-weight:800" class="ell">${esc(p.name)}</span>
@@ -934,7 +934,6 @@ route(/^\/tracked$/, () => {
       <div style="font-weight:800;overflow-wrap:anywhere">${esc(p.name)}</div><div class="muted" style="font-size:12px;overflow-wrap:anywhere">${esc(p.team_name || '')} · ${esc(p.league_name || '')}</div>
       ${posLine(p) ? `<div style="font-size:12px;color:var(--lime);overflow-wrap:anywhere">${esc(posLine(p))}</div>` : ''}
       <button class="btn2" data-go="#/player/${p.id}/info" style="height:38px;font-size:13px">פרטי השחקן</button>
-      <button class="btn2" data-act="editInfo" data-id="${p.id}" style="height:38px;font-size:13px">✏️ עריכת פרטים</button>
       <button class="btn2" data-act="toMine" data-id="${p.id}" style="height:38px;font-size:13px;border-color:var(--lime);color:var(--lime)">⬆️ לשחקנים שלי</button></div>`).join('')}</div>`
     : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין שחקנים במעקב. שלח ל-Claude קישור לפרופיל של שחקן באתר ההתאחדות, והוא יוסיף אותו.</div>'}
   </div>`, { back: '#/' });
@@ -960,7 +959,6 @@ actions.quick = (el) => {
     <div class="card" style="padding:12px;text-align:center"><div class="num" style="font-size:40px;color:var(--lime)">${s.assists}</div><div class="muted" style="font-size:12px">בישולים</div></div></div>
     <p class="sec">3 המשחקים הבאים</p>
     <div class="card">${next.map((g) => { const v = perspective(p, g); return `<div class="row"><span>יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}</span><span class="muted">נגד ${esc(v.opp)} · ${v.home ? 'בית' : 'חוץ'}${g.venue ? ' · ' + esc(g.venue) : ''}</span></div>`; }).join('') || '<div class="row muted">אין משחקים בלוח</div>'}</div>
-    <button class="btn2" data-close data-act="editInfo" data-id="${p.id}">✏️ עריכת פרטים</button>
     <button class="btn2" data-close>סגירה</button>`);
 };
 
@@ -997,7 +995,6 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
         <div class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</div></div>
     </div>
     <button class="htile" data-go="#/share/${p.id}" style="padding:10px 14px"><span class="htile-ic" style="width:38px;height:38px">📤</span><span style="flex:1;min-width:0"><b>פרופיל לשליחה</b><span class="htile-sub muted">הודעת וואטסאפ מוכנה למועדונים, עם היילייטס</span></span><span class="htile-go">←</span></button>
-    <button class="btn2" data-act="editInfo" data-id="${p.id}">✏️ עריכת פרטים (עמדה, רגל, תאריך לידה…)</button>
     ${p.kind === 'tracked' ? `<button class="btn2" data-act="toMine" data-id="${p.id}" style="border-color:var(--lime);color:var(--lime)">⬆️ העברה לשחקנים שלי</button>` : ''}
     <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${tabsFor(p).map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
     ${isLoadingPlayer(p) ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6;border:1px solid var(--lime)">⏳ <b>הנתונים של השחקן נטענים מאתר ההתאחדות.</b><br><span class="muted" style="font-size:13px">בדרך כלל זה לוקח עד כ־20 דקות: פרטים, קבוצה, משחקים, דקות ועונות קודמות. אין צורך לעשות כלום – הכול יופיע כאן לבד.</span></div>` : ''}
@@ -1032,19 +1029,32 @@ async function tabInfo(p) {
     for (const g of teamGames(p, sid)) { const gp = S.gp.find((x) => x.game_id === g.id && x.player_id === p.id); if (gp && gp.shirt_number) cnt[gp.shirt_number] = (cnt[gp.shirt_number] || 0) + 1; }
     shirt = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   }
-  const manual = (v) => `<button data-act="editInfo" data-id="${p.id}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer">${v ? `<span style="font-weight:600">${esc(v)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>'} <span style="font-size:12px">✏️</span></button>`;
+  // a detail the agent enters: ✏️ next to it turns the row into a field, right here (✓ saves, ✕ cancels)
+  const ed = (key, label, shown, type = 'text', opts = []) => {
+    if (S.ui.edit === `${p.id}:${key}`) {
+      const v = p[key] || '';
+      const field = type === 'select' ? `<select class="field" id="inl" style="height:38px;flex:1;min-width:0">${opts.map(([val, t]) => `<option value="${esc(val)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`
+        : `<input class="field" id="inl" type="${type}" value="${esc(v)}" style="height:38px;flex:1;min-width:0">`;
+      return `<div class="row" style="gap:8px"><span class="muted" style="flex-shrink:0">${label}</span><span style="display:flex;gap:6px;align-items:center;flex:1;min-width:0;justify-content:flex-end">${field}
+        <button class="btn2" data-act="inlSave" data-id="${p.id}" data-k="${key}" style="padding:0 12px;height:38px;color:var(--lime);border-color:var(--lime)">✓</button>
+        <button class="btn2" data-act="inlCancel" style="padding:0 12px;height:38px">✕</button></span></div>`;
+    }
+    return `<div class="row"><span class="muted">${label}</span><button data-act="inlEdit" data-id="${p.id}" data-k="${key}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left">${shown ? `<span style="font-weight:600">${esc(shown)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>'} <span style="font-size:13px">✏️</span></button></div>`;
+  };
   return `<div class="stack">
     <div class="card" style="padding:14px">${seasonSelect(p)}</div>
     <div class="card">
       <div class="row"><span class="muted">שנת לידה</span><b>${esc(p.birth_month_year || '')}</b></div>
-      ${p.kind === 'tracked' ? '' : `<div class="row"><span class="muted">תאריך לידה מלא</span>${manual(p.birth_date && p.birth_date.split('-').reverse().join('/'))}</div>`}
+      ${p.kind === 'tracked' ? '' : ed('birth_date', 'תאריך לידה מלא', p.birth_date && p.birth_date.split('-').reverse().join('/'), 'date')}
       <div class="row"><span class="muted">קבוצה</span><b>${esc(team || '')}</b></div>
       <div class="row"><span class="muted">ליגה</span><b>${esc(league || '')}</b></div>
       <div class="row"><span class="muted">מאמן</span><b>${esc(coach || '-')}</b></div>
-      <div class="row"><span class="muted">עמדה</span>${manual(p.position)}</div>
-      <div class="row"><span class="muted">רגל חזקה</span>${manual(p.strong_foot)}</div>
+      ${cx.current ? ed('coach_birth_date', 'יום הולדת של המאמן', p.coach_birth_date && p.coach_birth_date.split('-').reverse().join('/'), 'date') : ''}
+      ${ed('position', 'עמדה', p.position)}
+      ${ed('strong_foot', 'רגל חזקה', p.strong_foot, 'select', [['', ''], ['ימין', 'ימין'], ['שמאל', 'שמאל'], ['שתיהן', 'שתיהן']])}
       <div class="row"><span class="muted">מספר חולצה</span><b>${esc(shirt || '-')}</b></div>
-      ${cx.current ? `<div class="row"><span class="muted">סטטוס בקבוצה</span><b>${p.transfer_status === 'loan' ? `מושאל${p.loan_from ? ` מ${esc(p.loan_from)}` : ''}${p.loan_until ? ` · עד ${fmtDateFull(p.loan_until)}` : ''}` : 'העברה קבועה'}</b></div>` : ''}
+      ${cx.current ? ed('transfer_status', 'סטטוס בקבוצה', p.transfer_status === 'loan' ? 'מושאל' : 'העברה קבועה', 'select', [['permanent', 'העברה קבועה'], ['loan', 'מושאל']]) : ''}
+      ${cx.current && p.transfer_status === 'loan' ? ed('loan_from', 'מושאל מקבוצה', p.loan_from) + ed('loan_until', 'השאלה עד', p.loan_until && fmtDateFull(p.loan_until), 'date') : ''}
       <div class="row"><span class="muted">אזרחות</span><b>${esc(p.citizenship || '')}</b></div>
     </div>
     <p class="sec">היסטוריית קבוצות · לחיצה פותחת את העונה באתר ההתאחדות</p>
@@ -1057,6 +1067,17 @@ async function tabInfo(p) {
   </div>`;
 }
 
+actions.inlEdit = (el) => { S.ui.edit = `${el.dataset.id}:${el.dataset.k}`; render(); setTimeout(() => { const f = document.getElementById('inl'); if (f) f.focus(); }, 60); };
+actions.inlCancel = () => { S.ui.edit = null; render(); };
+actions.inlSave = async (el) => {
+  const p = playerById(el.dataset.id), k = el.dataset.k, f = document.getElementById('inl'); if (!p || !f) return;
+  const v = { [k]: f.value.trim() || null };
+  if (k === 'transfer_status' && v[k] !== 'loan') Object.assign(v, { loan_from: null, loan_until: null });
+  el.disabled = true;
+  const { error } = await sb.from('players').update(v).eq('id', p.id);
+  if (error) { el.disabled = false; return toast('שגיאה בשמירה'); }
+  Object.assign(p, v); S.ui.edit = null; toast('נשמר'); render();
+};
 actions.editInfo = (el) => {
   const p = playerById(el.dataset.id);
   document.querySelectorAll('.modal-bg,.sheet-bg').forEach((x) => x.remove());
