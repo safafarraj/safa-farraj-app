@@ -1049,7 +1049,7 @@ async function tabInfo(p) {
       <div class="row"><span class="muted">קבוצה</span><b>${esc(team || '')}</b></div>
       <div class="row"><span class="muted">ליגה</span><b>${esc(league || '')}</b></div>
       <div class="row"><span class="muted">מאמן</span><b>${esc(coach || '-')}</b></div>
-      ${cx.current ? ed('coach_birth_date', 'יום הולדת של המאמן', p.coach_birth_date && p.coach_birth_date.split('-').reverse().join('/'), 'date') : ''}
+      ${cx.current && p.kind !== 'tracked' ? ed('coach_birth_date', 'יום הולדת של המאמן', p.coach_birth_date && p.coach_birth_date.split('-').reverse().join('/'), 'date') : ''}
       ${ed('position', 'עמדה', p.position)}
       ${ed('strong_foot', 'רגל חזקה', p.strong_foot, 'select', [['', ''], ['ימין', 'ימין'], ['שמאל', 'שמאל'], ['שתיהן', 'שתיהן']])}
       <div class="row"><span class="muted">מספר חולצה</span><b>${esc(shirt || '-')}</b></div>
