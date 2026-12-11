@@ -402,3 +402,5 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .ysel{position:relative;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);font-weight:800;font-size:15px}
 .ysel select{flex:1;appearance:none;-webkit-appearance:none;background:transparent;border:0;color:inherit;font:inherit;height:100%;padding:0 0 0 22px;direction:rtl}
 .ysel .ychev{position:absolute;left:14px;pointer-events:none;color:var(--muted)}
+
+.pedit{width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(10,14,20,.72);color:inherit;font-size:15px;display:flex;align-items:center;justify-content:center;cursor:pointer}

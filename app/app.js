@@ -903,17 +903,23 @@ route(/^\/mine$/, () => {
 actions.tab = (el) => { location.replace(el.dataset.to); };
 actions.group = (el) => { S.ui.group = el.dataset.g; render(); };
 
+// "בלם · רגל ימין" under the player's name in the lists (what the agent entered by hand)
+// "סלים עדוי (נערים ב')": the name with the player's age group, as in the day alerts
+const nameAge = (p) => `${esc(p.name)}${p.age_group ? ` <span style="font-weight:600;opacity:.75">(${esc(p.age_group)})</span>` : ''}`;
+const posLine = (p) => [p.position, p.strong_foot && `רגל ${p.strong_foot}`].filter(Boolean).join(' · ');
+const EDIT_BTN = (p, style = '') => `<button class="pedit" data-act="editInfo" data-id="${p.id}" aria-label="עריכת פרטים" style="${style}">✏️</button>`;
 function playerCard(p) {
-  return `<button class="card pitch" data-go="#/player/${p.id}/info" style="width:100%;text-align:right;padding:14px;display:flex;gap:14px;align-items:center">
+  return `<div style="position:relative">${EDIT_BTN(p, 'position:absolute;top:6px;right:6px;z-index:2;width:30px;height:30px;font-size:13px')}<button class="card pitch" data-go="#/player/${p.id}/info" style="width:100%;text-align:right;padding:14px;display:flex;gap:14px;align-items:center">
     <img class="photo" src="${photoSrc(p.photo_url)}" alt="" style="width:64px;height:76px;border-radius:16px;border:1px solid rgba(255,255,255,.12)" onerror="this.style.visibility='hidden'">
     <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
       <span style="font-size:17px;font-weight:800" class="ell">${esc(p.name)}</span>
       <span class="muted ell" style="font-size:13px">${esc(p.team_name || '')}</span>
-      <span class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</span></span>
+      <span class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</span>
+      ${posLine(p) ? `<span class="ell" style="font-size:12px;color:var(--lime)">${esc(posLine(p))}</span>` : ''}</span>
     <span style="display:flex;align-items:center;gap:8px;flex-shrink:0">
       <span class="num" style="font-size:44px;color:var(--lime)">${esc(p.shirt_number || '')}</span>
       ${teamCrest(p, 46, 3)}</span>
-  </button>`;
+  </button></div>`;
 }
 
 route(/^\/tracked$/, () => {
@@ -922,7 +928,9 @@ route(/^\/tracked$/, () => {
     ${tr.length ? `<div class="grid2">${tr.map((p) => `<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:8px">
       <button data-act="quick" data-id="${p.id}" style="border:0;padding:0;background:none"><img class="photo" src="${photoSrc(p.photo_url)}" alt="פרטים מהירים" style="width:100%;height:130px;border-radius:14px"></button>
       <div style="font-weight:800;overflow-wrap:anywhere">${esc(p.name)}</div><div class="muted" style="font-size:12px;overflow-wrap:anywhere">${esc(p.team_name || '')} · ${esc(p.league_name || '')}</div>
+      ${posLine(p) ? `<div style="font-size:12px;color:var(--lime);overflow-wrap:anywhere">${esc(posLine(p))}</div>` : ''}
       <button class="btn2" data-go="#/player/${p.id}/info" style="height:38px;font-size:13px">פרטי השחקן</button>
+      <button class="btn2" data-act="editInfo" data-id="${p.id}" style="height:38px;font-size:13px">✏️ עריכת פרטים</button>
       <button class="btn2" data-act="toMine" data-id="${p.id}" style="height:38px;font-size:13px;border-color:var(--lime);color:var(--lime)">⬆️ לשחקנים שלי</button></div>`).join('')}</div>`
     : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין שחקנים במעקב. שלח ל-Claude קישור לפרופיל של שחקן באתר ההתאחדות, והוא יוסיף אותו.</div>'}
   </div>`, { back: '#/' });
@@ -948,6 +956,7 @@ actions.quick = (el) => {
     <div class="card" style="padding:12px;text-align:center"><div class="num" style="font-size:40px;color:var(--lime)">${s.assists}</div><div class="muted" style="font-size:12px">בישולים</div></div></div>
     <p class="sec">3 המשחקים הבאים</p>
     <div class="card">${next.map((g) => { const v = perspective(p, g); return `<div class="row"><span>יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}</span><span class="muted">נגד ${esc(v.opp)} · ${v.home ? 'בית' : 'חוץ'}${g.venue ? ' · ' + esc(g.venue) : ''}</span></div>`; }).join('') || '<div class="row muted">אין משחקים בלוח</div>'}</div>
+    <button class="btn2" data-close data-act="editInfo" data-id="${p.id}">✏️ עריכת פרטים</button>
     <button class="btn2" data-close>סגירה</button>`);
 };
 
@@ -984,6 +993,7 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
         <div class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</div></div>
     </div>
     <button class="htile" data-go="#/share/${p.id}" style="padding:10px 14px"><span class="htile-ic" style="width:38px;height:38px">📤</span><span style="flex:1;min-width:0"><b>פרופיל לשליחה</b><span class="htile-sub muted">הודעת וואטסאפ מוכנה למועדונים, עם היילייטס</span></span><span class="htile-go">←</span></button>
+    <button class="btn2" data-act="editInfo" data-id="${p.id}">✏️ עריכת פרטים (עמדה, רגל, תאריך לידה…)</button>
     ${p.kind === 'tracked' ? `<button class="btn2" data-act="toMine" data-id="${p.id}" style="border-color:var(--lime);color:var(--lime)">⬆️ העברה לשחקנים שלי</button>` : ''}
     <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${tabsFor(p).map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
     ${isLoadingPlayer(p) ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6;border:1px solid var(--lime)">⏳ <b>הנתונים של השחקן נטענים מאתר ההתאחדות.</b><br><span class="muted" style="font-size:13px">בדרך כלל זה לוקח עד כ־20 דקות: פרטים, קבוצה, משחקים, דקות ועונות קודמות. אין צורך לעשות כלום – הכול יופיע כאן לבד.</span></div>` : ''}
@@ -1018,7 +1028,7 @@ async function tabInfo(p) {
     for (const g of teamGames(p, sid)) { const gp = S.gp.find((x) => x.game_id === g.id && x.player_id === p.id); if (gp && gp.shirt_number) cnt[gp.shirt_number] = (cnt[gp.shirt_number] || 0) + 1; }
     shirt = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   }
-  const manual = (v) => v ? `<span style="font-weight:600">${esc(v)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>';
+  const manual = (v) => `<button data-act="editInfo" data-id="${p.id}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer">${v ? `<span style="font-weight:600">${esc(v)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>'} <span style="font-size:12px">✏️</span></button>`;
   return `<div class="stack">
     <div class="card" style="padding:14px">${seasonSelect(p)}</div>
     <div class="card">
@@ -1033,7 +1043,6 @@ async function tabInfo(p) {
       ${cx.current ? `<div class="row"><span class="muted">סטטוס בקבוצה</span><b>${p.transfer_status === 'loan' ? `מושאל${p.loan_from ? ` מ${esc(p.loan_from)}` : ''}${p.loan_until ? ` · עד ${fmtDateFull(p.loan_until)}` : ''}` : 'העברה קבועה'}</b></div>` : ''}
       <div class="row"><span class="muted">אזרחות</span><b>${esc(p.citizenship || '')}</b></div>
     </div>
-    <button class="btn2" data-act="editInfo" data-id="${p.id}">עריכת פרטים ידניים</button>
     <p class="sec">היסטוריית קבוצות · לחיצה פותחת את העונה באתר ההתאחדות</p>
     <div class="card">${S.seasons.filter((x) => x.player_id === p.id).map((x) => `<a class="row" href="https://www.football.org.il/players/player/?player_id=${p.ifa_player_id}&season_id=${x.season_id}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;${x.season_id === sid ? 'background:rgba(200,240,60,.10)' : ''}"><span class="muted">${esc(x.season_label || x.season_id)}</span><span style="text-align:left"><b>${esc(x.team_name || '')}</b> <span class="muted" style="font-size:12px">${esc(x.league_name || '')}</span> <span style="color:var(--lime)">↗</span></span></a>`).join('')}</div>
     <p class="sec">אנשי קשר</p>
@@ -1046,7 +1055,8 @@ async function tabInfo(p) {
 
 actions.editInfo = (el) => {
   const p = playerById(el.dataset.id);
-  const m = modal(`<div class="num" style="font-size:30px">פרטים ידניים</div>
+  document.querySelectorAll('.modal-bg,.sheet-bg').forEach((x) => x.remove());
+  const m = modal(`<div class="num" style="font-size:30px">עריכת פרטים</div><div class="muted" style="font-size:13px;margin-top:-6px">${esc(p.name)}</div>
     <label class="lbl">עמדה<input class="field" name="position" value="${esc(p.position || '')}" placeholder="למשל: בלם"></label>
     <label class="lbl">רגל חזקה<select class="field" name="strong_foot"><option value=""></option>${['ימין', 'שמאל', 'שתיהן'].map((f) => `<option ${p.strong_foot === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
     ${p.kind === 'tracked' ? '' : `<label class="lbl">תאריך לידה מלא<input class="field" type="date" name="birth_date" value="${esc(p.birth_date || '')}"></label>`}
@@ -2142,7 +2152,7 @@ function todayScheduleView() {
     return `<div class="row" style="align-items:center">
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-go="#/game/${g.id}">
-        <div style="font-size:14px;font-weight:800;line-height:1.35">${gps.map((x) => esc(x.name)).join(', ')}</div>
+        <div style="font-size:14px;font-weight:800;line-height:1.35">${gps.map(nameAge).join(', ')}</div>
         <div class="ell" style="font-size:12px;margin-top:2px">${esc(g.home_team)} – ${esc(g.away_team)}</div>
         <div class="muted ell" style="font-size:11px">${esc(g.competition_name || (g.competition === 'cup' ? 'גביע' : 'ליגה'))} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
         ${badge[st] || ''}${g.site_note && st !== 'off' ? `<div style="font-size:11px;color:#F5C542">${esc(g.site_note)}</div>` : ''}
@@ -2339,7 +2349,7 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
   const byGame = [];
   for (const x of weekend) { const e = byGame.find((y) => y.g.id === x.g.id || sameGame(y.g, x.g)); if (e) e.ps.push(x.p); else byGame.push({ g: x.g, ps: [x.p] }); }
   const row = ({ g, ps: gps }) => { const p = gps[0]; const v = perspective(p, g); const fin = g.status === 'final' && g.home_score != null;
-    const names = gps.map((x) => esc(x.name)).join(', ');
+    const names = gps.map(nameAge).join(', ');
     return `<button class="row" data-act="game" data-p="${p.id}" data-g="${g.id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0">
       ${dateCol(g)}
       <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;line-height:1.35">${names}</div>
@@ -2352,7 +2362,7 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
     ${(() => { if (!weekend.length) return schedHead('⚽', 'מחזור סוף השבוע', '', 0); const f = weekend[0].g.game_date, l = weekend[weekend.length - 1].g.game_date;
       return schedHead('⚽', 'מחזור סוף השבוע', f === l ? `יום ${dayName(f)} · ${fmtDate(f)}` : `יום ${dayName(f)} ${fmtDate(f)} – יום ${dayName(l)} ${fmtDate(l)}`, byGame.length); })()}
     ${byGame.length ? `<div class="card" style="overflow:hidden">${byGame.map(row).join('')}</div>` : ''}
-    ${noGame.length && ps.length ? `<div style="font-size:13px;font-weight:700;color:#F5C542;background:rgba(245,197,66,.10);border:1px solid rgba(245,197,66,.35);border-radius:14px;padding:10px 12px;line-height:1.5">אין משחק במחזור השבוע: ${noGame.map((p) => esc(p.name)).join(', ')}</div>` : ''}
+    ${noGame.length && ps.length ? `<div style="font-size:13px;font-weight:700;color:#F5C542;background:rgba(245,197,66,.10);border:1px solid rgba(245,197,66,.35);border-radius:14px;padding:10px 12px;line-height:1.5">אין משחק במחזור השבוע: ${noGame.map(nameAge).join(', ')}</div>` : ''}
     <div class="muted" style="font-size:12px">משחקים עתידיים נוספים מופיעים בפרופיל של כל שחקן</div>
   </div>`, { tab: 'schedule', src: true });
 });
@@ -3446,7 +3456,7 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
       <button class="row" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;align-items:flex-start" data-act="game" data-p="${x.ps[0] ? x.ps[0].id : ''}" data-g="${x.g.id}">
         <div class="ctime">${x.g.kickoff_time && x.g.kickoff_time.slice(0, 5) !== '00:00' ? hhmm(x.g.kickoff_time) : '<span class="muted" style="font-size:10px">שעה טרם נקבעה</span>'}</div>
         <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">⚽ ${esc(x.g.home_team)} – ${esc(x.g.away_team)}</div>
-        <div class="ell" style="font-size:12px;margin-top:2px">${x.ps.map((p) => esc(p.name)).join(', ')}</div>
+        <div class="ell" style="font-size:12px;margin-top:2px">${x.ps.map(nameAge).join(', ')}</div>
         <div class="muted ell" style="font-size:11px">${x.g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(x.g.venue || 'מגרש טרם נקבע')}</div></div></button>` })),
     ...evs.filter((x) => x.event_date === sel).map((x) => { const p = x.player_id && playerById(x.player_id); return { t: hhmm(x.start_time), html: `
       <button class="row" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;align-items:flex-start" data-act="calEdit" data-id="${x.id}">
