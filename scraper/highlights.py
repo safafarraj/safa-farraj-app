@@ -186,7 +186,8 @@ def main(pid: int) -> None:
         fc = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,eq=brightness=-0.10[bg];"
               f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos[fg];"
               f"[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={FPS},format=yuv420p,setsar=1[v]")
-        enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an"]
+        # sharp on a phone, light enough to open fast from a WhatsApp link (≈2.5 Mbit/s at most)
+        enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-maxrate", "2500k", "-bufsize", "5000k", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an"]
         ff("-loop", "1", "-t", "3.6", "-i", intro_png, "-vf", f"fps={FPS},format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st=3.2:d=0.4", *enc, parts[0])
         ok = 0
         current = None
