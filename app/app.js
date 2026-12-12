@@ -1759,6 +1759,7 @@ const hlFresh = () => {
   return built.length === want.length && built.every((x, i) => x === want[i]);
 };
 actions.shareSend = async () => {
+  if (!S.share.f.name_en) await shareAutoFill(true);   // the opening card of the video is in English
   const token = await shareSave(); if (!token) return;
   const chosen = S.share.clips.filter((c) => S.share.sel.has(c.id)).length;
   if (chosen && !hlFresh()) {

@@ -29,17 +29,29 @@ def group_of(action: str | None) -> str:
     return action if action in ("שער", "בישול") else "פעולה טובה"
 
 
-def title_card(path: str, text: str, count: int) -> None:
+def title_card(path: str, text: str) -> None:
+    """A short card before each group: just its name (GOALS / ASSISTS / BEST MOMENTS)."""
     im = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(im)
-    f = ImageFont.truetype(FONT_B, 92)
+    f = fit(d, text, FONT_B, 110 if W > H else 96, W - 120)
     tw = d.textlength(text, font=f)
-    d.text(((W - tw) / 2, H / 2 - 118), text, font=f, fill=LIME)
-    sub = f"{count} clip{'s' if count != 1 else ''}"
-    f2 = ImageFont.truetype(FONT, 34)
-    d.text(((W - d.textlength(sub, font=f2)) / 2, H / 2 + 40), sub, font=f2, fill=MUTED)
-    d.rectangle([W / 2 - 60, H / 2 + 16, W / 2 + 60, H / 2 + 22], fill=LIME)
+    d.text(((W - tw) / 2, H / 2 - 80), text, font=f, fill=LIME)
+    d.rectangle([W / 2 - 70, H / 2 + 60, W / 2 + 70, H / 2 + 68], fill=LIME)
     im.save(path)
+
+
+def probe_size(path: str) -> tuple[int, int]:
+    """Width and height as the clip is shown (a phone clip stored sideways with a rotation flag counts as upright)."""
+    import json
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=width,height:stream_side_data=rotation:stream_tags=rotate", "-of", "json", path], capture_output=True, text=True)
+    try:
+        st = json.loads(r.stdout)["streams"][0]
+        w, h = int(st["width"]), int(st["height"])
+        rot = abs(int(float((st.get("tags") or {}).get("rotate") or next((x.get("rotation") for x in st.get("side_data_list") or [] if "rotation" in x), 0) or 0)))
+        return (h, w) if rot % 180 == 90 else (w, h)
+    except (KeyError, IndexError, ValueError):
+        return 0, 0
 
 
 def ff(*args: str) -> None:
@@ -58,42 +70,68 @@ def fit(draw: ImageDraw.ImageDraw, text: str, font_path: str, size: int, max_w: 
 
 
 def intro_image(path: str, prof: dict, player: dict, photo: bytes | None) -> None:
+    """The opening card, in English: photo, name, position, team, year of birth, strong foot."""
     im = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(im)
-    d.rectangle([0, H - 10, W, H], fill=LIME)
-    x = 90
+    d.rectangle([0, H - 12, W, H], fill=LIME)
+    name = prof.get("name_en") or player["name"]
+    year = (player.get("birth_date") or "")[:4] or (player.get("birth_month_year") or "")[-4:]
+    lines = [
+        (name, FONT_B, 84, WHITE),
+        (prof.get("pos_long") or prof.get("pos_short") or "", FONT_B, 46, LIME),
+        (prof.get("team_en") or "", FONT_B, 40, WHITE),
+        (prof.get("league_en") or "", FONT, 32, MUTED),
+        (" · ".join(x for x in [year and f"Born {year}", prof.get("nationality_en")] if x), FONT, 34, MUTED),
+        (prof.get("foot_en") and f"{prof['foot_en']} foot", FONT, 34, MUTED),
+    ]
+    ph = None
     if photo:
         try:
             ph = Image.open(__import__("io").BytesIO(photo)).convert("RGB")
+        except Exception:
+            ph = None
+    portrait = H > W
+    if portrait:   # photo on top, the details under it, centred
+        y = 110
+        if ph:
+            pw, phh = 440, 550
+            ph = ImageOps.fit(ph, (pw, phh))
+            mask = Image.new("L", ph.size, 0)
+            ImageDraw.Draw(mask).rounded_rectangle([0, 0, *ph.size], 36, fill=255)
+            im.paste(ph, ((W - pw) // 2, y), mask)
+            y += phh + 55
+        else:
+            y = 460
+        for text, fp, size, color in lines:
+            if not text:
+                continue
+            f = fit(d, text, fp, size, W - 100)
+            d.text(((W - d.textlength(text, font=f)) / 2, y), text, font=f, fill=color)
+            y += int(size * 1.5)
+        x0 = None
+    else:          # photo on the left, the details beside it
+        x = 90
+        if ph:
             ph = ImageOps.fit(ph, (330, 420))
             mask = Image.new("L", ph.size, 0)
             ImageDraw.Draw(mask).rounded_rectangle([0, 0, *ph.size], 28, fill=255)
             im.paste(ph, (90, (H - 420) // 2), mask)
             x = 90 + 330 + 70
-        except Exception:
-            pass
-    max_w = W - x - 80
-    name = prof.get("name_en") or player["name"]
-    year = (player.get("birth_date") or "")[:4] or (player.get("birth_month_year") or "")[-4:]
-    lines = [
-        (name, FONT_B, 76, WHITE),
-        (prof.get("pos_long") or prof.get("pos_short") or "", FONT_B, 34, LIME),
-        (" · ".join(x for x in [year, prof.get("nationality_en")] if x), FONT, 32, MUTED),
-        (prof.get("team_en") or "", FONT, 34, WHITE),
-    ]
-    y = 205 if photo else 235
-    for text, fp, size, color in lines:
-        if not text:
-            continue
-        f = fit(d, text, fp, size, max_w)
-        d.text((x, y), text, font=f, fill=color)
-        y += int(size * 1.45)
+        y = 120
+        for text, fp, size, color in lines:
+            if not text:
+                continue
+            f = fit(d, text, fp, int(size * 0.85), W - x - 80)
+            d.text((x, y), text, font=f, fill=color)
+            y += int(size * 0.85 * 1.45)
+        x0 = x
     season = prof.get("season_label")
     tag = f"HIGHLIGHTS {season}" if season else "HIGHLIGHTS"
-    f = ImageFont.truetype(FONT_B, 26)
+    f = ImageFont.truetype(FONT_B, 30)
     tw = d.textlength(tag, font=f)
-    d.rounded_rectangle([x, y + 18, x + tw + 36, y + 18 + 50], 25, fill=LIME)
-    d.text((x + 18, y + 27), tag, font=f, fill=BG)
+    tx = (W - tw - 40) / 2 if x0 is None else x0
+    d.rounded_rectangle([tx, y + 24, tx + tw + 40, y + 24 + 58], 29, fill=LIME)
+    d.text((tx + 20, y + 35), tag, font=f, fill=BG)
     im.save(path)
 
 
@@ -125,35 +163,45 @@ def main(pid: int) -> None:
             if r.status_code == 200 and len(r.content) > 500:
                 photo = r.content
                 break
-        intro_png = os.path.join(tmp, "intro.png")
-        intro_image(intro_png, prof, player, photo)
-        parts = [os.path.join(tmp, "p000.mp4")]
-        vf = f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,fps={FPS},format=yuv420p,setsar=1"
-        enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-pix_fmt", "yuv420p", "-an"]
-        ff("-loop", "1", "-t", "3.2", "-i", intro_png, "-vf", f"fps={FPS},format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st=2.8:d=0.4", *enc, parts[0])
-        ok = 0
-        current = None
+        # download the clips first: their shape decides the video's shape (phone clips → an upright video that fills the phone)
+        srcs = []
         for i, c in enumerate(clips, 1):
-            g = group_of(c.get("action_type"))
-            if g != current:  # a short title card before each group
-                current = g
-                n = sum(1 for x in clips if group_of(x.get("action_type")) == g)
-                card = os.path.join(tmp, f"t{i:03d}.png")
-                title_card(card, dict(GROUPS)[g], n)
-                tout = os.path.join(tmp, f"p{i:03d}a.mp4")
-                ff("-loop", "1", "-t", "1.4", "-i", card, "-vf", f"fps={FPS},format=yuv420p,fade=t=in:st=0:d=0.25,fade=t=out:st=1.15:d=0.25", *enc, tout)
-                parts.append(tout)
-            src = os.path.join(tmp, f"src{i}")
             r = db.s.get(f"{storage}/object/media/{c['file_path']}")
             if r.status_code != 200:
                 continue
+            src = os.path.join(tmp, f"src{i}")
             open(src, "wb").write(r.content)
-            pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation:stream_tags=rotate",
-                                 "-of", "json", src], capture_output=True, text=True).stdout
-            print("probe", c["id"], pr.replace("\n", " ")[:300])
+            w, h = probe_size(src)
+            print("clip", c["id"], w, "x", h)
+            srcs.append((c, src, w, h))
+        if not srcs:
+            raise RuntimeError("לא הצלחתי לקרוא אף סרטון")
+        upright = sum(1 for _, _, w, h in srcs if h > w) * 2 >= len(srcs)
+        global W, H
+        W, H = (720, 1280) if upright else (1280, 720)
+        intro_png = os.path.join(tmp, "intro.png")
+        intro_image(intro_png, prof, player, photo)
+        parts = [os.path.join(tmp, "p000.mp4")]
+        # each clip fills the frame: as large as it fits, on a blurred copy of itself (no small box on black)
+        fc = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,eq=brightness=-0.10[bg];"
+              f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos[fg];"
+              f"[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={FPS},format=yuv420p,setsar=1[v]")
+        enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an"]
+        ff("-loop", "1", "-t", "3.6", "-i", intro_png, "-vf", f"fps={FPS},format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st=3.2:d=0.4", *enc, parts[0])
+        ok = 0
+        current = None
+        for i, (c, src, w, h) in enumerate(srcs, 1):
+            g = group_of(c.get("action_type"))
+            if g != current:  # a short title card before each group: GOALS / ASSISTS / BEST MOMENTS
+                current = g
+                card = os.path.join(tmp, f"t{i:03d}.png")
+                title_card(card, dict(GROUPS)[g])
+                tout = os.path.join(tmp, f"p{i:03d}a.mp4")
+                ff("-loop", "1", "-t", "1.4", "-i", card, "-vf", f"fps={FPS},format=yuv420p,fade=t=in:st=0:d=0.25,fade=t=out:st=1.15:d=0.25", *enc, tout)
+                parts.append(tout)
             out = os.path.join(tmp, f"p{i:03d}b.mp4")
             try:
-                ff("-i", src, "-vf", vf, *enc, out)
+                ff("-i", src, "-filter_complex", fc, "-map", "[v]", *enc, out)
                 parts.append(out)
                 ok += 1
             except RuntimeError as e:  # one broken clip does not stop the video
@@ -167,10 +215,6 @@ def main(pid: int) -> None:
         size = os.path.getsize(final)
         if size > 50 * 1024 * 1024:
             raise RuntimeError("הסרטון גדול מ-50MB – כדאי להעלות פחות או קצרים יותר")
-        if os.environ.get("SNAP_DIR"):   # frames for checking the result (workflow artifact)
-            os.makedirs(os.environ["SNAP_DIR"], exist_ok=True)
-            for t in (1, 4, 6, 9, 14):
-                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", str(t), "-i", final, "-frames:v", "1", os.path.join(os.environ["SNAP_DIR"], f"t{t:02d}.jpg")])
         name = f"{prof['token']}.mp4"
         db.upload("highlights", name, open(final, "rb").read(), "video/mp4")
         db.update("player_profiles", f"player_id=eq.{pid}", {
