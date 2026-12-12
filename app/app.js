@@ -1694,7 +1694,7 @@ function highlightsBox() {
 async function hlPoll() {
   clearTimeout(S.hlTimer);
   const pid = S.share?.p.id; if (!pid || !location.hash.startsWith('#/share/')) return;
-  const { data } = await sb.from('player_profiles').select('highlights_status,highlights_error,highlights_updated_at,highlights_clips,token').eq('player_id', pid).maybeSingle();
+  const { data } = await sb.from('player_profiles').select('highlights_status,highlights_error,highlights_updated_at,highlights_clips,highlights_built_ids,token').eq('player_id', pid).maybeSingle();
   if (data) { Object.assign(S.share.hl, data); S.share.token = data.token; }
   const box = document.getElementById('hlBox'); if (box) box.innerHTML = highlightsBox();
   if (data && (data.highlights_status === 'queued' || data.highlights_status === 'working')) S.hlTimer = setTimeout(hlPoll, 15000);
@@ -1750,9 +1750,44 @@ async function shareSave() {
 }
 actions.shareSave = async () => { if (await shareSave()) { toast('נשמר ✅'); drawShare(); } };
 const waNumber = (ph) => { const d = String(ph || '').replace(/\D/g, ''); return d.startsWith('0') ? '972' + d.slice(1) : d; };
+// the video in the message is always ONE joined video (intro, then the goals one after another, the assists, the good actions):
+// when it is missing or no longer matches the chosen clips, it is made first, and the message is sent when it is ready
+const hlFresh = () => {
+  const { hl, sel, clips } = S.share; if (hl.highlights_status !== 'ready') return false;
+  const built = [...(hl.highlights_built_ids || [])].map(Number).sort((x, y) => x - y), want = clips.filter((c) => sel.has(c.id)).map((c) => c.id).sort((x, y) => x - y);
+  if (!hl.highlights_built_ids) { const when = new Date(hl.highlights_updated_at); return !clips.some((c) => sel.has(c.id) && new Date(c.created_at) > when); }
+  return built.length === want.length && built.every((x, i) => x === want[i]);
+};
 actions.shareSend = async () => {
   const token = await shareSave(); if (!token) return;
-  const text = profileText(S.share.p, S.share.f, token);
+  const chosen = S.share.clips.filter((c) => S.share.sel.has(c.id)).length;
+  if (chosen && !hlFresh()) {
+    const md = modal(`<div class="num" style="font-size:26px">🎬 מכין סרטון אחד</div>
+      <div style="font-size:14px;line-height:1.6">כל ${chosen} הקטעים מתחברים לסרטון אחד: פתיח, השערים ברצף, הבישולים ואז הפעולות הטובות.<br>זה לוקח בערך 2–3 דקות. כשהסרטון מוכן, ייפתח כאן מסך השליחה.</div>
+      <div class="spinner"></div><span class="muted" data-st style="font-size:12.5px;text-align:center">מתחיל…</span>
+      <button class="btn2" data-close>סגירה (הסרטון ימשיך להיווצר)</button>`);
+    const st = md.querySelector('[data-st]');
+    if (!['queued', 'working'].includes(S.share.hl.highlights_status)) {
+      const { data, error } = await sb.rpc('request_highlights', { pid: S.share.p.id });
+      if (error || data !== 'queued') { md.remove(); return toast('לא הצלחתי להתחיל ביצירת הסרטון'); }
+      S.share.hl.highlights_status = 'queued'; hlRedraw();
+    }
+    const t0 = Date.now();
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 8000));
+      if (!document.body.contains(md)) return;   // closed: the video keeps being made; "שליחה" again when it is ready
+      const { data } = await sb.from('player_profiles').select('highlights_status,highlights_error,highlights_updated_at,highlights_clips,highlights_built_ids,token').eq('player_id', S.share.p.id).maybeSingle();
+      if (data) Object.assign(S.share.hl, data); hlRedraw();
+      const s2 = data && data.highlights_status;
+      if (s2 === 'error') { md.remove(); return toast('⚠️ יצירת הסרטון נכשלה: ' + (data.highlights_error || '')); }
+      if (s2 === 'ready' && hlFresh()) { md.remove(); break; }
+      st.textContent = `${s2 === 'working' ? 'מחבר את הקטעים' : 'ממתין לתור'}… ${Math.round((Date.now() - t0) / 1000)} שניות`;
+      if (Date.now() - t0 > 12 * 60000) { md.remove(); return toast('זה לוקח יותר מהרגיל. נסה "שליחה" שוב בעוד כמה דקות.'); }
+    }
+  }
+  pickRecipient(profileText(S.share.p, S.share.f, token));
+};
+function pickRecipient(text) {
   const list = (S.contacts || []).filter((c) => c.phone);
   const row = (c) => `<button class="row" data-wa="${esc(waNumber(c.phone))}" data-q="${esc([c.name, c.club, c.role].join(' ').toLowerCase())}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${esc(c.name)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([c.role, c.club].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime)">וואטסאפ ←</span></button>`;
   const md = modal(`<div class="num" style="font-size:28px">למי לשלוח?</div>

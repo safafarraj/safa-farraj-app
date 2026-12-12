@@ -81,13 +81,7 @@ a{color:#d4f043}
 <div class="card"><div class="top">${p.has_photo ? `<img src="${esc(img)}" alt="">` : ''}<div><h1>${esc(p.name)}</h1><div class="pos">${esc(p.pos_long || p.pos_short || '')}</div></div></div>
 <div class="info">${lines.map(([e, v]) => `<div><span>${e}</span><span>${v}</span></div>`).join('')}</div></div>
 <div class="sec">🎥 Highlights${p.season ? ' ' + esc(p.season) : ''}</div>
-${vids.length ? `<video id="v" controls playsinline preload="metadata" src="${esc(vids[0].url)}"></video>
-<div class="list">${vids.map((v, i) => `<button class="clip ${i ? '' : 'on'}" data-i="${i}"><b>${i + 1}</b><span>${esc([ACTION_EN[v.action] || v.action, v.game].filter(Boolean).join(' · ') || 'Clip ' + (i + 1))}</span></button>`).join('')}</div>
-<script>
-const V=${JSON.stringify(vids.map((v) => v.url))};let i=0;const el=document.getElementById('v');const bs=[...document.querySelectorAll('.clip')];
-function play(n){i=n;el.src=V[i];el.play().catch(()=>{});bs.forEach((b,k)=>b.classList.toggle('on',k===i));}
-el.addEventListener('ended',()=>{if(i+1<V.length)play(i+1);});bs.forEach((b)=>b.onclick=()=>play(+b.dataset.i));
-</script>` : '<div class="empty">Highlights coming soon.</div>'}
+${vids.length ? '<div class="empty">The highlights video is being prepared – please check this link again in a few minutes.</div><script>setTimeout(()=>location.reload(),60000)</script>' : '<div class="empty">Highlights coming soon.</div>'}
 ${p.ifa_player_id ? `<div class="sec">👤 Official profile</div><a href="https://www.football.org.il/players/player/?player_id=${esc(p.ifa_player_id)}" target="_blank" rel="noopener">Israel Football Association – player page</a>` : ''}
 <div class="foot">Shared by the player's agent · Match data: Israel Football Association</div>
 </div></body></html>`);

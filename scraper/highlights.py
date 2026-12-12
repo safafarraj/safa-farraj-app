@@ -110,6 +110,7 @@ def main(pid: int) -> None:
         if chosen:  # the agent picked clips (by season and one by one) – only those
             keep = set(chosen)
             clips = [c for c in clips if c["id"] in keep]
+        built_ids = sorted(c["id"] for c in clips)   # what the video is made of: the app compares it with the current choice
         order = {g: i for i, (g, _) in enumerate(GROUPS)}
         clips = sorted(clips, key=lambda c: order[group_of(c.get("action_type"))])[:MAX_CLIPS]  # stable: newest first in a group
         if not clips:
@@ -166,7 +167,7 @@ def main(pid: int) -> None:
         name = f"{prof['token']}.mp4"
         db.upload("highlights", name, open(final, "rb").read(), "video/mp4")
         db.update("player_profiles", f"player_id=eq.{pid}", {
-            "highlights_status": "ready", "highlights_path": name, "highlights_clips": ok,
+            "highlights_status": "ready", "highlights_path": name, "highlights_clips": ok, "highlights_built_ids": built_ids,
             "highlights_updated_at": datetime.now(timezone.utc).isoformat()})
         print(f"done: {ok} clips, {size / 1e6:.1f} MB")
     except Exception as e:
