@@ -900,7 +900,8 @@ Deno.serve(async (req) => {
         const ifaId = +m[1];
         const { data: ex } = await sb.from("players").select("id,name,active,kind").eq("ifa_player_id", ifaId).maybeSingle();
         if (ex) {
-          await sb.from("players").update({ active: true, kind: i.kind }).eq("id", ex.id);
+          // a player removed earlier and added again: alerts start again from now (not for games while he was removed)
+          await sb.from("players").update({ active: true, kind: i.kind, ...(ex.active ? {} : { created_at: new Date().toISOString() }) }).eq("id", ex.id);
           changed = true;
           return { ok: true, existing: true, player_id: ex.id, name: ex.name };
         }
