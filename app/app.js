@@ -1063,7 +1063,6 @@ async function tabInfo(p) {
       <div class="row"><span class="muted">קבוצה</span><b>${esc(team || '')}</b></div>
       <div class="row"><span class="muted">ליגה</span><b>${esc(league || '')}</b></div>
       <div class="row"><span class="muted">מאמן</span><b>${esc(coach || '-')}</b></div>
-      ${cx.current && p.kind !== 'tracked' ? ed('coach_birth_date', 'יום הולדת של המאמן', p.coach_birth_date && p.coach_birth_date.split('-').reverse().join('/'), 'date') : ''}
       ${ed('position', 'עמדה', p.position)}
       ${ed('strong_foot', 'רגל חזקה', p.strong_foot, 'select', [['', ''], ['ימין', 'ימין'], ['שמאל', 'שמאל'], ['שתיהן', 'שתיהן']])}
       <div class="row"><span class="muted">מספר חולצה</span><b>${esc(shirt || '-')}</b></div>
@@ -1099,7 +1098,6 @@ actions.editInfo = (el) => {
     <label class="lbl">עמדה<input class="field" name="position" value="${esc(p.position || '')}" placeholder="למשל: בלם"></label>
     <label class="lbl">רגל חזקה<select class="field" name="strong_foot"><option value=""></option>${['ימין', 'שמאל', 'שתיהן'].map((f) => `<option ${p.strong_foot === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
     ${p.kind === 'tracked' ? '' : `<label class="lbl">תאריך לידה מלא<input class="field" type="date" name="birth_date" value="${esc(p.birth_date || '')}"></label>`}
-    <label class="lbl">יום הולדת של המאמן<input class="field" type="date" name="coach_birth_date" value="${esc(p.coach_birth_date || '')}"></label>
     <label class="lbl">סטטוס בקבוצה<select class="field" name="transfer_status"><option value="permanent" ${p.transfer_status !== 'loan' ? 'selected' : ''}>העברה קבועה</option><option value="loan" ${p.transfer_status === 'loan' ? 'selected' : ''}>מושאל</option></select></label>
     <label class="lbl">מושאל מקבוצה (אם מושאל)<input class="field" name="loan_from" value="${esc(p.loan_from || '')}" placeholder="למשל: מכבי חיפה"></label>
     <label class="lbl">השאלה עד (אם ידוע)<input class="field" type="date" name="loan_until" value="${esc(p.loan_until || '')}"></label>
