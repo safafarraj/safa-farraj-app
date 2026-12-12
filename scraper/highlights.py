@@ -148,6 +148,9 @@ def main(pid: int) -> None:
             if r.status_code != 200:
                 continue
             open(src, "wb").write(r.content)
+            pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation:stream_tags=rotate",
+                                 "-of", "json", src], capture_output=True, text=True).stdout
+            print("probe", c["id"], pr.replace("\n", " ")[:300])
             out = os.path.join(tmp, f"p{i:03d}b.mp4")
             try:
                 ff("-i", src, "-vf", vf, *enc, out)
@@ -164,6 +167,10 @@ def main(pid: int) -> None:
         size = os.path.getsize(final)
         if size > 50 * 1024 * 1024:
             raise RuntimeError("הסרטון גדול מ-50MB – כדאי להעלות פחות או קצרים יותר")
+        if os.environ.get("SNAP_DIR"):   # frames for checking the result (workflow artifact)
+            os.makedirs(os.environ["SNAP_DIR"], exist_ok=True)
+            for t in (1, 4, 6, 9, 14):
+                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", str(t), "-i", final, "-frames:v", "1", os.path.join(os.environ["SNAP_DIR"], f"t{t:02d}.jpg")])
         name = f"{prof['token']}.mp4"
         db.upload("highlights", name, open(final, "rb").read(), "video/mp4")
         db.update("player_profiles", f"player_id=eq.{pid}", {
