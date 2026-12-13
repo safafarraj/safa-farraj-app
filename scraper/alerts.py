@@ -232,7 +232,7 @@ class Alerts:
                         if g["status"] == "final" and r:  # children league: no result on the site
                             role = ("לא בסגל" if r["status"] == "not_in_squad" else "ספסל" if r["status"] == "bench"
                                     else "שיחק" if r["status"] == "played" else f"{r['minutes']} דק'")
-                            extra = f", {r['goals']} ש'" if r.get("goals") else ""
+                            extra = (f", ⚽ {r['goals']} שערים" if r["goals"] > 1 else ", ⚽ שער") if r.get("goals") else ""
                             parts.append(f"מול {opp} ({'בית' if home else 'חוץ'}), ללא תוצאה, {role}{extra}")
                         else:
                             parts.append(f"מול {opp}: אין תוצאה עדיין")
@@ -241,7 +241,7 @@ class Alerts:
                     r = gps.get(g["id"])
                     role = ("לא בסגל" if not r or r["status"] == "not_in_squad" else "ספסל" if r["status"] == "bench"
                             else f"{r['minutes']} דק'")
-                    extra = f", {r['goals']} ש'" if r and r.get("goals") else ""
+                    extra = (f", ⚽ {r['goals']} שערים" if r["goals"] > 1 else ", ⚽ שער") if r and r.get("goals") else ""
                     parts.append(f"{ours}:{theirs} מול {opp} ({'בית' if home else 'חוץ'}), {role}{extra}")
                 lines.append(f"{p['name']}: " + " | ".join(parts))
             ids = [g["id"] for g in games if any(p["ifa_team_id"] in (g.get("team_ids") or [g["ifa_team_id"]]) for p in players)]

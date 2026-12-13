@@ -440,16 +440,16 @@ class Sync:
         role = {"starter": "פתח בהרכב", "sub_in": f"נכנס בדקה {gprow['minute_in']}", "bench": "לא שותף (ספסל)",
                 "not_in_squad": "לא היה בסגל", "played": "שיחק"}[status_p]
         if ours is None:  # children league: the site publishes no result
-            extra = f" · {goals} שערים" if goals > 1 else (" · שער" if goals == 1 else "")
+            extra = f" · ⚽ {goals} שערים" if goals > 1 else (" · ⚽ שער" if goals == 1 else "")
             mins_txt = "" if status_p in ("played", "not_in_squad", "bench") else f" · {mins} דק'"
-            self.notify("report", f"📊 דוח משחק · {p['name']}",
+            self.notify("report", f"📊 דוח משחק · {p['name']}{extra}",
                         f"{p.get('league_name') or ''} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role}{mins_txt}{extra} · ללא תוצאה (ליגת ילדים)",
                         f"report:{gid}:{p['id']}", p, f"/g/{gid}", {"result": None, "ifa_game_id": gid})
             return
         res = "ניצחון" if ours > theirs else "הפסד" if ours < theirs else "תיקו"
-        extra = f" · {goals} שערים" if goals > 1 else (" · שער" if goals == 1 else "")
+        extra = f" · ⚽ {goals} שערים" if goals > 1 else (" · ⚽ שער" if goals == 1 else "")
         cards = (" · 🟨" if gprow["yellow_cards"] else "") + (" · 🟥" if gprow["red_cards"] else "")
-        self.notify("report", f"📊 דוח משחק · {p['name']} · {res} {ours}:{theirs}",
+        self.notify("report", f"📊 דוח משחק · {p['name']} · {res} {ours}:{theirs}{extra}",
                     f"{p.get('league_name') or ''} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role} · {mins} דק'{extra}{cards}",
                     f"report:{gid}:{p['id']}", p, f"/g/{gid}",
                     {"result": res, "ours": ours, "theirs": theirs, "ifa_game_id": gid})
