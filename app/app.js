@@ -1205,6 +1205,8 @@ async function tabGames(p) {
     <button class="btn" data-act="table" data-id="${p.id}">טבלת הליגה</button>
     <button class="btn2" data-act="toggleView">${S.ui.allView ? 'ליגה וגביע בנפרד' : 'תצוגה מאוחדת'}</button>
     <div class="muted" style="font-size:11px">משחקים קרובים מסומנים במסגרת מקווקוות · לחיצה על משחק לפרטים</div>
+    ${gs.some((x) => playedUp(p, x.g)) ? `<div style="display:flex;gap:8px;align-items:flex-start;padding:9px 11px;border-radius:12px;background:rgba(255,204,0,.12);border:1.5px solid rgba(255,204,0,.6);font-size:12.5px;line-height:1.5">
+      <span style="font-size:16px">⬆️</span><span><b style="color:#FFD23F">משחק במסגרת צהובה = ${esc(p.name)} שיחק בשנתון מעליו</b>, במדי קבוצה בוגרת יותר של המועדון. השנתון והקבוצה כתובים על המשחק. המשחקים האלה לא נספרים באחוז הדקות של הקבוצה שלו.</span></div>` : ''}
     ${S.ui.allView ? `<div style="display:flex;flex-direction:column;gap:4px">${gs.map((x) => gameTile(p, x.g, x.gp)).join('')}</div>`
       : `<div class="grid2" style="gap:6px;align-items:start">${col('ליגה', league)}${col('גביע', cup)}</div>`}
   </div>`;
