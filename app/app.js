@@ -367,10 +367,17 @@ function ourName(g) {
   return _ourName[k];
 }
 
+// games a player played for another team of his club (an older age group): the team, and the age group of that game
+const playedFor = (p, g) => { const x = S.gp.find((r) => r.game_id === g.id && r.player_id === p.id); return (x && x.played_for) || null; };
+const AGE_ORDER = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'", 'טרום'];
+const ageOfText = (t) => { t = String(t || '').replace(/[׳’]/g, "'"); return AGE_ORDER.find((a) => t.includes(a)) || (/נוער/.test(t) ? 'נוער' : null); };
+const playedUp = (p, g) => { const a = ageOfText(g.competition_name), mine = p.age_group || ageOfText(p.league_name);
+  return !!(playedFor(p, g) && a && mine && AGE_ORDER.indexOf(a) < AGE_ORDER.indexOf(mine)) && a; };
 function perspective(p, g) {
   const tid = g.season_id === p.current_season_id && p.ifa_team_id ? p.ifa_team_id : g.ifa_team_id;
   const on = tid != null && ourName({ season_id: g.season_id, ifa_team_id: tid });
-  const home = on ? g.home_team === on : (g.home_team === p.team_name || (g.home_team && p.team_name && g.home_team.startsWith(p.team_name)));
+  const pf = playedFor(p, g);   // he played for another team in this game (e.g. a year older)
+  const home = pf ? (g.home_team || '').trim() === pf : on ? g.home_team === on : (g.home_team === p.team_name || (g.home_team && p.team_name && g.home_team.startsWith(p.team_name)));
   const ours = home ? g.home_score : g.away_score, theirs = home ? g.away_score : g.home_score;
   const res = ours == null ? null : ours > theirs ? 'W' : ours < theirs ? 'L' : 'D';
   return { home, opp: home ? g.away_team : g.home_team, ours, theirs, res };
@@ -1173,7 +1180,11 @@ function gameTile(p, g, gp) {
   const v = perspective(p, g), up = g.status !== 'final' && g.game_date >= todayIso();
   const noRes = !up && g.home_score == null;
   const comp = g.competition === 'cup' ? 'גביע' : 'ליגה';
-  return `<button class="card" data-act="game" data-p="${p.id}" data-g="${g.id}" style="width:100%;text-align:right;padding:6px 8px;display:flex;flex-direction:column;gap:2px;border-radius:10px;${up ? 'border-style:dashed;border-color:rgba(200,240,60,.35);background:transparent' : ''}">
+  const pf = playedFor(p, g), older = playedUp(p, g);
+  // played for an older age group: a clear, see-through yellow tile with what it was
+  const upStyle = older ? 'background:rgba(255,204,0,.16);border:1.5px solid rgba(255,204,0,.75);box-shadow:0 0 0 3px rgba(255,204,0,.10)' : '';
+  return `<button class="card" data-act="game" data-p="${p.id}" data-g="${g.id}" style="width:100%;text-align:right;padding:6px 8px;display:flex;flex-direction:column;gap:2px;border-radius:10px;${up ? 'border-style:dashed;border-color:rgba(200,240,60,.35);background:transparent;' : ''}${upStyle}">
+    ${pf ? `<div style="font-size:10.5px;font-weight:800;color:${older ? '#FFD23F' : 'var(--muted)'}">${older ? `⬆️ שנתון מעל · ${esc(older)}` : `במדי ${esc(pf)}`}</div>` : ''}
     <div style="display:flex;justify-content:space-between;gap:4px;font-size:12px"><span class="ell" style="font-weight:700">${esc(v.opp)}</span><span class="muted" style="font-size:11px;flex-shrink:0">יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}</span></div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
       ${up ? `<span class="pill up">${g.kickoff_time ? g.kickoff_time.slice(0, 5) : 'קרוב'}</span>` : noRes ? '<span class="pill" style="opacity:.7">ללא תוצאה</span>' : `<span class="pill ${v.res}">${v.ours}:${v.theirs}</span>`}
@@ -1183,7 +1194,10 @@ function gameTile(p, g, gp) {
 
 async function tabGames(p) {
   const sid = curSid(p), cx = seasonCtx(p, sid);
-  const gs = teamGames(p, sid).map((g) => ({ g, gp: S.gp.find((x) => x.game_id === g.id && x.player_id === p.id) }));
+  const tg = teamGames(p, sid);
+  const other = S.games.filter((g) => g.season_id === (cx.sid ?? sid) && !tg.some((t) => t.id === g.id) && playedFor(p, g));
+  const gs = tg.concat(other).sort((a, b) => (a.game_date + (a.kickoff_time || '')).localeCompare(b.game_date + (b.kickoff_time || '')))
+    .map((g) => ({ g, gp: S.gp.find((x) => x.game_id === g.id && x.player_id === p.id) }));
   const league = gs.filter((x) => x.g.competition !== 'cup'), cup = gs.filter((x) => x.g.competition === 'cup');
   const col = (title, list) => `<div style="display:flex;flex-direction:column;gap:4px"><p class="sec">${title}</p>${list.map((x) => gameTile(p, x.g, x.gp)).join('') || '<div class="muted" style="font-size:12px">אין משחקים</div>'}</div>`;
   const past = !cx.current ? `<div class="card" style="padding:12px 14px;font-size:14px">${esc(cx.row?.team_name || '')} · <span class="muted">${esc(cx.row?.league_name || '')}</span>${!gs.length ? '<div class="muted" style="font-size:13px;margin-top:6px">אין באתר ההתאחדות לוח משחקים לעונה זו' + (cx.row?.backfilled_at ? '' : ' (הנתונים בטעינה)') + '</div>' : ''}</div>` : '';

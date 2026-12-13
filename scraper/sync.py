@@ -260,7 +260,8 @@ class Sync:
                     if row.game_id not in known or not known[row.game_id]["details_complete"]:
                         wanted.setdefault(row.game_id, {"team_id": p.get("ifa_team_id"),
                                                         "competition": "cup" if row.is_cup else "league",
-                                                        "competition_name": row.competition_name})
+                                                        "competition_name": row.competition_name,
+                                                        "player_ifa": p["ifa_player_id"]})
         return wanted
 
     def sync_games(self) -> None:
@@ -274,7 +275,16 @@ class Sync:
         if not g.game_date:
             return
         team_id = ctx.get("team_id")
-        our_side = "home" if g.home_team_id == team_id else "guest" if g.away_team_id == team_id else None
+        # a game from the player's own games list that is not his team's: he played for another team of the club
+        # (an older age group, a second team). The game belongs to that team, not to his team's schedule.
+        pifa = ctx.get("player_ifa")
+        if pifa and team_id not in (g.home_team_id, g.away_team_id):
+            mine = next((p for p in self.players if p.get("ifa_team_id") == team_id), None)
+            nm = ((mine or {}).get("team_name") or "").strip()
+            if not (nm and nm in ((g.home_team or "").strip(), (g.away_team or "").strip())):
+                me = next((x for x in g.players if x.ifa_player_id == pifa), None)
+                if me:
+                    team_id = g.home_team_id if me.side == "home" else g.away_team_id
         played_out = g.home_score is not None and (
             g.game_date < self.today or
             (g.game_date == self.today and g.kickoff and
@@ -347,10 +357,14 @@ class Sync:
             if nm and nm in (g.home_team.strip(), g.away_team.strip()):
                 sides.add(team_id)
         for p in self.players:
-            if p.get("ifa_team_id") not in sides:
+            gp = by_ifa.get(p["ifa_player_id"])
+            if p.get("ifa_team_id") not in sides and gp is None:
                 continue
             p_team = p["ifa_team_id"]
-            gp = by_ifa.get(p["ifa_player_id"])
+            played_for = None
+            if p_team not in sides:   # he is listed in this game with another team (e.g. a year older)
+                p_team = g.home_team_id if gp.side == "home" else g.away_team_id
+                played_for = (g.home_team if gp.side == "home" else g.away_team).strip()
             length = self.game_length(p.get("ifa_league_id"))
             if gp is None:
                 status_p, mins, m_in, m_out, shirt, cap, events = "not_in_squad", 0, None, None, None, False, []
@@ -367,7 +381,7 @@ class Sync:
                      "is_captain": cap, "minute_in": m_in, "minute_out": m_out, "minutes": mins, "goals": goals,
                      "yellow_cards": sum(1 for k, _ in events if k == "yellow"),
                      "red_cards": sum(1 for k, _ in events if k in ("red", "second_yellow")),
-                     "updated_at": datetime.utcnow().isoformat()}
+                     "played_for": played_for, "updated_at": datetime.utcnow().isoformat()}
             self.db.upsert("game_players", gprow, "game_id,player_id", returning=False)
             if shirt and shirt != p.get("shirt_number"):
                 self.db.update("players", f"id=eq.{p['id']}", {"shirt_number": shirt})
@@ -376,6 +390,8 @@ class Sync:
             fresh = g.game_date >= self.today - timedelta(days=1) and game_after_added(p, g.game_date, g.kickoff)
             inserted = self.save_events(game_row_id, p["id"], events)
             home_side = g.home_team_id == p_team or (p_team not in (g.home_team_id, g.away_team_id) and g.home_team.strip() == (p.get("team_name") or "").strip())
+            if played_for:
+                home_side = gp.side == "home"
             opp = g.away_team if home_side else g.home_team
             # "הפועל עכו נגד בית\"ר חיפה": the agent sees which team the player is in and who they play
             vs = f"{(g.home_team if home_side else g.away_team).strip()} נגד {opp}"
