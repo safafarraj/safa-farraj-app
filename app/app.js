@@ -371,6 +371,8 @@ function ourName(g) {
 const playedFor = (p, g) => { const x = S.gp.find((r) => r.game_id === g.id && r.player_id === p.id); return (x && x.played_for) || null; };
 const AGE_ORDER = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'", 'טרום'];
 const ageOfText = (t) => { t = String(t || '').replace(/[׳’]/g, "'"); return AGE_ORDER.find((a) => t.includes(a)) || (/נוער/.test(t) ? 'נוער' : null); };
+// a player with a minutes commitment in a current contract (the contracts in his page)
+const hasMinutesCommit = (p) => (S.contractsAll || []).some((c) => c.player_id === p.id && c.minutes_commitment_pct != null && +c.minutes_commitment_pct > 0 && (!c.end_date || c.end_date >= todayIso()));
 const playedUp = (p, g) => { const a = ageOfText(g.competition_name), mine = p.age_group || ageOfText(p.league_name);
   return !!(playedFor(p, g) && a && mine && AGE_ORDER.indexOf(a) < AGE_ORDER.indexOf(mine)) && a; };
 function perspective(p, g) {
@@ -1206,7 +1208,7 @@ async function tabGames(p) {
     <button class="btn2" data-act="toggleView">${S.ui.allView ? 'ליגה וגביע בנפרד' : 'תצוגה מאוחדת'}</button>
     <div class="muted" style="font-size:11px">משחקים קרובים מסומנים במסגרת מקווקוות · לחיצה על משחק לפרטים</div>
     ${gs.some((x) => playedUp(p, x.g)) ? `<div style="display:flex;gap:8px;align-items:flex-start;padding:9px 11px;border-radius:12px;background:rgba(255,204,0,.12);border:1.5px solid rgba(255,204,0,.6);font-size:12.5px;line-height:1.5">
-      <span style="font-size:16px">⬆️</span><span><b style="color:#FFD23F">משחק במסגרת צהובה = ${esc(p.name)} שיחק בשנתון מעליו</b>, במדי קבוצה בוגרת יותר של המועדון. השנתון והקבוצה כתובים על המשחק. המשחקים האלה לא נספרים באחוז הדקות של הקבוצה שלו.</span></div>` : ''}
+      <span style="font-size:16px">⬆️</span><span><b style="color:#FFD23F">משחק במסגרת צהובה = משחק בשנתון מעל</b>${hasMinutesCommit(p) ? '. משחקים אלה לא נספרים באחוז הדקות שבהתחייבות.' : ''}</span></div>` : ''}
     ${S.ui.allView ? `<div style="display:flex;flex-direction:column;gap:4px">${gs.map((x) => gameTile(p, x.g, x.gp)).join('')}</div>`
       : `<div class="grid2" style="gap:6px;align-items:start">${col('ליגה', league)}${col('גביע', cup)}</div>`}
   </div>`;
