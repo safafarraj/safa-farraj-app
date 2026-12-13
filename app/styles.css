@@ -404,3 +404,5 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .ysel .ychev{position:absolute;left:14px;pointer-events:none;color:var(--muted)}
 
 .pedit{width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(10,14,20,.72);color:inherit;font-size:15px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+
+.mshare{position:absolute;top:8px;left:8px;width:34px;height:34px;border-radius:17px;border:0;background:rgba(12,23,18,.85);color:#fff;display:grid;place-items:center;padding:0}

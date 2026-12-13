@@ -1890,7 +1890,7 @@ async function tabMedia(p) {
       ${cap(x) ? `<span class="mcap ell">${esc(cap(x))}</span>` : ''}</button>`;
   };
   // the tile with its "⋯" (move to another section / game); a tile of several clips has none – open it and move each
-  const wrap = (inner, id) => `<div class="mwrap">${inner}${id ? `<button class="mmore" data-act="editMedia" data-id="${id}" aria-label="העברה">⋯</button>` : ''}</div>`;
+  const wrap = (inner, id) => `<div class="mwrap">${inner}${id ? `<button class="mmore" data-act="editMedia" data-id="${id}" aria-label="העברה">⋯</button><button class="mshare" data-act="shareMedia" data-id="${id}" aria-label="שיתוף">${SHARE_ICON}</button>` : ''}</div>`;
   // several clips from the same game = one tile (tap → that game's clips); side by side only different games
   const byGame = (list) => { if ((S.ui.mediaSec || 'video') === 'video' && (S.ui.mediaKind || 'שער') === 'פעולה טובה') return list.map((x) => [x]);   // good actions: every clip on its own
     const m = new Map(); for (const x of list) { const k = x.game_id ? 'g' + x.game_id : 'one' + x.id; /* grouped only when a specific game was chosen */ m.set(k, [...(m.get(k) || []), x]); } return [...m.values()]; };
@@ -2109,7 +2109,7 @@ actions.openMediaGroup = (el) => {
   const x0 = list[0], vid = list.filter((x) => x.media_type === 'video').length;
   const m = modal(`<div class="num" style="font-size:24px;line-height:1.2">${esc(x0.game_description || 'לא ממשחק מסוים')}</div>
     <div class="muted" style="margin-top:-6px;font-size:13px">${vid ? `${vid} ${vid === 1 ? 'סרטון' : 'סרטונים'}` : ''}${vid && list.length - vid ? ' · ' : ''}${list.length - vid ? `${list.length - vid} תמונות` : ''}</div>
-    <div class="grid2">${list.map((x) => { const u = esc(S.ui.mediaUrls[x.id] || ''); return `<div class="mwrap"><button data-act="openMedia" data-id="${x.id}" class="mtile">${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>` : `<img src="${u}" alt="">`}</button><button class="mmore" data-act="editMedia" data-id="${x.id}" aria-label="העברה">⋯</button></div>`; }).join('')}</div>
+    <div class="grid2">${list.map((x) => { const u = esc(S.ui.mediaUrls[x.id] || ''); return `<div class="mwrap"><button data-act="openMedia" data-id="${x.id}" class="mtile">${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>` : `<img src="${u}" alt="">`}</button><button class="mmore" data-act="editMedia" data-id="${x.id}" aria-label="העברה">⋯</button><button class="mshare" data-act="shareMedia" data-id="${x.id}" aria-label="שיתוף">${SHARE_ICON}</button></div>`; }).join('')}</div>
     <button class="btn" data-close>סגירה</button>`);
   m.querySelectorAll('[data-act=openMedia],[data-act=editMedia]').forEach((b) => b.addEventListener('click', () => m.remove()));
 };
@@ -2150,6 +2150,43 @@ actions.editMedia = (el) => {
     render();
   };
 };
+// ---- sharing one photo / clip: the phone's share sheet (WhatsApp, mail, messages, AirDrop…) with the file itself
+const SHARE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+async function mediaFile(x) {
+  const c = (S.ui.mediaFiles = S.ui.mediaFiles || {});
+  if (c[x.id]) return c[x.id];
+  return (c[x.id] = (async () => {
+    let url = S.ui.mediaUrls?.[x.id];
+    if (!url) { const { data } = await sb.storage.from('media').createSignedUrl(x.file_path, 3600); url = data?.signedUrl; }
+    const r = await fetch(url); if (!r.ok) throw new Error('download');
+    const blob = await r.blob(), p = playerById(x.player_id);
+    const ext = (x.file_path.split('.').pop() || (x.media_type === 'video' ? 'mp4' : 'jpg')).toLowerCase();
+    const name = `${(p ? p.name : 'player').replace(/[\\/:*?"<>|]/g, '')}${x.action_type ? ' - ' + x.action_type : ''}.${ext}`;
+    return new File([blob], name, { type: blob.type || (x.media_type === 'video' ? 'video/mp4' : 'image/jpeg') });
+  })().catch((e) => { delete c[x.id]; throw e; }));
+}
+actions.shareMedia = async (el) => {
+  const x = S.ui.mediaItems?.[el.dataset.id]; if (!x) return;
+  const p = playerById(x.player_id), title = `${p ? p.name : ''}${x.action_type ? ' · ' + x.action_type : ''}`;
+  const ready = S.ui.mediaFiles && S.ui.mediaFiles[x.id];
+  const label = el.innerHTML; el.disabled = true;
+  if (!ready || !el.dataset.ok) el.innerHTML = '⏳';
+  let file;
+  try { file = await mediaFile(x); } catch { el.disabled = false; el.innerHTML = label; return toast('לא הצלחתי להוריד את הקובץ. נסה שוב.'); }
+  el.disabled = false; el.innerHTML = label;
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); return; }
+    catch (e) {
+      if (e && e.name === 'AbortError') return;   // closed the share sheet
+      // the download took a moment and the phone no longer counts it as a tap: one more tap opens the sheet
+      el.dataset.ok = '1'; return toast('הקובץ מוכן – לחץ שוב על השיתוף');
+    }
+  }
+  // no share sheet (a computer): save the file instead
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  toast('הקובץ נשמר – אפשר לצרף אותו לוואטסאפ או למייל');
+};
 // a photo or video opened in a window, with the game it is from underneath
 actions.openMedia = (el) => {
   const x = S.ui.mediaItems?.[el.dataset.id]; if (!x) return;
@@ -2171,9 +2208,11 @@ actions.openMedia = (el) => {
       ? `<video src="${u}" controls playsinline autoplay style="width:100%;max-height:60vh;border-radius:14px;background:#000"></video>`
       : `<img src="${u}" alt="" style="width:100%;max-height:60vh;object-fit:contain;border-radius:14px;background:#000">`}
     ${info}
+    <button class="btn" data-act="shareMedia" data-id="${x.id}" style="display:flex;gap:8px;align-items:center;justify-content:center">${SHARE_ICON} שיתוף – וואטסאפ, מייל ועוד</button>
     <button class="btn2" data-del style="color:#FF8A80">מחיקה</button>
     <button class="btn" data-close>סגירה</button>`);
   m.querySelector('[data-go]')?.addEventListener('click', () => m.remove());
+  mediaFile(x).catch(() => {});   // ready in advance: the share sheet then opens at once
   m.querySelector('[data-del]').onclick = async () => {
     if (!confirm(`למחוק ${x.media_type === 'video' ? 'את הסרטון' : 'את התמונה'}? אי אפשר לשחזר.`)) return;
     const { error } = await sb.from('media').delete().eq('id', x.id);
