@@ -3,6 +3,21 @@
 // GET ?t=<token>&img=1      -> the profile photo itself (for the WhatsApp link preview)
 // Only what the agent chose to share is returned, and only for a valid (unguessable) token.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
+
+// WhatsApp shows no picture in the link preview when the image is too small (the IFA photo is 240×305)
+// or too heavy: every preview photo is served as a JPEG 600–1000 px wide, under ~300 KB.
+async function previewJpeg(bytes: Uint8Array): Promise<Uint8Array | null> {
+  try {
+    const img = await Image.decode(bytes) as Image;
+    const w = Math.min(1000, Math.max(600, img.width));
+    if (img.width !== w) img.resize(w, Image.RESIZE_AUTO);
+    if (img.height > 1300) img.crop(0, Math.round((img.height - 1300) / 3), img.width, 1300);
+    for (const q of [85, 75, 65]) { const out = await img.encodeJPEG(q); if (out.length < 300_000) return out; }
+    return await img.encodeJPEG(55);
+  } catch (_) { return null; }
+}
+const jpeg = (b: Uint8Array) => new Response(b, { headers: { ...cors, "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=3600" } });
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS" };
@@ -24,20 +39,15 @@ Deno.serve(async (req) => {
   if (error || !p) return new Response("not found", { status: 404, headers: cors });
 
   if (url.searchParams.get("img")) {
-    // the agent's own photo from storage; otherwise the IFA photo
-    if (p.photo_path) {
-      const { data: f } = await admin.storage.from("media").download(p.photo_path);
-      if (f) return new Response(f, { headers: { ...cors, "Content-Type": f.type || "image/jpeg", "Cache-Control": "public, max-age=3600" } });
-    }
-    {  // the copy of the IFA photo that the sync keeps in storage
-      const { data: f } = await admin.storage.from("media").download(`ifa/${p.player_id}.jpg`);
-      if (f) return new Response(f, { headers: { ...cors, "Content-Type": f.type || "image/jpeg", "Cache-Control": "public, max-age=3600" } });
-    }
-    if (p.ifa_photo) {
-      try {
-        const r = await fetch(p.ifa_photo, { headers: { "User-Agent": "Mozilla/5.0" } });
-        if (r.ok) return new Response(r.body, { headers: { ...cors, "Content-Type": r.headers.get("content-type") || "image/jpeg", "Cache-Control": "public, max-age=3600" } });
-      } catch { /* fall through */ }
+    // the agent's own photo from storage; otherwise the copy of the IFA photo the sync keeps; otherwise the IFA site
+    const sources: (() => Promise<Uint8Array | null>)[] = [
+      async () => { if (!p.photo_path) return null; const { data: f } = await admin.storage.from("media").download(p.photo_path); return f ? new Uint8Array(await f.arrayBuffer()) : null; },
+      async () => { const { data: f } = await admin.storage.from("media").download(`ifa/${p.player_id}.jpg`); return f ? new Uint8Array(await f.arrayBuffer()) : null; },
+      async () => { if (!p.ifa_photo) return null; try { const r = await fetch(p.ifa_photo, { headers: { "User-Agent": "Mozilla/5.0" } }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; } },
+    ];
+    for (const get of sources) {
+      const raw = await get(); if (!raw || raw.length < 500) continue;
+      return jpeg((await previewJpeg(raw)) || raw);
     }
     return new Response("no photo", { status: 404, headers: cors });
   }
