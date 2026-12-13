@@ -212,39 +212,64 @@ class Alerts:
                 ready = self.today.isoformat() >= last and not pending
             if not ready:
                 continue
-            lines = []
-            for p in players:
-                pg = [g for g in games if p["ifa_team_id"] in (g.get("team_ids") or [g["ifa_team_id"]])]
-                if not pg:
-                    lines.append(f"{p['name']}: אין משחק השבוע")
-                    continue
-                gps = {r["game_id"]: r for r in self.db.select(
-                    "game_players", f"player_id=eq.{p['id']}&game_id=in.({','.join(str(g['id']) for g in pg)})&select=*")}
-                parts = []
-                for g in pg:
-                    home = g["home_team"] == p.get("team_name") or (g["home_team"] or "").startswith(p.get("team_name") or "~")
+            # one line per game: the players in it, each with his minutes, then the result
+            #   "סלים עדוי (80') ⚽, פואד סאלח (↓47') · 2:1 מול מכבי חיפה (בית)"
+            pids = ",".join(str(p["id"]) for p in players)
+            week_ids = [g["id"] for g in games]
+            gps = self.db.select("game_players", f"player_id=in.({pids})&game_id=in.({','.join(map(str, week_ids))})&select=*") if week_ids else []
+            # games he played for another team of the club (e.g. a year older) are not in his team's list
+            up = [r for r in self.db.select("game_players", f"player_id=in.({pids})&played_for=not.is.null&select=*") if r["game_id"] not in week_ids]
+            if up:
+                extra_games = self.db.select("games", f"id=in.({','.join(str(r['game_id']) for r in up)})&game_date=gte.{monday}&game_date=lte.{sunday}&select=*")
+                games = sorted(games + extra_games, key=lambda g: (g["game_date"], g.get("kickoff_time") or ""))
+                gps += [r for r in up if r["game_id"] in {g["id"] for g in extra_games}]
+            by = {(r["game_id"], r["player_id"]): r for r in gps}
+
+            def who(p: dict, r: dict | None) -> str:
+                if not r or r["status"] == "not_in_squad":
+                    txt = "לא בסגל"
+                elif r["status"] == "bench":
+                    txt = "ספסל"
+                elif r["status"] == "played":
+                    txt = "שיחק"
+                elif r["status"] == "sub_in":
+                    txt = f"↑{r['minute_in']}'" + (f" ↓{r['minute_out']}'" if r.get("minute_out") else "")
+                else:  # started
+                    txt = f"↓{r['minute_out']}'" if r.get("minute_out") else f"{r['minutes']}'"
+                return f"{p['name']} ({txt})" + (" " + "⚽" * int(r["goals"]) if r and r.get("goals") else "")
+
+            lines, seen = [], set()
+            for g in games:
+                sides: dict[bool, list] = {}
+                for p in players:
+                    r = by.get((g["id"], p["id"]))
+                    if r and r.get("played_for"):
+                        home = (g["home_team"] or "").strip() == r["played_for"]
+                    elif p["ifa_team_id"] in (g.get("team_ids") or [g["ifa_team_id"]]):
+                        home = g["home_team"] == p.get("team_name") or (g["home_team"] or "").startswith(p.get("team_name") or "~")
+                    else:
+                        continue
+                    sides.setdefault(home, []).append((p, r))
+                    seen.add(p["id"])
+                for home, ps in sides.items():
                     opp = g["away_team"] if home else g["home_team"]
+                    where = "בית" if home else "חוץ"
+                    upmark = "⬆️ " if any(r and r.get("played_for") for _, r in ps) else ""
                     if not_played(g):
-                        parts.append(f"מול {opp} ({'בית' if home else 'חוץ'}): " + ("ייתכן שלא התקיים" if (g.get("site_note") or "").startswith("⚠️") else "המשחק בוטל / נדחה"))
+                        res = f"מול {opp} ({where}): " + ("ייתכן שלא התקיים" if (g.get("site_note") or "").startswith("⚠️") else "המשחק בוטל / נדחה")
+                        lines.append(f"{', '.join(p['name'] for p, _ in ps)} · {res}")
                         continue
+                    names = ", ".join(who(p, r) for p, r in ps)
                     if g["home_score"] is None:
-                        r = gps.get(g["id"])
-                        if g["status"] == "final" and r:  # children league: no result on the site
-                            role = ("לא בסגל" if r["status"] == "not_in_squad" else "ספסל" if r["status"] == "bench"
-                                    else "שיחק" if r["status"] == "played" else f"{r['minutes']} דק'")
-                            extra = (f", ⚽ {r['goals']} שערים" if r["goals"] > 1 else ", ⚽ שער") if r.get("goals") else ""
-                            parts.append(f"מול {opp} ({'בית' if home else 'חוץ'}), ללא תוצאה, {role}{extra}")
-                        else:
-                            parts.append(f"מול {opp}: אין תוצאה עדיין")
-                        continue
-                    ours, theirs = (g["home_score"], g["away_score"]) if home else (g["away_score"], g["home_score"])
-                    r = gps.get(g["id"])
-                    role = ("לא בסגל" if not r or r["status"] == "not_in_squad" else "ספסל" if r["status"] == "bench"
-                            else f"{r['minutes']} דק'")
-                    extra = (f", ⚽ {r['goals']} שערים" if r["goals"] > 1 else ", ⚽ שער") if r and r.get("goals") else ""
-                    parts.append(f"{ours}:{theirs} מול {opp} ({'בית' if home else 'חוץ'}), {role}{extra}")
-                lines.append(f"{p['name']}: " + " | ".join(parts))
-            ids = [g["id"] for g in games if any(p["ifa_team_id"] in (g.get("team_ids") or [g["ifa_team_id"]]) for p in players)]
+                        res = f"מול {opp} ({where}), ללא תוצאה" if g["status"] == "final" else f"מול {opp}: אין תוצאה עדיין"
+                    else:
+                        ours, theirs = (g["home_score"], g["away_score"]) if home else (g["away_score"], g["home_score"])
+                        res = f"{ours}:{theirs} מול {opp} ({where})"
+                    lines.append(f"{upmark}{names} · {res}")
+            for p in players:
+                if p["id"] not in seen:
+                    lines.append(f"{p['name']}: אין משחק השבוע")
+            ids = [g["id"] for g in games]
             self.notify("weekly_summary", f"🗓️ סיכום שבועי · {label}", "\n".join(lines), dedupe, {"kind": aud, "agent_id": agent}, "/", {"game_ids": ids})
 
 

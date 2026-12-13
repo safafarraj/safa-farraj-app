@@ -3122,6 +3122,28 @@ route(/^\/windows$/, async () => {
 });
 
 // ---------------------------------------------------------------- alerts
+// day / week digests: the game-page link right next to each line (not a list of links under all the lines)
+function digestBody(n) {
+  if (!['day_eve', 'day_morning', 'weekly_summary'].includes(n.kind) || !n.body) return '';
+  const gs = (n.payload?.game_ids || []).map((id) => S.games.find((g) => g.id === id)).filter(Boolean);
+  if (!gs.length) return '';
+  const used = ((digestBody.used = digestBody.used || {})[n.id] = []);
+  const tr = (x) => String(x || '').trim();
+  const link = (g) => { used.push(g.id); return ` <span class="gchip" data-go="#/game/${g.id}" style="display:inline-block;padding:1px 8px;margin:0 2px;font-size:12px;vertical-align:1px">לדף המשחק ›</span>`; };
+  return n.body.split('\n').map((line) => {
+    if (n.kind !== 'weekly_summary') {   // "18:35 · home – away · names"
+      const g = gs.find((x) => line.includes(`${tr(x.home_team)} – ${tr(x.away_team)}`));
+      return esc(line) + (g ? link(g) : '');
+    }
+    // "סלים עדוי (80') ⚽, פואד סאלח (↓47') · 2:1 מול מכבי חיפה (בית)": one game per line, its link after it;
+    // ↑ came on (green), ↓ went off (red)
+    const arrows = (t) => t.replace(/↑(\d+)(?=&#39;)/g, `${ARROW_IN}$1`).replace(/↓(\d+)(?=&#39;)/g, `${ARROW_OUT}$1`);
+    const m = line.match(/מול (.+?)(?: \(|:|,)/); const opp = m && tr(m[1]);
+    const cands = opp ? gs.filter((x) => tr(x.home_team) === opp || tr(x.away_team) === opp) : [];
+    const g = cands.find((x) => !used.includes(x.id)) || cands[0];
+    return arrows(esc(line)) + (g ? link(g) : '');
+  }).join('\n');
+}
 function alertCard(n) {
   const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)', day_eve: 'var(--lime)', day_morning: 'var(--lime)', window: '#F5C542' }[n.kind] || 'var(--lime)';
   const when = new Date(n.scheduled_for || n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -3129,7 +3151,7 @@ function alertCard(n) {
   const inner = `<span class="dot" style="background:${color}"></span>
     <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="display:flex;justify-content:space-between;font-size:12px" class="muted">${/שער/.test(n.title) && n.kind === 'event' && !/עצמי/.test(n.title)
       ? `<b style="font-size:15px;font-weight:900;color:var(--lime)">${esc(n.title)}</b>` : `<b>${esc(n.title)}</b>`}<span>${when}</span></span>
-    <span style="font-size:14px;line-height:1.45;white-space:pre-line">${esc(n.body || '')}</span>
+    <span style="font-size:14px;line-height:1.45;white-space:pre-line">${digestBody(n) || esc(n.body || '')}</span>
     ${ext ? `<span class="ext-link">🔗 לפרסום המלא באתר ←</span>` : ''}</span>`;
   const st = `width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;color:inherit;text-decoration:none;${n.read_at ? 'opacity:.75' : ''}`;
   // publications from another site open the publication itself
@@ -3137,7 +3159,10 @@ function alertCard(n) {
   // day / week digests list several games: one button per game opens its game screen
   const gids = ['day_eve', 'day_morning', 'weekly_summary'].includes(n.kind) ? (n.payload?.game_ids || []) : [];
   const gs = gids.map((id) => S.games.find((g) => g.id === id)).filter(Boolean);
-  const chips = gs.length ? `<span class="gchips">${gs.map((g) => `<span class="gchip" data-go="#/game/${g.id}">${esc(g.home_team)} – ${esc(g.away_team)} ›</span>`).join('')}</span>` : '';
+  // games a line could not be matched to still get a button at the end
+  const shown = new Set((digestBody.used || {})[n.id] || []);
+  const rest = gs.filter((g) => !shown.has(g.id));
+  const chips = rest.length ? `<span class="gchips">${rest.map((g) => `<span class="gchip" data-go="#/game/${g.id}">${esc(g.home_team)} – ${esc(g.away_team)} ›</span>`).join('')}</span>` : '';
   const single = n.kind === 'report' && !/^\/g\//.test(n.url || '') && n.payload?.ifa_game_id ? `/g/${n.payload.ifa_game_id}` : n.url;
   return `<div class="card" role="button" data-go="#${esc(single || '/')}" style="${st};cursor:pointer">${inner.replace(/<\/span>$/, chips + '</span>')}</div>`;
 }
