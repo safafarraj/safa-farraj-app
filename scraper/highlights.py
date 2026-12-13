@@ -78,7 +78,7 @@ def intro_image(path: str, prof: dict, player: dict, photo: bytes | None) -> Non
     year = (player.get("birth_date") or "")[:4] or (player.get("birth_month_year") or "")[-4:]
     lines = [
         (name, FONT_B, 84, WHITE),
-        (prof.get("pos_long") or prof.get("pos_short") or "", FONT_B, 46, LIME),
+        (f"{prof['pos_long']} ({prof['pos_short']})" if prof.get("pos_long") and prof.get("pos_short") else prof.get("pos_long") or prof.get("pos_short") or "", FONT_B, 46, LIME),
         (prof.get("team_en") or "", FONT_B, 40, WHITE),
         (prof.get("league_en") or "", FONT, 32, MUTED),
         (" · ".join(x for x in [year and f"Born {year}", prof.get("nationality_en")] if x), FONT, 34, MUTED),

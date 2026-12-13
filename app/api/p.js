@@ -32,7 +32,7 @@ module.exports = async (req, res) => {
     p.nationality && ['🌍', `${esc(p.nationality)} ${esc(p.flag || '')}`],
     born && ['📅', esc(born)],
     p.team && ['🔰', `${esc(p.team)}${p.league ? ` (${esc(p.league)})` : ''}`],
-    p.pos_short && ['📍', esc(p.pos_short)],
+    (p.pos_long || p.pos_short) && ['📍', esc(p.pos_long && p.pos_short ? `${p.pos_long} (${p.pos_short})` : p.pos_long || p.pos_short)],
     p.height_cm && ['📏', `${(p.height_cm / 100).toFixed(2)}m`],
     p.weight_kg && ['⚖️', `${esc(p.weight_kg)}kg`],
     p.foot && ['🦶', `${esc(p.foot)} Foot`],

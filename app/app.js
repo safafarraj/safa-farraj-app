@@ -1586,7 +1586,7 @@ function profileText(p, f, token) {
     f.nationality_en && `🌍 ${f.nationality_en} ${f.flag || ''}`.trim(),
     born && `📅 ${born}`,
     f.team_en && `🔰 ${f.team_en}${f.league_en ? ` (${f.league_en})` : ''}`,
-    f.pos_short && `📍 ${f.pos_short}`,
+    (f.pos_long || f.pos_short) && `📍 ${f.pos_long && f.pos_short ? `${f.pos_long} (${f.pos_short})` : f.pos_long || f.pos_short}`,   // "Right Winger (RW)"
     f.height_cm && `📏 ${(f.height_cm / 100).toFixed(2)}m`,
     f.weight_kg && `⚖️ ${f.weight_kg}kg`,
     f.foot_en && `🦶 ${f.foot_en} Foot`,
