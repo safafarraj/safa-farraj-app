@@ -415,7 +415,7 @@ class Sync:
         return self.db.insert_ignore("game_events", new_rows, "game_id,player_id,event_type,minute")
 
     # ------------------------------------------------------------------
-    EVENT_TITLES = {"goal": "⚽ שער!", "penalty_goal": "⚽ שער מפנדל!", "own_goal": "שער עצמי",
+    EVENT_TITLES = {"goal": "⚽ שער! ⚽", "penalty_goal": "⚽ שער מפנדל! ⚽", "own_goal": "שער עצמי",
                     "yellow": "🟨 כרטיס צהוב", "second_yellow": "🟥 צהוב שני", "red": "🟥 כרטיס אדום",
                     "sub_in": "🔄 נכנס כמחליף", "sub_out": "🔄 הוחלף"}
 

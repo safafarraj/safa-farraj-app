@@ -3109,7 +3109,8 @@ function alertCard(n) {
   const when = new Date(n.scheduled_for || n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const ext = n.payload?.link || (/^https?:\/\//.test(n.url || '') ? n.url : '');
   const inner = `<span class="dot" style="background:${color}"></span>
-    <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="display:flex;justify-content:space-between;font-size:12px" class="muted"><b>${esc(n.title)}</b><span>${when}</span></span>
+    <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="display:flex;justify-content:space-between;font-size:12px" class="muted">${/שער/.test(n.title) && n.kind === 'event' && !/עצמי/.test(n.title)
+      ? `<b style="font-size:15px;font-weight:900;color:var(--lime)">${esc(n.title)}</b>` : `<b>${esc(n.title)}</b>`}<span>${when}</span></span>
     <span style="font-size:14px;line-height:1.45;white-space:pre-line">${esc(n.body || '')}</span>
     ${ext ? `<span class="ext-link">🔗 לפרסום המלא באתר ←</span>` : ''}</span>`;
   const st = `width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;color:inherit;text-decoration:none;${n.read_at ? 'opacity:.75' : ''}`;
