@@ -26,7 +26,7 @@ module.exports = async (req, res) => {
   const title = [p.name, year, p.pos_long, `Highlights Clip${p.season ? ' ' + p.season : ''}`].filter(Boolean).join(' - ');
   const born = p.birth_date ? (() => { const [y, m, d] = p.birth_date.split('-').map(Number); return `${MONTHS[m - 1]} ${d}, ${y} (${age(p.birth_date)})`; })() : p.birth_month_year;
   const desc = [p.nationality, p.team, p.pos_short].filter(Boolean).join(' · ');
-  const img = `${FN}?t=${encodeURIComponent(t)}&img=1`;
+  const img = `https://${req.headers.host}/i/${encodeURIComponent(t)}`;   // the player's photo, from this site (the WhatsApp preview)
   const self = `https://${req.headers.host}/p/${t}`;
   const lines = [
     p.nationality && ['🌍', `${esc(p.nationality)} ${esc(p.flag || '')}`],
@@ -43,13 +43,12 @@ module.exports = async (req, res) => {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="robots" content="noindex,nofollow">
-<meta property="og:type" content="video.other">
+<meta property="og:type" content="website">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${esc(self)}">
 <meta property="og:site_name" content="${esc(p.name)}">
-${p.has_photo ? `<meta property="og:image" content="${esc(img)}"><meta name="twitter:card" content="summary_large_image">` : ''}
-<meta property="og:video" content="${esc(p.highlights)}"><meta property="og:video:type" content="video/mp4">
+${p.has_photo ? `<meta property="og:image" content="${esc(img)}"><meta property="og:image:secure_url" content="${esc(img)}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:alt" content="${esc(p.name)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(img)}">` : ''}
 <style>html,body{margin:0;height:100%;background:#000}body{display:flex;align-items:center;justify-content:center}video{width:100%;height:100%;max-height:100vh;object-fit:contain;background:#000}</style>
 </head><body><video src="${esc(p.highlights)}" controls autoplay muted playsinline preload="auto"${p.has_photo ? ` poster="${esc(img)}"` : ''}></video></body></html>`);
   }
@@ -57,12 +56,12 @@ ${p.has_photo ? `<meta property="og:image" content="${esc(img)}"><meta name="twi
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="robots" content="noindex,nofollow">
-<meta property="og:type" content="video.other">
+<meta property="og:type" content="website">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${esc(self)}">
 <meta property="og:site_name" content="${esc(p.name)}">
-${p.has_photo ? `<meta property="og:image" content="${esc(img)}"><meta name="twitter:card" content="summary_large_image">` : ''}
+${p.has_photo ? `<meta property="og:image" content="${esc(img)}"><meta property="og:image:secure_url" content="${esc(img)}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:alt" content="${esc(p.name)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(img)}">` : ''}
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b130f;color:#f2f5f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
 .wrap{max-width:560px;margin:0 auto;padding:18px 16px 40px}

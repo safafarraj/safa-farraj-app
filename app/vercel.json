@@ -54,6 +54,10 @@
     {
       "source": "/p/:t",
       "destination": "/api/p?t=:t"
+    },
+    {
+      "source": "/i/:t",
+      "destination": "/api/i?t=:t"
     }
   ]
 }
