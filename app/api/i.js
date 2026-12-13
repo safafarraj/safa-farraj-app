@@ -11,7 +11,7 @@ module.exports = async (req, res) => {
     const buf = Buffer.from(await r.arrayBuffer());
     res.setHeader('Content-Type', r.headers.get('content-type') || 'image/jpeg');
     res.setHeader('Content-Length', String(buf.length));
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');   // kept at Vercel's edge: WhatsApp gets it at once
     return res.end(buf);
   } catch (e) {
     res.statusCode = 502; return res.end();
