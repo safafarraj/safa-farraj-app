@@ -26,7 +26,7 @@ module.exports = async (req, res) => {
   const title = [p.name, year, p.pos_long, `Highlights Clip${p.season ? ' ' + p.season : ''}`].filter(Boolean).join(' - ');
   const born = p.birth_date ? (() => { const [y, m, d] = p.birth_date.split('-').map(Number); return `${MONTHS[m - 1]} ${d}, ${y} (${age(p.birth_date)})`; })() : p.birth_month_year;
   const desc = [p.nationality, p.team, p.pos_short].filter(Boolean).join(' · ');
-  const img = `https://${req.headers.host}/i/${encodeURIComponent(t)}?v=2`;   // the player's photo, from this site (the WhatsApp preview)
+  const img = p.preview || `https://${req.headers.host}/i/${encodeURIComponent(t)}?v=2`;   // the ready preview file in storage (fast for WhatsApp)   // the player's photo, from this site (the WhatsApp preview)
   const self = `https://${req.headers.host}/p/${t}`;
   const lines = [
     p.nationality && ['🌍', `${esc(p.nationality)} ${esc(p.flag || '')}`],
