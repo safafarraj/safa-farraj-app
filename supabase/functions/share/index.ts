@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
   }
 
   const videos = [];
-  for (const v of (p.videos || []).slice(0, 30)) {
+  for (const v of (p.highlights_path ? [] : (p.videos || []).slice(0, 30))) {   // with the joined video the page needs no clip links (faster for WhatsApp)
     const { data: s } = await admin.storage.from("media").createSignedUrl(v.path, 6 * 3600);
     if (s?.signedUrl) videos.push({ url: s.signedUrl, game: v.game, action: v.action, date: v.date });
   }
