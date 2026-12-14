@@ -2425,18 +2425,25 @@ const openCrest = (club) => { const src = clubCrestUrl(club); return src ? `<img
 route(/^\/openings$/, () => {
   const ages = [...new Set([...OPEN_ORDER, ...S.openings.map((o) => o.age_group)])].filter((a) => S.openings.some((o) => o.age_group === a));
   const lvlIdx = (l) => { const i = OPEN_LVL_ORDER.indexOf(l || 'אחר'); return i < 0 ? 9 : i; };
-  const table = (list) => `<div class="card" style="overflow-x:auto;padding:4px 8px"><table class="tbl"><thead><tr><th>מועדון</th><th>תפקיד</th><th>איש קשר</th><th></th></tr></thead><tbody>
+  const table = (list) => `<div style="overflow-x:auto;padding:0 8px 6px"><table class="tbl"><thead><tr><th>מועדון</th><th>תפקיד</th><th>איש קשר</th><th></th></tr></thead><tbody>
       ${list.sort((x, y) => (x.league_area || '').localeCompare(y.league_area || '', 'he') || seniorRank(x.club) - seniorRank(y.club) || (x.club || '').localeCompare(y.club || '', 'he')).map((o) => `<tr><td style="white-space:nowrap">${openCrest(o.club)}<button class="lnk" style="color:inherit;font-weight:700" data-act="editOpening" data-id="${o.id}">${esc(o.club)}</button>${o.league_area ? `<div class="muted" style="font-size:12px">${esc(o.league_area)}</div>` : ''}</td><td>${esc(o.role || '-')}</td>
         <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td>
         <td style="white-space:nowrap"><button class="lnk" style="font-size:17px;padding:4px" title="עריכה" aria-label="עריכה" data-act="editOpening" data-id="${o.id}">✏️</button><button class="lnk" style="font-size:17px;padding:4px" title="מחיקה" aria-label="מחיקה" data-act="delOpening" data-id="${o.id}">🗑️</button></td></tr>`).join('')}
     </tbody></table></div>`;
+  const FIXED_AGES = ["נערים א'", "נערים ב'", "נערים ג'", 'נוער', 'בוגרים'], FIXED_LVLS = ['על', 'לאומית'];
+  const allAges = [...new Set([...FIXED_AGES, ...ages])].sort((x, y) => OPEN_ORDER.indexOf(x) - OPEN_ORDER.indexOf(y));
+  const lvlName = (l) => l === 'אחר' ? 'ליגה אחרת' : l === 'על' ? 'ליגת על' : 'ליגה ' + l;
   shell('דרושים', `<div class="stack">
     <button class="btn" data-act="editOpening">+ דרוש חדש</button>
-    ${ages.map((a) => {
+    ${allAges.map((a) => {
       const inAge = S.openings.filter((o) => o.age_group === a);
-      const lvls = [...new Set(inAge.map((o) => o.league_level || 'אחר'))].sort((x, y) => lvlIdx(x) - lvlIdx(y));
-      return `<p class="sec">${esc(a)}</p>` + lvls.map((l) => `<div style="font-weight:700;font-size:14px;margin:6px 4px 4px">${l === 'אחר' ? 'ליגה אחרת' : l === 'על' ? 'ליגת על' : 'ליגה ' + esc(l)}</div>` + table(inAge.filter((o) => (o.league_level || 'אחר') === l))).join('');
-    }).join('') || '<div class="card muted" style="padding:14px;font-size:14px">עדיין אין דרושים. לוחצים על "+ דרוש חדש".</div>'}
+      const lvls = [...new Set([...(FIXED_AGES.includes(a) ? FIXED_LVLS : []), ...inAge.map((o) => o.league_level || 'אחר')])].sort((x, y) => lvlIdx(x) - lvlIdx(y));
+      return `<p class="sec">${esc(a)}</p>` + lvls.map((l) => {
+        const list = inAge.filter((o) => (o.league_level || 'אחר') === l);
+        return `<details class="card" style="padding:0" ${list.length ? 'open' : ''}><summary style="padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer">${esc(lvlName(l))} <span class="muted" style="font-weight:400;font-size:13px">· ${list.length === 1 ? 'דרוש אחד' : list.length ? list.length + ' דרושים' : 'אין דרושים'}</span></summary>
+          ${list.length ? table(list) : `<div style="padding:0 14px 14px"><div class="muted" style="font-size:14px;margin-bottom:8px">אין כרגע דרושים בליגה הזו.</div><button class="btn2" data-act="editOpening" data-age="${esc(a)}" data-lvl="${esc(l)}">+ דרוש ב${esc(lvlName(l))} ${esc(a)}</button></div>`}</details>`;
+      }).join('');
+    }).join('')}
     <div class="muted" style="font-size:12px">לחיצה על איש הקשר: חיוג או וואטסאפ · ✏️ עריכה · 🗑️ מחיקה</div>
   </div>`, { tab: 'openings' });
 });
@@ -2457,7 +2464,7 @@ actions.delOpening = async (el) => {
   await loadCore(); render();
 };
 actions.editOpening = async (el) => {
-  const o = S.openings.find((x) => x.id === +el.dataset.id) || {};
+  const o = S.openings.find((x) => x.id === +el.dataset.id) || (el.dataset.age ? { age_group: el.dataset.age, league_level: el.dataset.lvl } : {});
   const LT = await leagueTeams();
   const opt = (list, cur) => list.map((x) => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const OTHER = '__other';
