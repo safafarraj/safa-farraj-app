@@ -410,3 +410,4 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .modal{position:relative}
 .mx{position:sticky;top:0;align-self:flex-end;z-index:2;flex:none;width:36px;height:36px;margin-bottom:-48px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:var(--text,#fff);font-size:17px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .mx:active{background:rgba(255,255,255,.18)}
+.addfix{position:fixed;right:16px;left:90px;bottom:calc(83px + var(--safe-bottom));z-index:6;width:auto;max-width:480px;margin-inline-start:auto;box-shadow:0 6px 20px rgba(0,0,0,.45)}

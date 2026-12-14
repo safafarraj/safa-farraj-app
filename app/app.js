@@ -905,9 +905,9 @@ route(/^\/mine$/, () => {
   const groups = [...new Set(mine.map(grp))].sort((a, b) => rank(a) - rank(b));
   const cur = S.ui.group && groups.includes(S.ui.group) ? S.ui.group : groups[0];
   shell('שחקנים שלי', `<div class="stack">
-    <button class="btn" data-act="addPlayer" data-kind="mine">+ הוספת שחקן</button>
     <div class="scroll-x">${groups.map((g) => `<button class="chip ${g === cur ? 'on' : ''}" data-act="group" data-g="${esc(g)}">${esc(g)} · ${mine.filter((p) => grp(p) === g).length}</button>`).join('')}</div>
     ${mine.filter((p) => grp(p) === cur).map(playerCard).join('') || '<div class="muted">אין שחקנים.</div>'}
+    <div style="height:70px"></div><button class="btn addfix" data-act="addPlayer" data-kind="mine">+ הוספת שחקן</button>
   </div>`, { back: '#/' });
 });
 actions.tab = (el) => { location.replace(el.dataset.to); };
@@ -939,7 +939,6 @@ function playerCard(p) {
 route(/^\/tracked$/, () => {
   const tr = S.players.filter((p) => p.kind === 'tracked');
   shell('שחקנים במעקב', `<div class="stack">
-    <button class="btn" data-act="addPlayer" data-kind="tracked">+ הוספת שחקן למעקב</button>
     ${tr.length ? `<div class="grid2">${tr.map((p) => `<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:8px">
       <button data-act="quick" data-id="${p.id}" style="border:0;padding:0;background:none"><img class="photo" src="${photoSrc(p.photo_url)}" alt="פרטים מהירים" style="width:100%;height:130px;border-radius:14px"></button>
       <div style="font-weight:800;overflow-wrap:anywhere">${esc(p.name)}</div><div class="muted" style="font-size:12px;overflow-wrap:anywhere">${esc(p.team_name || '')} · ${esc(p.league_name || '')}</div>
@@ -948,6 +947,7 @@ route(/^\/tracked$/, () => {
       <button class="btn2" data-act="toMine" data-id="${p.id}" style="height:38px;font-size:13px;border-color:var(--lime);color:var(--lime)">⬆️ לשחקנים שלי</button>
       <button data-act="untrack" data-id="${p.id}" style="border:0;background:none;color:#FF7A7A;font-size:12.5px;padding:4px 0;cursor:pointer">🗑️ הסרה מהמעקב</button></div>`).join('')}</div>`
     : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין שחקנים במעקב. לוחצים על "+ הוספת שחקן למעקב" ומדביקים את הקישור לדף השחקן באתר ההתאחדות.</div>'}
+    <div style="height:70px"></div><button class="btn addfix" data-act="addPlayer" data-kind="tracked">+ הוספת שחקן למעקב</button>
   </div>`, { back: '#/' });
 });
 // a tracked player becomes one of mine: from now on he gets the alerts of "my players"
