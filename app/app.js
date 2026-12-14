@@ -906,7 +906,7 @@ route(/^\/mine$/, () => {
   const cur = S.ui.group && groups.includes(S.ui.group) ? S.ui.group : groups[0];
   shell('שחקנים שלי', `<div class="stack">
     <div class="scroll-x">${groups.map((g) => `<button class="chip ${g === cur ? 'on' : ''}" data-act="group" data-g="${esc(g)}">${esc(g)} · ${mine.filter((p) => grp(p) === g).length}</button>`).join('')}</div>
-    ${mine.filter((p) => grp(p) === cur).map(playerCard).join('') || '<div class="muted">אין שחקנים.</div>'}
+    ${mine.filter((p) => grp(p) === cur).sort((a, b) => (a.team_name || 'תתת').localeCompare(b.team_name || 'תתת', 'he') || (a.name || '').localeCompare(b.name || '', 'he')).map(playerCard).join('') || '<div class="muted">אין שחקנים.</div>'}
     <div style="height:70px"></div><button class="findfix" data-act="findPlayer" aria-label="חיפוש שחקן" title="חיפוש שחקן"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="btn addfix" data-act="addPlayer" data-kind="mine">+ הוספת שחקן</button>
   </div>`, { back: '#/' });
 });
