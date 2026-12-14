@@ -33,6 +33,20 @@ def player_minutes(db: DB, player: dict, length: int) -> dict:
     return {"played": played, "possible": possible, "pct": (100.0 * played / possible) if possible else None}
 
 
+AGE_ORDER = ["בוגרים", "נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'", "טרום"]
+
+
+def age_of(text: str | None) -> str | None:
+    t = (text or "").replace("׳", "'").replace("’", "'")
+    return next((a for a in AGE_ORDER if a in t), "נוער" if "נוער" in t else None)
+
+
+def played_up(p: dict, g: dict) -> bool:
+    """The game is of an older age group than the player's."""
+    a, mine = age_of(g.get("competition_name")), p.get("age_group") or age_of(p.get("league_name"))
+    return bool(a and mine and a in AGE_ORDER and mine in AGE_ORDER and AGE_ORDER.index(a) < AGE_ORDER.index(mine))
+
+
 class Alerts:
     def __init__(self, db: DB, now: datetime, notify):
         self.db, self.now, self.today, self.notify = db, now, now.date(), notify
@@ -254,7 +268,7 @@ class Alerts:
                 for home, ps in sides.items():
                     opp = g["away_team"] if home else g["home_team"]
                     where = "בית" if home else "חוץ"
-                    upmark = "⬆️ " if any(r and r.get("played_for") for _, r in ps) else ""
+                    upmark = "⬆️ " if any(r and r.get("played_for") and played_up(p, g) for p, r in ps) else ""   # a year older (not a second team of his age)
                     if not_played(g):
                         res = f"מול {opp} ({where}): " + ("ייתכן שלא התקיים" if (g.get("site_note") or "").startswith("⚠️") else "המשחק בוטל / נדחה")
                         lines.append(f"{', '.join(p['name'] for p, _ in ps)} · {res}")

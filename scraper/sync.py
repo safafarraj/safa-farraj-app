@@ -457,7 +457,9 @@ class Sync:
         # played for another team of the club (e.g. a year older): that game's league, and say so
         league = p.get('league_name') or ''
         if gprow.get("played_for"):
-            league = "⬆️ במדי " + gprow["played_for"] + " · " + re.sub(r"\s*מחזור\s*\d+\s*$", "", g.competition_title or "").strip()
+            from .alerts import played_up
+            up = played_up(p, {"competition_name": g.competition_title})
+            league = ("⬆️ " if up else "") + "במדי " + gprow["played_for"] + " · " + re.sub(r"\s*מחזור\s*\d+\s*$", "", g.competition_title or "").strip()
         role = {"starter": "פתח בהרכב", "sub_in": f"נכנס בדקה {gprow['minute_in']}", "bench": "לא שותף (ספסל)",
                 "not_in_squad": "לא היה בסגל", "played": "שיחק"}[status_p]
         if ours is None:  # children league: the site publishes no result
