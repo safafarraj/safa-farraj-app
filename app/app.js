@@ -2366,13 +2366,16 @@ function localPhone(ph) {
   return d;
 }
 const telNum = (ph) => String(ph || '').replace(/[^\d+]/g, '');
-function phoneModal(name, phone, sub) {
-  modal(`<div style="text-align:center"><div style="font-size:18px;font-weight:800">${esc(name || '')}</div>${sub ? `<div class="muted" style="font-size:13px">${esc(sub)}</div>` : ''}
+function phoneModal(name, phone, sub, openingId) {
+  const md = modal(`<div style="text-align:center"><div style="font-size:18px;font-weight:800">${esc(name || '')}</div>${sub ? `<div class="muted" style="font-size:13px">${esc(sub)}</div>` : ''}
     <div class="num" dir="ltr" style="font-size:34px;margin:12px 0;color:var(--lime)">${esc(phone ? localPhone(phone) : '-')}</div></div>
     ${phone ? `<div class="callbtns"><a href="tel:${telNum(phone)}" style="background:var(--lime);color:var(--bg)">📞 חיוג</a><a href="https://wa.me/${waNum(phone)}" target="_blank" rel="noopener" style="background:#25D366;color:#fff">💬 וואטסאפ</a></div>` : '<div class="muted" style="text-align:center">לא הוזן מספר</div>'}
+    ${openingId && phone ? `<button class="btn" data-sendprof style="margin-top:6px">📤 שליחת פרופיל שחקן</button>` : ''}
     <button class="btn2" data-close style="margin-top:6px">סגירה</button>`);
+  const sp = md.querySelector('[data-sendprof]');
+  if (sp) sp.onclick = () => { md.remove(); actions.openSendProfile({ dataset: { id: openingId } }); };
 }
-actions.phone = (el) => phoneModal(el.dataset.name, el.dataset.phone, el.dataset.sub);
+actions.phone = (el) => phoneModal(el.dataset.name, el.dataset.phone, el.dataset.sub, el.dataset.opening);
 
 route(/^\/contacts$/, () => {
   const q = (S.ui.cq || '').trim();
@@ -2436,8 +2439,8 @@ route(/^\/openings$/, () => {
   const lvlIdx = (l) => { const i = OPEN_LVL_ORDER.indexOf(l || 'אחר'); return i < 0 ? 9 : i; };
   const table = (list) => `<div style="overflow-x:auto;padding:0 8px 6px"><table class="tbl"><thead><tr><th>מועדון</th><th>תפקיד</th><th>איש קשר</th><th></th></tr></thead><tbody>
       ${list.sort((x, y) => (x.league_area || '').localeCompare(y.league_area || '', 'he') || seniorRank(x.club) - seniorRank(y.club) || (x.club || '').localeCompare(y.club || '', 'he')).map((o) => `<tr><td style="white-space:nowrap">${openCrest(o.club)}<button class="lnk" style="color:inherit;font-weight:700" data-act="editOpening" data-id="${o.id}">${esc(o.club)}</button>${o.league_area ? `<div class="muted" style="font-size:12px">${esc(o.league_area)}</div>` : ''}</td><td>${esc(o.role || '-')}</td>
-        <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td>
-        <td style="white-space:nowrap"><button class="lnk" style="font-size:17px;padding:4px" title="שליחת פרופיל" aria-label="שליחת פרופיל" data-act="openSendProfile" data-id="${o.id}">📤</button><button class="lnk" style="font-size:17px;padding:4px" title="עריכה" aria-label="עריכה" data-act="editOpening" data-id="${o.id}">✏️</button><button class="lnk" style="font-size:17px;padding:4px" title="מחיקה" aria-label="מחיקה" data-act="delOpening" data-id="${o.id}">🗑️</button></td></tr>`).join('')}
+        <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}" data-opening="${o.id}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td>
+        <td style="white-space:nowrap"><button class="lnk" style="font-size:17px;padding:4px" title="עריכה" aria-label="עריכה" data-act="editOpening" data-id="${o.id}">✏️</button><button class="lnk" style="font-size:17px;padding:4px" title="מחיקה" aria-label="מחיקה" data-act="delOpening" data-id="${o.id}">🗑️</button></td></tr>`).join('')}
     </tbody></table></div>`;
   const FIXED_AGES = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'"], FIXED_LVLS = ['על', 'לאומית'];
   const allAges = [...new Set([...FIXED_AGES, ...ages])].sort((x, y) => OPEN_ORDER.indexOf(x) - OPEN_ORDER.indexOf(y));
@@ -2453,7 +2456,7 @@ route(/^\/openings$/, () => {
     <div class="seg seg-sm" style="grid-template-columns:repeat(${lvls.length},minmax(0,1fr))">${lvls.map((l) => `<button class="${l === lvl ? 'on' : ''}" data-act="openLvl" data-l="${esc(l)}">${esc(lvlName(l))}${n(inAge.filter((o) => (o.league_level || 'אחר') === l).length)}</button>`).join('')}</div>
     <button class="btn" data-act="editOpening" data-age="${esc(age)}" data-lvl="${esc(lvl)}">+ הוספת דרוש · ${esc(lvlName(lvl))} ${esc(age)}</button>
     ${list.length ? `<div class="card" style="padding:4px 0">${table(list)}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">אין כרגע דרושים ב${esc(lvlName(lvl))} ${esc(age)}.</div>`}
-    <div class="muted" style="font-size:12px">לחיצה על איש הקשר: חיוג או וואטסאפ · 📤 שליחת פרופיל · ✏️ עריכה · 🗑️ מחיקה</div>
+    <div class="muted" style="font-size:12px">לחיצה על איש הקשר: חיוג, וואטסאפ או שליחת פרופיל · ✏️ עריכה · 🗑️ מחיקה</div>
   </div>`, { tab: 'openings' });
 });
 /* the IFA leagues and their teams (from the weekly scouting scan), for picking a club from a list */
