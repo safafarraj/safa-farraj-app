@@ -2508,9 +2508,12 @@ const openFits = (o, p) => p.kind === 'mine' && p.active !== false && (!o.age_gr
 /* the club's place in its league table (daily from the IFA site) */
 function openRank(o) {
   const LT = S.leagueTeams || [], T = S.leagueTables || {};
-  const lid = o.league_id || (LT.find((r) => r.team === o.club && r.age === o.age_group) || {}).league_id;
+  const k = clubKey(o.club), same = (t) => { const x = clubKey(t); return x === k || x.startsWith(k + ' ') || k.startsWith(x + ' '); };
+  /* a club typed short ("מכבי הרצליה") still finds its IFA team ("מכבי הרצליה ליאור אסולין") in that age group / league */
+  const lt = LT.find((r) => r.team === o.club && r.age === o.age_group) || LT.find((r) => r.age === o.age_group && (!o.league_level || r.level === o.league_level) && same(r.team));
+  const lid = o.league_id || lt?.league_id;
   const st = lid && T[lid]; if (!st?.length) return null;
-  const k = clubKey(o.club), row = st.find((r) => r.team === o.club) || st.find((r) => clubKey(r.team) === k);
+  const row = st.find((r) => r.team === o.club) || st.find((r) => r.team === lt?.team) || st.find((r) => same(r.team));
   return row ? { ...row, of: st.length } : null;
 }
 async function loadOpenExtras() {
