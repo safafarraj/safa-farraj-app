@@ -957,12 +957,13 @@ actions.findPlayer = () => {
   const norm = (t) => (t || '').replace(/["'׳״`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   const md = modal(`<div class="num" style="font-size:28px">חיפוש שחקן</div>
     <input class="field" id="fp-q" placeholder="שם השחקן או הקבוצה" autocomplete="off">
-    <div class="card" id="fp-list" style="overflow:hidden;max-height:55vh;overflow-y:auto">${all.map((p) => `<button class="row" data-pid="${p.id}" data-q="${esc(norm([p.name, p.team_name, p.age_group].join(' ')))}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${nameAge(p)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([p.kind === 'mine' ? 'שחקן שלי' : 'במעקב', p.team_name].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime)">←</span></button>`).join('')}</div>
+    <div class="card" id="fp-list" style="overflow:hidden;max-height:55vh;overflow-y:auto;display:none">${all.map((p) => `<button class="row" data-pid="${p.id}" data-q="${esc(norm([p.name, p.team_name, p.age_group].join(' ')))}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${nameAge(p)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([p.kind === 'mine' ? 'שחקן שלי' : 'במעקב', p.team_name].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime)">←</span></button>`).join('')}</div>
     <div class="muted" id="fp-none" style="display:none;font-size:14px">לא נמצא שחקן בשם הזה.</div>`);
   const q = md.querySelector('#fp-q');
+  /* only the search box; matches appear once something is typed */
   q.oninput = () => { const t = norm(q.value); let n = 0;
-    md.querySelectorAll('[data-pid]').forEach((r) => { const on = !t || r.dataset.q.includes(t); r.style.display = on ? '' : 'none'; n += on; });
-    md.querySelector('#fp-none').style.display = n ? 'none' : ''; md.querySelector('#fp-list').style.display = n ? '' : 'none'; };
+    md.querySelectorAll('[data-pid]').forEach((r) => { const on = !!t && r.dataset.q.includes(t); r.style.display = on ? '' : 'none'; n += on; });
+    md.querySelector('#fp-none').style.display = t && !n ? '' : 'none'; md.querySelector('#fp-list').style.display = n ? '' : 'none'; };
   q.onkeydown = (e) => { if (e.key === 'Enter') { const r = [...md.querySelectorAll('[data-pid]')].find((x) => x.style.display !== 'none'); if (r) r.click(); } };
   md.querySelectorAll('[data-pid]').forEach((b) => b.onclick = () => { md.remove(); go(`#/player/${b.dataset.pid}/info`); });
   setTimeout(() => q.focus(), 50);
