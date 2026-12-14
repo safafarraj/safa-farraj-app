@@ -1,0 +1,21 @@
+name: League team lists
+# the senior leagues' teams for the club list in "דרושים" (weekly, Monday 05:43 UTC, and by hand)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "43 5 * * 1"
+permissions:
+  contents: read
+jobs:
+  lists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r scraper/requirements.txt
+      - env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          IL_PROXY: ${{ secrets.IL_PROXY }}
+        run: python -m scraper.league_lists

@@ -2432,11 +2432,11 @@ const OPEN_AGES = ['בוגרים', 'נוער', "נערים א'", "נערים ב'
 const LEVELS = ['על', 'לאומית', 'ארצית', 'אחר'];
 const CONTACT_LEVELS = ['על', 'לאומית', 'ארצית', 'אזורית'];
 const OPEN_ORDER = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"];
-const OPEN_LVL_ORDER = ['על', 'לאומית', 'ארצית', 'אזורית', 'אחר'];
+const OPEN_LVL_ORDER = ['על', 'לאומית', "א'", "ב'", 'ארצית', 'אזורית', 'אחר'];
+const lvlIdx = (l) => { const i = OPEN_LVL_ORDER.indexOf(l || 'אחר'); return i < 0 ? 9 : i; };
 const openCrest = (club) => { const src = clubCrestUrl(club); return src ? `<img class="crest" src="${esc(src)}" alt="" referrerpolicy="no-referrer" style="width:22px;height:22px;padding:1px;vertical-align:middle;margin-inline-end:6px" onerror="this.remove()">` : ''; };
 route(/^\/openings$/, () => {
   const ages = [...new Set([...OPEN_ORDER, ...S.openings.map((o) => o.age_group)])].filter((a) => S.openings.some((o) => o.age_group === a));
-  const lvlIdx = (l) => { const i = OPEN_LVL_ORDER.indexOf(l || 'אחר'); return i < 0 ? 9 : i; };
   const table = (list) => `<div style="overflow-x:auto;padding:0 8px 6px"><table class="tbl"><thead><tr><th>מועדון</th><th>תפקיד</th><th>איש קשר</th><th></th></tr></thead><tbody>
       ${list.sort((x, y) => (x.league_area || '').localeCompare(y.league_area || '', 'he') || seniorRank(x.club) - seniorRank(y.club) || (x.club || '').localeCompare(y.club || '', 'he')).map((o) => `<tr><td style="white-space:nowrap">${openCrest(o.club)}<button class="lnk" style="color:inherit;font-weight:700" data-act="editOpening" data-id="${o.id}">${esc(o.club)}</button>${o.league_area ? `<div class="muted" style="font-size:12px">${esc(o.league_area)}</div>` : ''}</td><td>${esc(o.role || '-')}</td>
         <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}" data-opening="${o.id}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td>
@@ -2514,7 +2514,7 @@ actions.editOpening = async (el) => {
   let cur = { level: o.league_level, area: o.league_area, club: o.club };
   const fill = () => {
     const rows = LT.filter((r) => r.age === ageS.value);
-    const lvls = [...new Set(rows.map((r) => r.level))].sort((x, y) => CONTACT_LEVELS.indexOf(x) - CONTACT_LEVELS.indexOf(y));
+    const lvls = [...new Set(rows.map((r) => r.level))].sort((x, y) => lvlIdx(x) - lvlIdx(y));
     const levels = lvls.length ? [...lvls, 'אחר'] : LEVELS;
     if (!levels.includes(cur.level)) cur.level = levels.includes('לאומית') ? 'לאומית' : levels[0];
     lvlS.innerHTML = opt(levels, cur.level);
