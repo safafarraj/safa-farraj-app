@@ -2428,7 +2428,7 @@ actions.editContact = (el) => {
 const OPEN_AGES = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"];
 const LEVELS = ['על', 'לאומית', 'ארצית', 'אחר'];
 const CONTACT_LEVELS = ['על', 'לאומית', 'ארצית', 'אזורית'];
-const OPEN_ORDER = ["נערים א'", "נערים ב'", "נערים ג'", 'נוער', 'בוגרים', "ילדים א'", "ילדים ב'", "ילדים ג'"];
+const OPEN_ORDER = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"];
 const OPEN_LVL_ORDER = ['על', 'לאומית', 'ארצית', 'אזורית', 'אחר'];
 const openCrest = (club) => { const src = clubCrestUrl(club); return src ? `<img class="crest" src="${esc(src)}" alt="" referrerpolicy="no-referrer" style="width:22px;height:22px;padding:1px;vertical-align:middle;margin-inline-end:6px" onerror="this.remove()">` : ''; };
 route(/^\/openings$/, () => {
@@ -2439,7 +2439,7 @@ route(/^\/openings$/, () => {
         <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td>
         <td style="white-space:nowrap"><button class="lnk" style="font-size:17px;padding:4px" title="שליחת פרופיל" aria-label="שליחת פרופיל" data-act="openSendProfile" data-id="${o.id}">📤</button><button class="lnk" style="font-size:17px;padding:4px" title="עריכה" aria-label="עריכה" data-act="editOpening" data-id="${o.id}">✏️</button><button class="lnk" style="font-size:17px;padding:4px" title="מחיקה" aria-label="מחיקה" data-act="delOpening" data-id="${o.id}">🗑️</button></td></tr>`).join('')}
     </tbody></table></div>`;
-  const FIXED_AGES = ["נערים א'", "נערים ב'", "נערים ג'", 'נוער', 'בוגרים'], FIXED_LVLS = ['על', 'לאומית'];
+  const FIXED_AGES = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'"], FIXED_LVLS = ['על', 'לאומית'];
   const allAges = [...new Set([...FIXED_AGES, ...ages])].sort((x, y) => OPEN_ORDER.indexOf(x) - OPEN_ORDER.indexOf(y));
   const lvlName = (l) => l === 'אחר' ? 'ליגה אחרת' : l === 'על' ? 'ליגת על' : 'ליגה ' + l;
   const age = allAges.includes(S.ui.openAge) ? S.ui.openAge : allAges[0];
