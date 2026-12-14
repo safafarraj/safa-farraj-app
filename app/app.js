@@ -907,7 +907,7 @@ route(/^\/mine$/, () => {
   shell('שחקנים שלי', `<div class="stack">
     <div class="scroll-x">${groups.map((g) => `<button class="chip ${g === cur ? 'on' : ''}" data-act="group" data-g="${esc(g)}">${esc(g)} · ${mine.filter((p) => grp(p) === g).length}</button>`).join('')}</div>
     ${mine.filter((p) => grp(p) === cur).map(playerCard).join('') || '<div class="muted">אין שחקנים.</div>'}
-    <div style="height:70px"></div><button class="btn addfix" data-act="addPlayer" data-kind="mine">+ הוספת שחקן</button>
+    <div style="height:70px"></div><button class="findfix" data-act="findPlayer" aria-label="חיפוש שחקן" title="חיפוש שחקן"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="btn addfix" data-act="addPlayer" data-kind="mine">+ הוספת שחקן</button>
   </div>`, { back: '#/' });
 });
 actions.tab = (el) => { location.replace(el.dataset.to); };
@@ -947,10 +947,26 @@ route(/^\/tracked$/, () => {
       <button class="btn2" data-act="toMine" data-id="${p.id}" style="height:38px;font-size:13px;border-color:var(--lime);color:var(--lime)">⬆️ לשחקנים שלי</button>
       <button data-act="untrack" data-id="${p.id}" style="border:0;background:none;color:#FF7A7A;font-size:12.5px;padding:4px 0;cursor:pointer">🗑️ הסרה מהמעקב</button></div>`).join('')}</div>`
     : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין שחקנים במעקב. לוחצים על "+ הוספת שחקן למעקב" ומדביקים את הקישור לדף השחקן באתר ההתאחדות.</div>'}
-    <div style="height:70px"></div><button class="btn addfix" data-act="addPlayer" data-kind="tracked">+ הוספת שחקן למעקב</button>
+    <div style="height:70px"></div><button class="findfix" data-act="findPlayer" aria-label="חיפוש שחקן" title="חיפוש שחקן"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="btn addfix" data-act="addPlayer" data-kind="tracked">+ הוספת שחקן למעקב</button>
   </div>`, { back: '#/' });
 });
 // a tracked player becomes one of mine: from now on he gets the alerts of "my players"
+/* 🔍 search a player by name (mine and tracked) and go straight to his page */
+actions.findPlayer = () => {
+  const all = S.players.filter((p) => p.active !== false).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
+  const norm = (t) => (t || '').replace(/["'׳״`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const md = modal(`<div class="num" style="font-size:28px">חיפוש שחקן</div>
+    <input class="field" id="fp-q" placeholder="שם השחקן או הקבוצה" autocomplete="off">
+    <div class="card" id="fp-list" style="overflow:hidden;max-height:55vh;overflow-y:auto">${all.map((p) => `<button class="row" data-pid="${p.id}" data-q="${esc(norm([p.name, p.team_name, p.age_group].join(' ')))}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${nameAge(p)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([p.kind === 'mine' ? 'שחקן שלי' : 'במעקב', p.team_name].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime)">←</span></button>`).join('')}</div>
+    <div class="muted" id="fp-none" style="display:none;font-size:14px">לא נמצא שחקן בשם הזה.</div>`);
+  const q = md.querySelector('#fp-q');
+  q.oninput = () => { const t = norm(q.value); let n = 0;
+    md.querySelectorAll('[data-pid]').forEach((r) => { const on = !t || r.dataset.q.includes(t); r.style.display = on ? '' : 'none'; n += on; });
+    md.querySelector('#fp-none').style.display = n ? 'none' : ''; md.querySelector('#fp-list').style.display = n ? '' : 'none'; };
+  q.onkeydown = (e) => { if (e.key === 'Enter') { const r = [...md.querySelectorAll('[data-pid]')].find((x) => x.style.display !== 'none'); if (r) r.click(); } };
+  md.querySelectorAll('[data-pid]').forEach((b) => b.onclick = () => { md.remove(); go(`#/player/${b.dataset.pid}/info`); });
+  setTimeout(() => q.focus(), 50);
+};
 /* add a player here (same as through the assistant): the IFA profile link or player number */
 actions.addPlayer = (el) => {
   const kind0 = el.dataset.kind === 'tracked' ? 'tracked' : 'mine';
