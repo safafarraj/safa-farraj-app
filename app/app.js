@@ -2425,9 +2425,10 @@ const openCrest = (club) => { const src = clubCrestUrl(club); return src ? `<img
 route(/^\/openings$/, () => {
   const ages = [...new Set([...OPEN_ORDER, ...S.openings.map((o) => o.age_group)])].filter((a) => S.openings.some((o) => o.age_group === a));
   const lvlIdx = (l) => { const i = OPEN_LVL_ORDER.indexOf(l || 'אחר'); return i < 0 ? 9 : i; };
-  const table = (list) => `<div class="card" style="overflow-x:auto;padding:4px 8px"><table class="tbl"><thead><tr><th>מועדון</th><th>תפקיד</th><th>איש קשר</th></tr></thead><tbody>
+  const table = (list) => `<div class="card" style="overflow-x:auto;padding:4px 8px"><table class="tbl"><thead><tr><th>מועדון</th><th>תפקיד</th><th>איש קשר</th><th></th></tr></thead><tbody>
       ${list.sort((x, y) => (x.league_area || '').localeCompare(y.league_area || '', 'he') || seniorRank(x.club) - seniorRank(y.club) || (x.club || '').localeCompare(y.club || '', 'he')).map((o) => `<tr><td style="white-space:nowrap">${openCrest(o.club)}<button class="lnk" style="color:inherit;font-weight:700" data-act="editOpening" data-id="${o.id}">${esc(o.club)}</button>${o.league_area ? `<div class="muted" style="font-size:12px">${esc(o.league_area)}</div>` : ''}</td><td>${esc(o.role || '-')}</td>
-        <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td></tr>`).join('')}
+        <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td>
+        <td style="white-space:nowrap"><button class="lnk" style="font-size:17px;padding:4px" title="עריכה" aria-label="עריכה" data-act="editOpening" data-id="${o.id}">✏️</button><button class="lnk" style="font-size:17px;padding:4px" title="מחיקה" aria-label="מחיקה" data-act="delOpening" data-id="${o.id}">🗑️</button></td></tr>`).join('')}
     </tbody></table></div>`;
   shell('דרושים', `<div class="stack">
     <button class="btn" data-act="editOpening">+ דרוש חדש</button>
@@ -2436,7 +2437,7 @@ route(/^\/openings$/, () => {
       const lvls = [...new Set(inAge.map((o) => o.league_level || 'אחר'))].sort((x, y) => lvlIdx(x) - lvlIdx(y));
       return `<p class="sec">${esc(a)}</p>` + lvls.map((l) => `<div style="font-weight:700;font-size:14px;margin:6px 4px 4px">${l === 'אחר' ? 'ליגה אחרת' : l === 'על' ? 'ליגת על' : 'ליגה ' + esc(l)}</div>` + table(inAge.filter((o) => (o.league_level || 'אחר') === l))).join('');
     }).join('') || '<div class="card muted" style="padding:14px;font-size:14px">עדיין אין דרושים. לוחצים על "+ דרוש חדש".</div>'}
-    <div class="muted" style="font-size:12px">לחיצה על איש הקשר: חיוג או וואטסאפ · לחיצה על המועדון: עריכה</div>
+    <div class="muted" style="font-size:12px">לחיצה על איש הקשר: חיוג או וואטסאפ · ✏️ עריכה · 🗑️ מחיקה</div>
   </div>`, { tab: 'openings' });
 });
 /* the IFA leagues and their teams (from the weekly scouting scan), for picking a club from a list */
@@ -2448,6 +2449,13 @@ async function leagueTeams() {
   }
   return S.leagueTeams || [];
 }
+actions.delOpening = async (el) => {
+  const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
+  if (!confirm(`למחוק את הדרוש של ${o.club}${o.role ? ' (' + o.role + ')' : ''}?`)) return;
+  const { error } = await sb.from('openings').delete().eq('id', o.id);
+  if (error) { alert('המחיקה נכשלה'); return; }
+  await loadCore(); render();
+};
 actions.editOpening = async (el) => {
   const o = S.openings.find((x) => x.id === +el.dataset.id) || {};
   const LT = await leagueTeams();
