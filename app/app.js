@@ -231,7 +231,7 @@ async function ensurePlayerCrests() {
   if (S._pcRun || !S.clubCrests) return; S._pcRun = true;
   let any = false;
   try {
-    for (const name of new Set((S.players || []).filter((p) => p.active !== false && p.team_name && !KNOWN_CREST_IDS.has(p.ifa_team_id)).map((p) => p.team_name))) {
+    for (const name of new Set([...(S.players || []).filter((p) => p.active !== false && p.team_name && !KNOWN_CREST_IDS.has(p.ifa_team_id)).map((p) => p.team_name), ...(S.openings || []).map((o) => o.club).filter(Boolean)])) {
       if (clubCrestUrl(name)) continue;
       const words = clubKey(name).replace(/\s\d+(\s|$)/g, ' ').trim().split(' ');
       for (let n = words.length; n >= 2; n--) {
@@ -2419,40 +2419,100 @@ actions.editContact = (el) => {
 const OPEN_AGES = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"];
 const LEVELS = ['על', 'לאומית', 'ארצית', 'אחר'];
 const CONTACT_LEVELS = ['על', 'לאומית', 'ארצית', 'אזורית'];
+const OPEN_ORDER = ["נערים א'", "נערים ב'", "נערים ג'", 'נוער', 'בוגרים', "ילדים א'", "ילדים ב'", "ילדים ג'"];
+const OPEN_LVL_ORDER = ['על', 'לאומית', 'ארצית', 'אזורית', 'אחר'];
+const openCrest = (club) => { const src = clubCrestUrl(club); return src ? `<img class="crest" src="${esc(src)}" alt="" referrerpolicy="no-referrer" style="width:22px;height:22px;padding:1px;vertical-align:middle;margin-inline-end:6px" onerror="this.remove()">` : ''; };
 route(/^\/openings$/, () => {
-  const groups = [...new Set([...OPEN_AGES, ...S.openings.map((o) => o.age_group)])].filter((a) => S.openings.some((o) => o.age_group === a));
+  const ages = [...new Set([...OPEN_ORDER, ...S.openings.map((o) => o.age_group)])].filter((a) => S.openings.some((o) => o.age_group === a));
+  const lvlIdx = (l) => { const i = OPEN_LVL_ORDER.indexOf(l || 'אחר'); return i < 0 ? 9 : i; };
+  const table = (list) => `<div class="card" style="overflow-x:auto;padding:4px 8px"><table class="tbl"><thead><tr><th>מועדון</th><th>תפקיד</th><th>איש קשר</th></tr></thead><tbody>
+      ${list.sort((x, y) => (x.league_area || '').localeCompare(y.league_area || '', 'he') || seniorRank(x.club) - seniorRank(y.club) || (x.club || '').localeCompare(y.club || '', 'he')).map((o) => `<tr><td style="white-space:nowrap">${openCrest(o.club)}<button class="lnk" style="color:inherit;font-weight:700" data-act="editOpening" data-id="${o.id}">${esc(o.club)}</button>${o.league_area ? `<div class="muted" style="font-size:12px">${esc(o.league_area)}</div>` : ''}</td><td>${esc(o.role || '-')}</td>
+        <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td></tr>`).join('')}
+    </tbody></table></div>`;
   shell('דרושים', `<div class="stack">
     <button class="btn" data-act="editOpening">+ דרוש חדש</button>
-    ${groups.map((a) => `<p class="sec">${esc(a)}</p><div class="card" style="overflow-x:auto;padding:4px 8px"><table class="tbl"><thead><tr><th>מועדון</th><th>ליגה</th><th>תפקיד</th><th>איש קשר</th></tr></thead><tbody>
-      ${S.openings.filter((o) => o.age_group === a).sort((x, y) => seniorRank(x.club) - seniorRank(y.club) || (x.club || '').localeCompare(y.club || '', 'he')).map((o) => `<tr><td><button class="lnk" style="color:inherit;font-weight:700" data-act="editOpening" data-id="${o.id}">${esc(o.club)}</button></td><td>${esc(o.league_level || '-')}</td><td>${esc(o.role || '-')}</td>
-        <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td></tr>`).join('')}
-    </tbody></table></div>`).join('') || '<div class="card muted" style="padding:14px;font-size:14px">עדיין אין דרושים. לוחצים על "+ דרוש חדש".</div>'}
+    ${ages.map((a) => {
+      const inAge = S.openings.filter((o) => o.age_group === a);
+      const lvls = [...new Set(inAge.map((o) => o.league_level || 'אחר'))].sort((x, y) => lvlIdx(x) - lvlIdx(y));
+      return `<p class="sec">${esc(a)}</p>` + lvls.map((l) => `<div style="font-weight:700;font-size:14px;margin:6px 4px 4px">${l === 'אחר' ? 'ליגה אחרת' : l === 'על' ? 'ליגת על' : 'ליגה ' + esc(l)}</div>` + table(inAge.filter((o) => (o.league_level || 'אחר') === l))).join('');
+    }).join('') || '<div class="card muted" style="padding:14px;font-size:14px">עדיין אין דרושים. לוחצים על "+ דרוש חדש".</div>'}
     <div class="muted" style="font-size:12px">לחיצה על איש הקשר: חיוג או וואטסאפ · לחיצה על המועדון: עריכה</div>
   </div>`, { tab: 'openings' });
 });
-actions.editOpening = (el) => {
+/* the IFA leagues and their teams (from the weekly scouting scan), for picking a club from a list */
+const leagueArea = (l) => (l.league || '').replace(/["'״׳]/g, "'").split(/\s+/)
+  .filter((w) => w && !['ליגת', 'ליגה', 'לנוער', l.level, 'ה' + l.level].includes(w) && !(l.age || '').replace(/["'״׳]/g, "'").split(/\s+/).includes(w)).join(' ');
+async function leagueTeams() {
+  if (!S.leagueTeams) {
+    try { const { data } = await sb.rpc('league_teams'); if (data?.length) S.leagueTeams = data.map((r) => ({ ...r, area: leagueArea(r) })); } catch { /* offline */ }
+  }
+  return S.leagueTeams || [];
+}
+actions.editOpening = async (el) => {
   const o = S.openings.find((x) => x.id === +el.dataset.id) || {};
+  const LT = await leagueTeams();
   const opt = (list, cur) => list.map((x) => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const OTHER = '__other';
   const m = modal(`<div class="num" style="font-size:28px">${o.id ? 'עריכת דרוש' : 'דרוש חדש'}</div>
-    <label class="lbl">שנתון<select class="field" name="age_group">${opt(OPEN_AGES, o.age_group || "נערים ב'")}</select></label>
-    <label class="lbl">מועדון<input class="field" name="club" value="${esc(o.club || '')}"></label>
-    <label class="lbl">ליגה<select class="field" name="league_level">${opt(LEVELS, o.league_level || 'לאומית')}</select></label>
+    <label class="lbl">שנתון<select class="field" name="age_group">${opt(OPEN_ORDER, o.age_group || "נערים ב'")}</select></label>
+    <label class="lbl">ליגה<select class="field" name="league_level"></select></label>
+    <label class="lbl" id="op-area-l">אזור<select class="field" name="league_area"></select></label>
+    <label class="lbl">מועדון<select class="field" id="op-club"></select><input class="field" id="op-club-t" style="margin-top:6px" placeholder="שם המועדון" value="${esc(o.club || '')}"></label>
     <label class="lbl">תפקיד (עמדה דרושה)<input class="field" name="role" value="${esc(o.role || '')}" placeholder="חלוץ, בלם, שוער…"></label>
     <label class="lbl">איש קשר${S.contacts.length ? `<select class="field" id="opc" style="margin-bottom:6px"><option value="">בחירה מאנשי הקשר…</option>${S.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}${c.club ? ' · ' + esc(c.club) : ''}</option>`).join('')}</select>` : ''}<input class="field" name="contact_name" value="${esc(o.contact_name || '')}" placeholder="שם"></label>
     <label class="lbl">מספר<input class="field" name="contact_phone" type="tel" dir="ltr" value="${esc(o.contact_phone || '')}"></label>
     <button class="btn" data-save>שמירה</button>
     ${o.id ? '<button class="btn2" data-del style="color:#E5484D">מחיקה</button>' : ''}`);
-  const pick = m.querySelector('#opc');
-  if (pick) pick.onchange = () => { const c = S.contacts.find((x) => x.id === +pick.value); if (c) { m.querySelector('[name=contact_name]').value = c.name || ''; m.querySelector('[name=contact_phone]').value = c.phone || ''; if (!m.querySelector('[name=club]').value) m.querySelector('[name=club]').value = c.club || ''; } };
-  m.querySelector('[data-save]').onclick = async () => {
+  const $ = (q) => m.querySelector(q);
+  const ageS = $('[name=age_group]'), lvlS = $('[name=league_level]'), areaS = $('[name=league_area]'), clubS = $('#op-club'), clubT = $('#op-club-t');
+  let cur = { level: o.league_level, area: o.league_area, club: o.club };
+  const fill = () => {
+    const rows = LT.filter((r) => r.age === ageS.value);
+    const lvls = [...new Set(rows.map((r) => r.level))].sort((x, y) => CONTACT_LEVELS.indexOf(x) - CONTACT_LEVELS.indexOf(y));
+    const levels = lvls.length ? [...lvls, 'אחר'] : LEVELS;
+    if (!levels.includes(cur.level)) cur.level = levels.includes('לאומית') ? 'לאומית' : levels[0];
+    lvlS.innerHTML = opt(levels, cur.level);
+    const inLvl = rows.filter((r) => r.level === cur.level);
+    const areas = [...new Set(inLvl.map((r) => r.area))].sort((x, y) => x.localeCompare(y, 'he'));
+    const multi = areas.length > 1;
+    $('#op-area-l').style.display = multi ? '' : 'none';
+    if (!areas.includes(cur.area)) cur.area = multi ? '' : (areas[0] || '');
+    areaS.innerHTML = multi ? `<option value="" ${cur.area ? '' : 'selected'}>בחירת אזור…</option>` + opt(areas, cur.area) : (areas[0] ? opt(areas, cur.area) : '<option value=""></option>');
+    const teams = [...new Set(inLvl.filter((r) => r.area === cur.area).map((r) => r.team))].sort((x, y) => x.localeCompare(y, 'he'));
+    if (multi && !cur.area) {  /* the club list opens once the area is chosen */
+      clubS.style.display = ''; clubS.disabled = true; clubS.innerHTML = '<option>קודם בוחרים אזור</option>'; clubT.style.display = 'none'; return;
+    }
+    clubS.disabled = false;
+    if (!teams.length) {  /* no list for this choice: type the club */
+      clubS.style.display = 'none'; clubT.style.display = ''; return;
+    }
+    const known = teams.includes(cur.club);
+    clubS.style.display = '';
+    clubS.innerHTML = `<option value="" ${cur.club ? '' : 'selected'}>בחירת מועדון…</option>` + opt(teams, cur.club)
+      + `<option value="${OTHER}" ${cur.club && !known ? 'selected' : ''}>אחר (הקלדה)</option>`;
+    clubT.style.display = cur.club && !known ? '' : 'none';
+  };
+  ageS.onchange = () => { cur.area = ''; cur.club = ''; clubT.value = ''; fill(); };
+  lvlS.onchange = () => { cur.level = lvlS.value; cur.area = ''; cur.club = ''; clubT.value = ''; fill(); };
+  areaS.onchange = () => { cur.area = areaS.value; cur.club = ''; clubT.value = ''; fill(); };
+  clubS.onchange = () => {
+    if (clubS.value === OTHER) { cur.club = clubT.value || ' '; clubT.style.display = ''; clubT.focus(); }
+    else { cur.club = clubS.value; clubT.value = clubS.value; clubT.style.display = 'none'; }
+  };
+  fill();
+  const pick = $('#opc');
+  if (pick) pick.onchange = () => { const c = S.contacts.find((x) => x.id === +pick.value); if (c) { $('[name=contact_name]').value = c.name || ''; $('[name=contact_phone]').value = c.phone || ''; if (!clubT.value.trim() && clubT.style.display !== 'none') clubT.value = c.club || ''; } };
+  $('[data-save]').onclick = async () => {
     const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim() || null]));
-    if (!v.club) { alert('צריך מועדון'); return; }
+    v.club = (clubS.style.display !== 'none' && !clubS.disabled && clubS.value && clubS.value !== OTHER ? clubS.value : clubT.value).trim() || null;
+    if ($('#op-area-l').style.display === 'none' && !LT.some((r) => r.age === v.age_group && r.level === v.league_level)) v.league_area = null;
+    if (!v.club) { alert('צריך לבחור מועדון'); return; }
     const r = o.id ? await sb.from('openings').update(v).eq('id', o.id) : await sb.from('openings').insert(v);
     if (r.error) { alert('שמירה נכשלה'); return; }
     m.remove(); await loadCore(); render();
     if (await ensureCrest(v.club)) render();
   };
-  const d = m.querySelector('[data-del]');
+  const d = $('[data-del]');
   if (d) d.onclick = async () => { if (!confirm('למחוק את הדרוש?')) return; await sb.from('openings').delete().eq('id', o.id); m.remove(); await loadCore(); render(); };
 };
 
