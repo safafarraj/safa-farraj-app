@@ -2505,8 +2505,9 @@ actions.editOpening = async (el) => {
     <label class="lbl" id="op-area-l">אזור<select class="field" name="league_area"></select></label>
     <label class="lbl">מועדון<select class="field" id="op-club"></select><input class="field" id="op-club-t" style="margin-top:6px" placeholder="שם המועדון" value="${esc(o.club || '')}"></label>
     <label class="lbl">תפקיד (עמדה דרושה)<input class="field" name="role" value="${esc(o.role || '')}" placeholder="חלוץ, בלם, שוער…"></label>
-    <label class="lbl">איש קשר${S.contacts.length ? `<select class="field" id="opc" style="margin-bottom:6px"><option value="">בחירה מאנשי הקשר…</option>${S.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}${c.club ? ' · ' + esc(c.club) : ''}</option>`).join('')}</select>` : ''}<input class="field" name="contact_name" value="${esc(o.contact_name || '')}" placeholder="שם"></label>
-    <label class="lbl">מספר<input class="field" name="contact_phone" type="tel" dir="ltr" value="${esc(o.contact_phone || '')}"></label>
+    <label class="lbl">איש קשר${S.contacts.length ? `<select class="field" id="opc" style="margin-bottom:6px"><option value="">בחירה מאנשי הקשר שלי…</option><option value="new">➕ מישהו אחר (לא מאנשי הקשר)</option>${S.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}${c.club ? ' · ' + esc(c.club) : ''}</option>`).join('')}</select>` : ''}<input class="field" name="contact_name" value="${esc(o.contact_name || '')}" placeholder="שם איש הקשר"></label>
+    <label class="lbl">טלפון<input class="field" name="contact_phone" type="tel" dir="ltr" value="${esc(o.contact_phone || '')}" placeholder="05X-XXXXXXX"></label>
+    <label id="op-savec" style="display:none;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="op-savec-cb" style="width:18px;height:18px"> להוסיף אותו גם לאנשי הקשר שלי</label>
     <button class="btn" data-save>שמירה</button>
     ${o.id ? '<button class="btn2" data-del style="color:#E5484D">מחיקה</button>' : ''}`);
   const $ = (q) => m.querySelector(q);
@@ -2547,14 +2548,25 @@ actions.editOpening = async (el) => {
   };
   fill();
   const pick = $('#opc');
-  if (pick) pick.onchange = () => { const c = S.contacts.find((x) => x.id === +pick.value); if (c) { $('[name=contact_name]').value = c.name || ''; $('[name=contact_phone]').value = c.phone || ''; if (!clubT.value.trim() && clubT.style.display !== 'none') clubT.value = c.club || ''; } };
+  const cName = $('[name=contact_name]'), cPhone = $('[name=contact_phone]'), saveC = $('#op-savec');
+  /* someone who is not in my contacts: offer to keep him there too */
+  const known = () => { const n = cName.value.trim(), ph = (cPhone.value || '').replace(/\D/g, '');
+    return S.contacts.some((c) => (n && c.name === n) || (ph.length >= 9 && (c.phone || '').replace(/\D/g, '').endsWith(ph.slice(-9)))); };
+  const showSave = () => { saveC.style.display = cName.value.trim() && !known() ? 'flex' : 'none'; };
+  cName.oninput = showSave; cPhone.oninput = showSave; showSave();
+  if (pick) pick.onchange = () => {
+    if (pick.value === 'new') { cName.value = ''; cPhone.value = ''; cName.focus(); showSave(); return; }
+    const c = S.contacts.find((x) => x.id === +pick.value); if (c) { cName.value = c.name || ''; cPhone.value = c.phone || ''; if (!clubT.value.trim() && clubT.style.display !== 'none') clubT.value = c.club || ''; } showSave(); };
   $('[data-save]').onclick = async () => {
     const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim() || null]));
     v.club = (clubS.style.display !== 'none' && !clubS.disabled && clubS.value && clubS.value !== OTHER ? clubS.value : clubT.value).trim() || null;
     if ($('#op-area-l').style.display === 'none' && !LT.some((r) => r.age === v.age_group && r.level === v.league_level)) v.league_area = null;
     if (!v.club) { alert('צריך לבחור מועדון'); return; }
+    if (v.contact_phone) v.contact_phone = localPhone(v.contact_phone);
     const r = o.id ? await sb.from('openings').update(v).eq('id', o.id) : await sb.from('openings').insert(v);
     if (r.error) { alert('שמירה נכשלה'); return; }
+    if (saveC.style.display !== 'none' && $('#op-savec-cb').checked && v.contact_name)
+      await sb.from('network_contacts').insert({ name: v.contact_name, phone: v.contact_phone, club: v.club, age_group: v.age_group, league_auto: true });
     m.remove(); await loadCore(); render();
     if (await ensureCrest(v.club)) render();
   };
