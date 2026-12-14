@@ -1,9 +1,7 @@
 name: League team lists
-# the senior leagues' teams for the club list in "דרושים" (weekly, Monday 05:43 UTC, and by hand)
+# the teams of every league in "דרושים": started daily from the database (pg_cron -> dispatch) and by hand; switches to the next season once the IFA publishes it
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "43 5 * * 1"
 permissions:
   contents: read
 jobs:
