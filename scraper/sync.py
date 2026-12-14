@@ -204,6 +204,22 @@ class Sync:
                     self.db.update("games", f"id=eq.{gid}", {"ifa_game_id": r["ifa_game_id"]})
                 except Exception:  # the numbered game is already stored: drop the duplicate
                     self.db.delete("games", f"id=eq.{gid}")
+        # a fixture that moved to another date: move the stored row (same id, so the agent's picks stay
+        # and the alert says "moved" and not "cancelled")
+        now_keys = {nk(r) for r in without_id}
+        for r in without_id:
+            if nk(r) in unnumbered:
+                continue
+            gone = [k for k in unnumbered if k not in now_keys and k[1:] == nk(r)[1:]]
+            if not gone:
+                continue
+            k = min(gone, key=lambda k: abs((date.fromisoformat(k[0]) - date.fromisoformat(r["game_date"])).days))
+            gid = unnumbered.pop(k)
+            try:
+                self.db.update("games", f"id=eq.{gid}", {x: r[x] for x in ("game_date", "kickoff_time", "venue", "site_note")})
+                unnumbered[nk(r)] = gid
+            except Exception:  # a row for the new date already exists: the old one is dropped below
+                unnumbered[k] = gid
         self.db.upsert("games", with_id, "ifa_game_id", returning=False)
         self.db.upsert("games", without_id, "ifa_team_id,game_date,home_team,away_team", returning=False)
         keep = {nk(r) for r in without_id}
