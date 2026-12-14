@@ -2473,13 +2473,14 @@ actions.openLvl = (el) => { S.ui.openLvl = el.dataset.l; render(); };
 /* 📤 on an opening: choose one of my players, then the usual profile screen; "שליחה" goes to the opening's contact */
 actions.openSendProfile = (el) => {
   const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
-  const mine = S.players.filter((p) => p.kind === 'mine' && p.active !== false)
-    .sort((a, b) => (b.age_group === o.age_group) - (a.age_group === o.age_group) || (a.name || '').localeCompare(b.name || '', 'he'));
+  /* only my players of the opening's age group */
+  const mine = S.players.filter((p) => p.kind === 'mine' && p.active !== false && (!o.age_group || p.age_group === o.age_group))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
   const to = o.contact_name || o.contact_phone ? ` ל${esc(o.contact_name || o.contact_phone)}` : '';
   const md = modal(`<div class="num" style="font-size:26px">📤 שליחת פרופיל${to}</div>
     <div class="muted" style="font-size:13px">${esc(o.club)}${o.role ? ' · ' + esc(o.role) : ''} · ${esc(o.age_group || '')}</div>
     <div style="font-weight:700;font-size:14px">איזה שחקן לשלוח?</div>
-    ${mine.length ? `<div class="card" style="overflow:hidden;max-height:52vh;overflow-y:auto">${mine.map((p) => `<button class="row" data-pid="${p.id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${nameAge(p)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([p.position, p.team_name].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime)">בחירה ←</span></button>`).join('')}</div>` : '<div class="muted">אין עדיין שחקנים שלי.</div>'}
+    ${mine.length ? `<div class="card" style="overflow:hidden;max-height:52vh;overflow-y:auto">${mine.map((p) => `<button class="row" data-pid="${p.id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${nameAge(p)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([p.position, p.team_name].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime)">בחירה ←</span></button>`).join('')}</div>` : `<div class="muted" style="font-size:14px">אין לך שחקנים ב${esc(o.age_group || 'שנתון הזה')}.</div>`}
     <button class="btn2" data-close>ביטול</button>`);
   md.querySelectorAll('[data-pid]').forEach((b) => b.onclick = () => {
     S.ui.sendTo = { pid: +b.dataset.pid, name: o.contact_name || '', phone: o.contact_phone || '', at: Date.now() };
