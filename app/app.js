@@ -295,7 +295,7 @@ async function loadCore() {
     fetchAll(() => sb.from('game_players').select('*').order('id')),
     fetchAll(() => sb.from('player_seasons').select('*').order('season_id', { ascending: false }).order('id')),
     sb.from('network_contacts').select('*').order('club').order('name'),
-    sb.from('openings').select('*').order('created_at', { ascending: false }),
+    sb.from('openings').select('*, opening_sends(id,player_id,player_name,sent_at)').order('created_at', { ascending: false }),
     sb.from('my_games').select('*'),
     sb.from('club_crests').select('key,image_url'),
     sb.from('club_seniors').select('key,rank'),
@@ -1111,7 +1111,10 @@ async function tabInfo(p) {
     }
     return `<div class="row"><span class="muted">${label}</span><button data-act="inlEdit" data-id="${p.id}" data-k="${key}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left">${shown ? `<span style="font-weight:600">${esc(shown)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>'} <span style="font-size:13px">✏️</span></button></div>`;
   };
+  const opFit = p.kind === 'mine' ? S.openings.filter((o) => OPEN_ACTIVE.includes(o.status || 'open') && openFits(o, p)) : [];
   return `<div class="stack">
+    ${opFit.length ? `<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><b style="font-size:14px">🎯 דרושים שמתאימים לו</b>
+      ${opFit.map((o) => { const sent = (o.opening_sends || []).find((x) => x.player_id === p.id); return `<div style="display:flex;align-items:center;gap:8px">${openCrest(o.club)}<span style="flex:1;min-width:0;font-size:13.5px"><b>${esc(o.club)}</b> <span class="muted">· ${esc([o.league_level && lvlLabel(o.league_level), openPosText(o)].filter(Boolean).join(' · '))}</span></span>${sent ? `<span class="muted" style="font-size:12px">נשלח ${fmtDM(sent.sent_at)}</span>` : `<button class="btn2" style="height:32px;padding:0 10px;font-size:12.5px;width:auto" data-act="openSendTo" data-id="${o.id}" data-pid="${p.id}">📤 שליחה</button>`}</div>`; }).join('')}</div>` : ''}
     <div class="card" style="padding:14px">${seasonSelect(p)}</div>
     <div class="card">
       <div class="row"><span class="muted">שנת לידה</span><b>${esc(p.birth_month_year || '')}</b></div>
@@ -1859,7 +1862,15 @@ function pickRecipient(text) {
     const md0 = modal(`<div class="num" style="font-size:26px">למי לשלוח?</div>
       <button class="btn" data-to>📱 שליחה ל${esc(t.name || t.phone)} בוואטסאפ</button>
       <button class="btn2" data-other>נמען אחר</button>`);
-    md0.querySelector('[data-to]').onclick = () => { window.open(`https://wa.me/${waNumber(t.phone)}?text=${encodeURIComponent(text)}`, '_blank'); md0.remove(); S.ui.sendTo = null; };
+    md0.querySelector('[data-to]').onclick = async () => {
+      window.open(`https://wa.me/${waNumber(t.phone)}?text=${encodeURIComponent(text)}`, '_blank'); md0.remove(); S.ui.sendTo = null;
+      if (t.opening) {  /* written down on the opening: who was sent and when */
+        const o = S.openings.find((x) => x.id === t.opening), pl = playerById(t.pid);
+        await sb.from('opening_sends').insert({ opening_id: t.opening, player_id: t.pid, player_name: pl?.name || null });
+        if (o && (o.status || 'open') === 'open') await sb.from('openings').update({ status: 'sent', status_at: new Date().toISOString() }).eq('id', o.id);
+        loadCore().catch(() => {});
+      }
+    };
     md0.querySelector('[data-other]').onclick = () => { md0.remove(); S.ui.sendTo = null; pickRecipient(text); };
     return;
   }
@@ -2482,30 +2493,90 @@ const OPEN_ORDER = ['בוגרים', 'נוער', "נערים א'", "נערים ב
 const OPEN_LVL_ORDER = ['על', 'לאומית', "א'", "ב'", 'ארצית', 'אזורית', 'אחר'];
 const lvlIdx = (l) => { const i = OPEN_LVL_ORDER.indexOf(l || 'אחר'); return i < 0 ? 9 : i; };
 const openCrest = (club) => { const src = clubCrestUrl(club); return src ? `<img class="crest" src="${esc(src)}" alt="" referrerpolicy="no-referrer" style="width:22px;height:22px;padding:1px;vertical-align:middle;margin-inline-end:6px" onerror="this.remove()">` : ''; };
+const OPEN_POS = ['שוער', 'בלם', 'מגן ימני', 'מגן שמאלי', 'קשר אחורי', 'קשר מרכזי', 'קשר קדמי', 'כנף ימני', 'כנף שמאלי', 'חלוץ'];
+const OPEN_STATUS = { open: '🟢 פתוח', sent: '📤 נשלח פרופיל', talks: '💬 בשיחות', signed: '✅ נחתם', closed: '⛔ לא רלוונטי' };
+const OPEN_ACTIVE = ['open', 'sent', 'talks'];
+const lvlLabel = (l) => l === 'אחר' ? 'ליגה אחרת' : l === 'על' ? 'ליגת על' : 'ליגה ' + l;
+const fmtDM = (iso) => { const d = new Date(iso); return `${d.getDate()}/${d.getMonth() + 1}`; };
+/* position codes of a text ("בלם / מגן ימני" -> CB, RB) */
+const posCodes = (t) => [...new Set(String(t || '').split(/[\/,;]|\sאו\s|\sו(?=[א-ת])/).map((x) => (POS_EN.find(([re]) => re.test(x)) || [])[1]).filter(Boolean))];
+const openPositions = (o) => o.positions?.length ? o.positions : (o.role ? [o.role] : []);
+const openPosText = (o) => openPositions(o).join(' / ');
+/* a player of mine fits an opening: same age group, and one of the wanted positions (or no position entered) */
+const openFits = (o, p) => p.kind === 'mine' && p.active !== false && (!o.age_group || p.age_group === o.age_group)
+  && (() => { const want = posCodes(openPositions(o).join('/')); if (!want.length) return true; const has = posCodes(p.position); return !has.length || has.some((c) => want.includes(c)); })();
+/* the club's place in its league table (daily from the IFA site) */
+function openRank(o) {
+  const LT = S.leagueTeams || [], T = S.leagueTables || {};
+  const lid = o.league_id || (LT.find((r) => r.team === o.club && r.age === o.age_group) || {}).league_id;
+  const st = lid && T[lid]; if (!st?.length) return null;
+  const k = clubKey(o.club), row = st.find((r) => r.team === o.club) || st.find((r) => clubKey(r.team) === k);
+  return row ? { ...row, of: st.length } : null;
+}
+async function loadOpenExtras() {
+  if (S._openExtras) return; S._openExtras = true;
+  await leagueTeams();
+  try { const { data } = await sb.from('league_tables').select('league_id,season_id,standings').order('season_id'); S.leagueTables = Object.fromEntries((data || []).map((r) => [r.league_id, r.standings])); } catch { /* offline */ }
+  if (location.hash.startsWith('#/openings')) render();
+}
+function openCard(o) {
+  const st = o.status || 'open', fits = S.players.filter((p) => openFits(o, p)).length, sends = (o.opening_sends || []).length, rk = openRank(o);
+  const small = 'height:34px;padding:0 10px;font-size:13px;width:auto;flex:none';
+  return `<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;${OPEN_ACTIVE.includes(st) ? '' : 'opacity:.75'}">
+    <div style="display:flex;align-items:center;gap:8px">${openCrest(o.club)}<b style="flex:1;min-width:0;font-size:15.5px;overflow-wrap:anywhere">${esc(o.club)}</b>
+      <button class="chip" style="flex:none;font-size:12.5px;padding:4px 10px" data-act="opStatus" data-id="${o.id}">${OPEN_STATUS[st]} ▾</button>
+      <button style="border:0;background:none;font-size:17px;padding:2px;flex:none;cursor:pointer" title="עריכה" aria-label="עריכה" data-act="editOpening" data-id="${o.id}">✏️</button><button style="border:0;background:none;font-size:17px;padding:2px;flex:none;cursor:pointer" title="מחיקה" aria-label="מחיקה" data-act="delOpening" data-id="${o.id}">🗑️</button></div>
+    <div class="muted" style="font-size:12.5px">${esc([o.league_area, rk ? `מקום ${rk.pos} מתוך ${rk.of} · ${rk.points} נק'` : '', `נוסף ${fmtDM(o.created_at)}`].filter(Boolean).join(' · '))}</div>
+    ${openPosText(o) ? `<div style="font-size:14px"><b>עמדה:</b> ${esc(openPosText(o))}</div>` : ''}
+    ${o.notes ? `<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap"><b>הערות:</b> ${esc(o.notes)}</div>` : ''}
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:2px">
+      ${o.contact_name || o.contact_phone ? `<button class="btn2" style="${small}" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}" data-opening="${o.id}">👤 ${esc(o.contact_name || o.contact_phone)}</button>` : ''}
+      <button class="btn2" style="${small};${fits ? 'border-color:var(--lime);color:var(--lime)' : ''}" data-act="openSendProfile" data-id="${o.id}">🎯 מתאימים${fits ? ' · ' + fits : ''}</button>
+      ${sends ? `<button class="btn2" style="${small}" data-act="opSends" data-id="${o.id}">📤 נשלחו · ${sends}</button>` : ''}
+    </div></div>`;
+}
 route(/^\/openings$/, () => {
+  loadOpenExtras();
   const ages = [...new Set([...OPEN_ORDER, ...S.openings.map((o) => o.age_group)])].filter((a) => S.openings.some((o) => o.age_group === a));
-  const table = (list) => `<div style="overflow-x:auto;padding:0 8px 6px"><table class="tbl"><thead><tr><th>מועדון</th><th>תפקיד</th><th>איש קשר</th><th></th></tr></thead><tbody>
-      ${list.sort((x, y) => (x.league_area || '').localeCompare(y.league_area || '', 'he') || seniorRank(x.club) - seniorRank(y.club) || (x.club || '').localeCompare(y.club || '', 'he')).map((o) => `<tr><td style="white-space:nowrap">${openCrest(o.club)}<button class="lnk" style="color:inherit;font-weight:700" data-act="editOpening" data-id="${o.id}">${esc(o.club)}</button>${o.league_area ? `<div class="muted" style="font-size:12px">${esc(o.league_area)}</div>` : ''}</td><td>${esc(o.role || '-')}</td>
-        <td>${o.contact_name || o.contact_phone ? `<button class="lnk" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}" data-opening="${o.id}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td>
-        <td style="white-space:nowrap"><button class="lnk" style="font-size:17px;padding:4px" title="עריכה" aria-label="עריכה" data-act="editOpening" data-id="${o.id}">✏️</button><button class="lnk" style="font-size:17px;padding:4px" title="מחיקה" aria-label="מחיקה" data-act="delOpening" data-id="${o.id}">🗑️</button></td></tr>`).join('')}
-    </tbody></table></div>`;
   const FIXED_AGES = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'"], FIXED_LVLS = ['על', 'לאומית'];
   const allAges = [...new Set([...FIXED_AGES, ...ages])].sort((x, y) => OPEN_ORDER.indexOf(x) - OPEN_ORDER.indexOf(y));
-  const lvlName = (l) => l === 'אחר' ? 'ליגה אחרת' : l === 'על' ? 'ליגת על' : 'ליגה ' + l;
   const age = allAges.includes(S.ui.openAge) ? S.ui.openAge : allAges[0];
   const inAge = S.openings.filter((o) => o.age_group === age);
   const lvls = [...new Set([...(FIXED_AGES.includes(age) ? FIXED_LVLS : []), ...inAge.map((o) => o.league_level || 'אחר')])].sort((x, y) => lvlIdx(x) - lvlIdx(y));
   const lvl = lvls.includes(S.ui.openLvl) ? S.ui.openLvl : lvls[0];
-  const list = inAge.filter((o) => (o.league_level || 'אחר') === lvl);
+  const inLvl = inAge.filter((o) => (o.league_level || 'אחר') === lvl);
+  const sortO = (x, y) => (x.league_area || '').localeCompare(y.league_area || '', 'he') || (x.club || '').localeCompare(y.club || '', 'he');
+  const active = inLvl.filter((o) => OPEN_ACTIVE.includes(o.status || 'open')).sort(sortO), archived = inLvl.filter((o) => !OPEN_ACTIVE.includes(o.status || 'open'));
   const n = (k) => k ? ` · ${k}` : '';
+  const actN = (l) => inAge.filter((o) => (o.league_level || 'אחר') === l && OPEN_ACTIVE.includes(o.status || 'open')).length;
   shell('דרושים', `<div class="stack">
     <div class="scroll-x">${allAges.map((g) => `<button class="chip ${g === age ? 'on' : ''}" data-act="openAge" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
-    <div class="seg seg-sm" style="grid-template-columns:repeat(${lvls.length},minmax(0,1fr))">${lvls.map((l) => `<button class="${l === lvl ? 'on' : ''}" data-act="openLvl" data-l="${esc(l)}">${esc(lvlName(l))}${n(inAge.filter((o) => (o.league_level || 'אחר') === l).length)}</button>`).join('')}</div>
-    <button class="btn" data-act="editOpening" data-age="${esc(age)}" data-lvl="${esc(lvl)}">+ הוספת דרוש · ${esc(lvlName(lvl))} ${esc(age)}</button>
-    ${list.length ? `<div class="card" style="padding:4px 0">${table(list)}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">אין כרגע דרושים ב${esc(lvlName(lvl))} ${esc(age)}.</div>`}
-    <div class="muted" style="font-size:12px">לחיצה על איש הקשר: חיוג, וואטסאפ או שליחת פרופיל · ✏️ עריכה · 🗑️ מחיקה</div>
+    <div class="seg seg-sm" style="grid-template-columns:repeat(${lvls.length},minmax(0,1fr))">${lvls.map((l) => `<button class="${l === lvl ? 'on' : ''}" data-act="openLvl" data-l="${esc(l)}">${esc(lvlLabel(l))}${n(actN(l))}</button>`).join('')}</div>
+    <button class="btn" data-act="editOpening" data-age="${esc(age)}" data-lvl="${esc(lvl)}">+ הוספת דרוש · ${esc(lvlLabel(lvl))} ${esc(age)}</button>
+    ${active.length ? active.map(openCard).join('') : `<div class="card muted" style="padding:14px;font-size:14px">אין כרגע דרושים פתוחים ב${esc(lvlLabel(lvl))} ${esc(age)}.</div>`}
+    ${archived.length ? `<details><summary class="muted" style="padding:6px 2px;cursor:pointer;font-size:13.5px">🗂️ ארכיון: נחתם / לא רלוונטי · ${archived.length}</summary><div class="stack" style="margin-top:8px">${archived.map(openCard).join('')}</div></details>` : ''}
+    <div class="muted" style="font-size:12px;line-height:1.6">👤 איש הקשר: חיוג, וואטסאפ או שליחת פרופיל · 🎯 השחקנים שלך שמתאימים · 📤 למי נשלח ומתי · לחיצה על הסטטוס משנה אותו · ✏️ עריכה · 🗑️ מחיקה</div>
   </div>`, { tab: 'openings' });
 });
+actions.opStatus = (el) => {
+  const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
+  const md = modal(`<div class="num" style="font-size:26px">סטטוס הדרוש</div><div class="muted" style="font-size:13px">${esc(o.club)}${openPosText(o) ? ' · ' + esc(openPosText(o)) : ''}</div>
+    ${Object.entries(OPEN_STATUS).map(([k, l]) => `<button class="${(o.status || 'open') === k ? 'btn' : 'btn2'}" data-st="${k}">${l}</button>`).join('')}`);
+  md.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => {
+    const { error } = await sb.from('openings').update({ status: b.dataset.st, status_at: new Date().toISOString() }).eq('id', o.id);
+    if (error) return alert('השמירה נכשלה');
+    md.remove(); await loadCore(); render();
+    if (!OPEN_ACTIVE.includes(b.dataset.st)) toast('הדרוש עבר לארכיון (למטה)');
+  });
+};
+actions.opSends = (el) => {
+  const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
+  const list = [...(o.opening_sends || [])].sort((a, b) => b.sent_at.localeCompare(a.sent_at));
+  modal(`<div class="num" style="font-size:26px">📤 נשלחו</div><div class="muted" style="font-size:13px">${esc(o.club)}${o.contact_name ? ' · אל ' + esc(o.contact_name) : ''}</div>
+    <div class="card" style="overflow:hidden">${list.map((x) => { const pl = playerById(x.player_id); const d = new Date(x.sent_at);
+      return `<button class="row" ${pl ? `data-go="#/player/${pl.id}/info"` : ''} style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0"><b style="flex:1">${pl ? nameAge(pl) : esc(x.player_name || '')}</b><span class="muted" style="font-size:13px">${d.toLocaleDateString('he-IL')} · ${d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</span></button>`; }).join('')}</div>
+    <button class="btn2" data-close>סגירה</button>`);
+};
 /* the IFA leagues and their teams (from the weekly scouting scan), for picking a club from a list */
 const leagueArea = (l) => (l.league || '').replace(/["'״׳]/g, "'").split(/\s+/)
   .filter((w) => w && !['ליגת', 'ליגה', 'לנוער', l.level, 'ה' + l.level].includes(w) && !(l.age || '').replace(/["'״׳]/g, "'").split(/\s+/).includes(w)).join(' ');
@@ -2517,22 +2588,29 @@ async function leagueTeams() {
 }
 actions.openAge = (el) => { S.ui.openAge = el.dataset.g; S.ui.openLvl = null; render(); };
 actions.openLvl = (el) => { S.ui.openLvl = el.dataset.l; render(); };
-/* 📤 on an opening: choose one of my players, then the usual profile screen; "שליחה" goes to the opening's contact */
+/* 🎯 / 📤 on an opening: my players of that age group, the ones that fit the position first; then the usual
+   profile screen, whose "שליחה" goes to the opening's contact and is written down on the opening */
+actions.openSendTo = (el) => {
+  const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
+  S.ui.sendTo = { pid: +el.dataset.pid, opening: o.id, name: o.contact_name || '', phone: o.contact_phone || '', at: Date.now() };
+  document.querySelectorAll('.modal-bg').forEach((x) => x.remove());
+  go(`#/share/${el.dataset.pid}`);
+};
 actions.openSendProfile = (el) => {
   const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
-  /* only my players of the opening's age group */
-  const mine = S.players.filter((p) => p.kind === 'mine' && p.active !== false && (!o.age_group || p.age_group === o.age_group))
+  const age = S.players.filter((p) => p.kind === 'mine' && p.active !== false && (!o.age_group || p.age_group === o.age_group))
     .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
+  const fit = age.filter((p) => openFits(o, p)), rest = age.filter((p) => !openFits(o, p));
+  const sentOf = (p) => (o.opening_sends || []).find((x) => x.player_id === p.id);
+  const row = (p) => { const s0 = sentOf(p); return `<button class="row" data-act="openSendTo" data-id="${o.id}" data-pid="${p.id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${nameAge(p)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([p.position || 'עמדה לא הוזנה', p.team_name].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime);font-size:13px;flex:none">${s0 ? `✓ נשלח ${fmtDM(s0.sent_at)}` : 'שליחה ←'}</span></button>`; };
   const to = o.contact_name || o.contact_phone ? ` ל${esc(o.contact_name || o.contact_phone)}` : '';
-  const md = modal(`<div class="num" style="font-size:26px">📤 שליחת פרופיל${to}</div>
-    <div class="muted" style="font-size:13px">${esc(o.club)}${o.role ? ' · ' + esc(o.role) : ''} · ${esc(o.age_group || '')}</div>
-    <div style="font-weight:700;font-size:14px">איזה שחקן לשלוח?</div>
-    ${mine.length ? `<div class="card" style="overflow:hidden;max-height:52vh;overflow-y:auto">${mine.map((p) => `<button class="row" data-pid="${p.id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${nameAge(p)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([p.position, p.team_name].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime)">בחירה ←</span></button>`).join('')}</div>` : `<div class="muted" style="font-size:14px">אין לך שחקנים ב${esc(o.age_group || 'שנתון הזה')}.</div>`}
+  modal(`<div class="num" style="font-size:26px">📤 שליחת פרופיל${to}</div>
+    <div class="muted" style="font-size:13px">${esc(o.club)}${openPosText(o) ? ' · ' + esc(openPosText(o)) : ''} · ${esc(o.age_group || '')}</div>
+    ${age.length ? `<div style="font-weight:700;font-size:14px">🎯 מתאימים לדרוש${fit.length ? '' : ': אין'}</div>
+      ${fit.length ? `<div class="card" style="overflow:hidden">${fit.map(row).join('')}</div>` : ''}
+      ${rest.length ? `<details ${fit.length ? '' : 'open'}><summary class="muted" style="cursor:pointer;font-size:13.5px;padding:4px 0">עוד שחקנים שלך ב${esc(o.age_group || '')} · ${rest.length}</summary><div class="card" style="overflow:hidden;margin-top:6px">${rest.map(row).join('')}</div></details>` : ''}`
+    : `<div class="muted" style="font-size:14px">אין לך שחקנים ב${esc(o.age_group || 'שנתון הזה')}.</div>`}
     <button class="btn2" data-close>ביטול</button>`);
-  md.querySelectorAll('[data-pid]').forEach((b) => b.onclick = () => {
-    S.ui.sendTo = { pid: +b.dataset.pid, name: o.contact_name || '', phone: o.contact_phone || '', at: Date.now() };
-    md.remove(); go(`#/share/${b.dataset.pid}`);
-  });
 };
 actions.delOpening = async (el) => {
   const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
@@ -2551,7 +2629,8 @@ actions.editOpening = async (el) => {
     <label class="lbl">ליגה<select class="field" name="league_level"></select></label>
     <label class="lbl" id="op-area-l">אזור<select class="field" name="league_area"></select></label>
     <label class="lbl">מועדון<select class="field" id="op-club"></select><input class="field" id="op-club-t" style="margin-top:6px" placeholder="שם המועדון" value="${esc(o.club || '')}"></label>
-    <label class="lbl">תפקיד (עמדה דרושה)<input class="field" name="role" value="${esc(o.role || '')}" placeholder="חלוץ, בלם, שוער…"></label>
+    <div class="lbl">עמדה דרושה (אפשר לסמן כמה)<div id="op-pos" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:6px">${OPEN_POS.map((x) => `<label style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:400"><input type="checkbox" value="${esc(x)}" ${(o.positions || posCodes(o.role).map((c) => OPEN_POS.find((y) => posCodes(y)[0] === c)).filter(Boolean)).includes(x) ? 'checked' : ''} style="width:20px;height:20px;flex:none">${esc(x)}</label>`).join('')}</div></div>
+    <label class="lbl">הערות הדורש<textarea class="field" name="notes" rows="3" style="height:auto;padding-top:10px" placeholder="למשל: צריך שחקן גבוה, מיידי, רגל שמאל…">${esc(o.notes || '')}</textarea></label>
     <label class="lbl">איש קשר${S.contacts.length ? `<select class="field" id="opc" style="margin-bottom:6px"><option value="">בחירה מאנשי הקשר שלי…</option><option value="new">➕ מישהו אחר (לא מאנשי הקשר)</option>${S.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}${c.club ? ' · ' + esc(c.club) : ''}</option>`).join('')}</select>` : ''}<input class="field" name="contact_name" value="${esc(o.contact_name || '')}" placeholder="שם איש הקשר"></label>
     <label class="lbl">טלפון<input class="field" name="contact_phone" type="tel" dir="ltr" value="${esc(o.contact_phone || '')}" placeholder="05X-XXXXXXX"></label>
     <label id="op-savec" style="display:none;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="op-savec-cb" style="width:18px;height:18px"> להוסיף אותו גם לאנשי הקשר שלי</label>
@@ -2607,6 +2686,9 @@ actions.editOpening = async (el) => {
   $('[data-save]').onclick = async () => {
     const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim() || null]));
     v.club = (clubS.style.display !== 'none' && !clubS.disabled && clubS.value && clubS.value !== OTHER ? clubS.value : clubT.value).trim() || null;
+    v.positions = [...m.querySelectorAll('#op-pos input:checked')].map((i) => i.value);
+    v.role = v.positions.join(' / ') || null;
+    v.league_id = (LT.find((r) => r.age === v.age_group && r.level === v.league_level && r.team === v.club) || {}).league_id || null;
     if ($('#op-area-l').style.display === 'none' && !LT.some((r) => r.age === v.age_group && r.level === v.league_level)) v.league_area = null;
     if (!v.club) { alert('צריך לבחור מועדון'); return; }
     if (v.contact_phone) v.contact_phone = localPhone(v.contact_phone);

@@ -22,7 +22,7 @@ const DATA: Record<string, { he: string; read: string; edit?: string[]; insert?:
   contacts: { he: "אנשי קשר של שחקן (אבא, אמא, השחקן…)", read: "id,player_id,role,name,phone", edit: ["player_id", "role", "name", "phone"], insert: true, del: true, text: ["name", "role", "phone"] },
   media: { he: "סרטונים ותמונות של שחקן", read: "id,player_id,media_type,game_description,action_type,taken_on", edit: ["player_id", "media_type", "game_description", "action_type", "taken_on"], del: true, text: ["game_description", "action_type"] },
   network_contacts: { he: "לשונית 'אנשי קשר' – אנשי קשר במועדונים (מאמנים, מנהלים)", read: "id,club,name,role,phone,age_group,league_level,league_name", edit: ["club", "name", "role", "phone", "age_group", "league_level"], insert: true, del: true, text: ["club", "name", "role", "phone"] },
-  openings: { he: "לשונית 'דרושים' – מועדונים שמחפשים שחקנים", read: "id,age_group,club,league_level,role,contact_name,contact_phone,created_at", edit: ["age_group", "club", "league_level", "role", "contact_name", "contact_phone"], insert: true, del: true, text: ["club", "role", "contact_name"] },
+  openings: { he: "לשונית 'דרושים' – מועדונים שמחפשים שחקנים (חדש: add_opening; status: open/sent/talks/signed/closed)", read: "id,age_group,club,league_level,league_area,positions,role,notes,status,contact_name,contact_phone,created_at", edit: ["age_group", "club", "league_level", "league_area", "positions", "role", "notes", "status", "contact_name", "contact_phone"], del: true, text: ["club", "role", "notes", "contact_name"] },
   notifications: { he: "התראות", read: "id,kind,player_id,title,body,created_at,read_at", edit: ["read_at"], del: true, text: ["title", "body"] },
   game_players: { he: "שחקן במשחק – רק לעדכון בישולים / 'לא נספר' (לסטטיסטיקה: find_games)", read: "id,game_id,player_id,status,minutes,goals,assists,yellow_cards,red_cards,excluded_from_contract", edit: ["assists", "excluded_from_contract"] },
   my_games: { he: "משחקים שסימנתי בלוח המשחקים", read: "id,game_id,game_date,home_team,away_team", insert: true, del: true, edit: ["game_id", "game_date", "home_team", "away_team"], text: ["home_team", "away_team"] },
@@ -41,6 +41,14 @@ const TOOLS = [
     input_schema: { type: "object", properties: { player_id: { type: "integer" } }, required: ["player_id"] } },
   { name: "add_player", description: "Add a player from an IFA profile link or player_id; data loads within ~20 min.",
     input_schema: { type: "object", properties: { ifa: { type: "string" }, kind: { type: "string", enum: ["mine", "tracked"] } }, required: ["ifa", "kind"] } },
+  { name: "add_opening", description: "Add an opening (דרוש) – e.g. from a coach's WhatsApp message the agent pasted. Fill what the message says; the club is matched to the IFA league lists. Tell the agent what was saved and what is missing.",
+    input_schema: { type: "object", properties: {
+      age_group: { type: "string", enum: ["בוגרים", "נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"] },
+      club: { type: "string", description: "club name as written" },
+      league_level: { type: "string", enum: ["על", "לאומית", "א'", "ב'", "ארצית", "אזורית", "אחר"], description: "omit if unknown – found from the club" },
+      positions: { type: "array", items: { type: "string", enum: ["שוער", "בלם", "מגן ימני", "מגן שמאלי", "קשר אחורי", "קשר מרכזי", "קשר קדמי", "כנף ימני", "כנף שמאלי", "חלוץ"] } },
+      notes: { type: "string", description: "the coach's other requirements (height, foot, urgency…)" },
+      contact_name: { type: "string" }, contact_phone: { type: "string" } }, required: ["age_group", "club"] } },
   { name: "remove_player", description: "Stop following a player (data kept). Only after the agent explicitly confirmed in chat.",
     input_schema: { type: "object", properties: { player_id: { type: "integer" }, confirmed_by_user: { type: "boolean" } }, required: ["player_id", "confirmed_by_user"] } },
   { name: "find_games", description: "A player's season: totals (minutes played/possible/%, starts, goals, assists), the next games and the latest results. With opponent or date (YYYY-MM-DD) – those games only.",
@@ -69,6 +77,7 @@ Always reply in natural, correct Hebrew, short. Do what the agent asks using the
 - Minutes, games played, goals, results, next game, "מתי משחק", "כמה דקות" → ALWAYS find_games (it has the season totals, next games and latest results). Never compute these yourself from other tables.
 - Every number, date and name in your answer must appear in a tool result. If it isn't there, say you don't have it.
 - Contract terms: give them in the stored wording, don't rename them. extension_option = אופציה להארכת החוזה (say which seasons, whether binding, and the deadline if stored); purchase_option = אופציית רכישה (loans only); release_clause = פיצוי / סעיף שחרור; recall_clause = החזרה מוקדמת.
+- A message about a club looking for players (often a pasted WhatsApp from a coach: "מחפשים חלוץ נערים ג'…") or "תוסיף דרוש" → add_opening with what it says (one call per age group). Then say in one line what was saved and what is missing (contact, league).
 - Any action in the app (add, fix, move, delete, mark, search): find the item with query_data / player_details, then save_data / delete_data. "Move" an item to another player = save_data with the new player_id. Do every action in the request. Only if impossible, say so simply.
 - Contract types: סוכן/ייצוג = agent, מועדון = club, השאלה = loan. Wrong place → move_contract right away.
 - Act at once: never ask preliminary questions (e.g. whether something already exists) – the tools check that themselves. Ask only when a tool says there is a real conflict, or when you truly can't tell which player/item is meant.
@@ -909,6 +918,24 @@ Deno.serve(async (req) => {
         if (error) return { error: error.message };
         changed = true;
         return { ok: true, player_id: data.id, note: "הנתונים ייטענו אוטומטית מאתר ההתאחדות בסבב הסנכרון הקרוב (עד ~20 דקות)." };
+      }
+      case "add_opening": {
+        // the club as the IFA writes it, from the league lists of that age group (also gives the league and area)
+        const norm = (t: string) => String(t || "").replace(/["'״׳`.\-]/g, "").replace(/"?צו פיוס"?/g, "").replace(/\s+/g, " ").trim();
+        const { data: lt } = await sb.rpc("league_teams");
+        const rows = ((lt || []) as any[]).filter((r) => r.age === i.age_group && (!i.league_level || r.level === i.league_level));
+        const want = norm(i.club);
+        const hit = rows.find((r) => norm(r.team) === want) || rows.find((r) => norm(r.team).startsWith(want + " ") || want.startsWith(norm(r.team)))
+          || rows.find((r) => norm(r.team).includes(want));
+        const area = hit ? String(hit.league).replace(/["'״׳]/g, "'").split(/\s+/).filter((w: string) => w && !["ליגת", "ליגה", "לנוער", hit.level, "ה" + hit.level].includes(w) && !String(hit.age).replace(/["'״׳]/g, "'").split(/\s+/).includes(w)).join(" ") : null;
+        const phone = i.contact_phone ? String(i.contact_phone).replace(/\D/g, "").replace(/^972/, "0") : null;
+        const row: Record<string, unknown> = { age_group: i.age_group, club: hit ? hit.team : i.club, league_level: hit ? hit.level : (i.league_level || null),
+          league_area: area || null, league_id: hit ? hit.league_id : null, positions: i.positions || [], role: (i.positions || []).join(" / ") || null,
+          notes: i.notes || null, contact_name: i.contact_name || null, contact_phone: phone, status: "open" };
+        const { data, error } = await sb.from("openings").insert(row).select("id").single();
+        if (error) return { error: error.message };
+        changed = true;
+        return { ok: true, opening_id: data.id, saved: row, club_matched_to_ifa_list: !!hit };
       }
       case "update_player": {
         const { player_id, ...v } = i;
