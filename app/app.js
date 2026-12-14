@@ -3836,7 +3836,7 @@ route(/^\/agents$/, async () => {
   if (!S.me?.is_admin) { location.hash = '#/settings'; return; }
   shell('ניהול סוכנים', '<div class="spinner"></div>', { back: true });
   let list = [];
-  try { list = (await agentsCall({ action: 'list' })).agents || []; } catch (e) { return shell('ניהול סוכנים', `<div class="card" style="padding:14px">${esc(e.message)}</div>`, { back: true }); }
+  try { list = (await agentsCall({ action: 'list' }))?.agents || []; } catch (e) { return shell('ניהול סוכנים', `<div class="card" style="padding:14px">${esc(e.message)}</div>`, { back: true }); }
   if (!location.hash.startsWith('#/agents')) return;
   const row = (a) => `<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;${a.disabled ? 'opacity:.6' : ''}">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(a.name || a.email)}</b><span class="muted" style="font-size:12px">${a.is_admin ? 'מנהל' : a.disabled ? 'מושבת' : accessState(a).over ? 'הגישה הסתיימה' : 'פעיל'} · ${a.players} שחקנים</span></div>
