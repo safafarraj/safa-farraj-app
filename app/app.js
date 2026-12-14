@@ -461,7 +461,7 @@ function toast(msg) {
 
 function modal(html) {
   const bg = document.createElement('div'); bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal" role="dialog">${html}</div>`;
+  bg.innerHTML = `<div class="modal" role="dialog"><button class="mx" data-close aria-label="סגירה" title="סגירה">✕</button>${html}</div>`;   /* ✕ closes every window */
   bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
   document.body.appendChild(bg);
   return bg;
