@@ -905,6 +905,7 @@ route(/^\/mine$/, () => {
   const groups = [...new Set(mine.map(grp))].sort((a, b) => rank(a) - rank(b));
   const cur = S.ui.group && groups.includes(S.ui.group) ? S.ui.group : groups[0];
   shell('שחקנים שלי', `<div class="stack">
+    <button class="btn" data-act="addPlayer" data-kind="mine">+ הוספת שחקן</button>
     <div class="scroll-x">${groups.map((g) => `<button class="chip ${g === cur ? 'on' : ''}" data-act="group" data-g="${esc(g)}">${esc(g)} · ${mine.filter((p) => grp(p) === g).length}</button>`).join('')}</div>
     ${mine.filter((p) => grp(p) === cur).map(playerCard).join('') || '<div class="muted">אין שחקנים.</div>'}
   </div>`, { back: '#/' });
@@ -938,6 +939,7 @@ function playerCard(p) {
 route(/^\/tracked$/, () => {
   const tr = S.players.filter((p) => p.kind === 'tracked');
   shell('שחקנים במעקב', `<div class="stack">
+    <button class="btn" data-act="addPlayer" data-kind="tracked">+ הוספת שחקן למעקב</button>
     ${tr.length ? `<div class="grid2">${tr.map((p) => `<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:8px">
       <button data-act="quick" data-id="${p.id}" style="border:0;padding:0;background:none"><img class="photo" src="${photoSrc(p.photo_url)}" alt="פרטים מהירים" style="width:100%;height:130px;border-radius:14px"></button>
       <div style="font-weight:800;overflow-wrap:anywhere">${esc(p.name)}</div><div class="muted" style="font-size:12px;overflow-wrap:anywhere">${esc(p.team_name || '')} · ${esc(p.league_name || '')}</div>
@@ -945,10 +947,38 @@ route(/^\/tracked$/, () => {
       <button class="btn2" data-go="#/player/${p.id}/info" style="height:38px;font-size:13px">פרטי השחקן</button>
       <button class="btn2" data-act="toMine" data-id="${p.id}" style="height:38px;font-size:13px;border-color:var(--lime);color:var(--lime)">⬆️ לשחקנים שלי</button>
       <button data-act="untrack" data-id="${p.id}" style="border:0;background:none;color:#FF7A7A;font-size:12.5px;padding:4px 0;cursor:pointer">🗑️ הסרה מהמעקב</button></div>`).join('')}</div>`
-    : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין שחקנים במעקב. שלח ל-Claude קישור לפרופיל של שחקן באתר ההתאחדות, והוא יוסיף אותו.</div>'}
+    : '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין שחקנים במעקב. לוחצים על "+ הוספת שחקן למעקב" ומדביקים את הקישור לדף השחקן באתר ההתאחדות.</div>'}
   </div>`, { back: '#/' });
 });
 // a tracked player becomes one of mine: from now on he gets the alerts of "my players"
+/* add a player here (same as through the assistant): the IFA profile link or player number */
+actions.addPlayer = (el) => {
+  const kind0 = el.dataset.kind === 'tracked' ? 'tracked' : 'mine';
+  const md = modal(`<div class="num" style="font-size:28px">הוספת שחקן</div>
+    <div style="font-size:14px;line-height:1.6">1. פותחים באתר ההתאחדות את הדף של השחקן.<br>2. מעתיקים את הקישור ומדביקים כאן.</div>
+    <input class="field" id="ap-link" dir="ltr" inputmode="url" placeholder="https://www.football.org.il/players/player/?player_id=…">
+    <div class="seg" id="ap-kind"><button type="button" data-k="mine" class="${kind0 === 'mine' ? 'on' : ''}">⚽ שחקן שלי</button><button type="button" data-k="tracked" class="${kind0 === 'tracked' ? 'on' : ''}">👀 במעקב</button></div>
+    <button class="btn" data-add>הוספה</button>
+    <button class="btn2" data-close>ביטול</button>`);
+  let kind = kind0;
+  md.querySelectorAll('#ap-kind [data-k]').forEach((b) => b.onclick = () => { kind = b.dataset.k; md.querySelectorAll('#ap-kind [data-k]').forEach((x) => x.classList.toggle('on', x === b)); });
+  const inp = md.querySelector('#ap-link');
+  md.querySelector('[data-add]').onclick = async (e) => {
+    const v = inp.value.trim(), m = v.match(/player_id=(\d+)/) || v.match(/^(\d{4,})$/);
+    if (!m) return alert('צריך להדביק את הקישור לדף השחקן באתר ההתאחדות (יש בו player_id=…)');
+    const ifaId = +m[1]; e.target.disabled = true; e.target.textContent = 'מוסיף…';
+    const { data: ex } = await sb.from('players').select('id,name,active,kind').eq('ifa_player_id', ifaId).maybeSingle();
+    let r;
+    if (ex) {
+      if (ex.active && ex.kind === kind) { md.remove(); toast(`${ex.name} כבר ברשימה`); return go(`#/player/${ex.id}/info`); }
+      /* removed earlier and added again: alerts start from now */
+      r = await sb.from('players').update({ active: true, kind, ...(ex.active ? {} : { created_at: new Date().toISOString() }) }).eq('id', ex.id);
+    } else r = await sb.from('players').insert({ ifa_player_id: ifaId, kind, name: 'שחקן חדש (בטעינה)', active: true });
+    if (r.error) { e.target.disabled = false; e.target.textContent = 'הוספה'; return alert('ההוספה נכשלה. נסה שוב.'); }
+    md.remove(); await loadCore(); render();
+    toast(ex ? `${ex.name} נוסף ${kind === 'mine' ? 'לשחקנים שלי' : 'למעקב'}` : 'השחקן נוסף ✅ הפרטים, המשחקים והתמונה ייטענו מאתר ההתאחדות תוך כמה דקות');
+  };
+};
 actions.toMine = async (el) => {
   const p = playerById(el.dataset.id); if (!p) return;
   if (!confirm(`להעביר את ${p.name} לשחקנים שלי?`)) return;
