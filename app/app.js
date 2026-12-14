@@ -2449,7 +2449,7 @@ route(/^\/openings$/, () => {
   const list = inAge.filter((o) => (o.league_level || 'אחר') === lvl);
   const n = (k) => k ? ` · ${k}` : '';
   shell('דרושים', `<div class="stack">
-    <div class="scroll-x">${allAges.map((g) => `<button class="chip ${g === age ? 'on' : ''}" data-act="openAge" data-g="${esc(g)}">${esc(g)}${n(S.openings.filter((o) => o.age_group === g).length)}</button>`).join('')}</div>
+    <div class="scroll-x">${allAges.map((g) => `<button class="chip ${g === age ? 'on' : ''}" data-act="openAge" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
     <div class="seg seg-sm" style="grid-template-columns:repeat(${lvls.length},minmax(0,1fr))">${lvls.map((l) => `<button class="${l === lvl ? 'on' : ''}" data-act="openLvl" data-l="${esc(l)}">${esc(lvlName(l))}${n(inAge.filter((o) => (o.league_level || 'אחר') === l).length)}</button>`).join('')}</div>
     <button class="btn" data-act="editOpening" data-age="${esc(age)}" data-lvl="${esc(lvl)}">+ הוספת דרוש · ${esc(lvlName(lvl))} ${esc(age)}</button>
     ${list.length ? `<div class="card" style="padding:4px 0">${table(list)}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">אין כרגע דרושים ב${esc(lvlName(lvl))} ${esc(age)}.</div>`}
