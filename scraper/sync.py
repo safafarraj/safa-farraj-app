@@ -257,22 +257,30 @@ class Sync:
         known = {g["ifa_game_id"]: g for g in self.db.select(
             "games", f"season_id=eq.{SEASON_ID}&ifa_game_id=not.is.null&select=id,ifa_game_id,ifa_team_id,game_date,kickoff_time,status,details_complete,competition,updated_at,details_at")}
         wanted: dict[int, dict] = {}
+        # a player added in the last days: his team's past games are read right away (coach, shirt number, minutes),
+        # not only in the daily full run
+        cutoff = (datetime.utcnow() - timedelta(days=3)).isoformat()
+        fresh = [p for p in self.players if (p.get("created_at") or "") >= cutoff]
+        fresh_teams = {p.get("ifa_team_id") for p in fresh if p.get("ifa_team_id")}
         for gid, g in known.items():
-            if g["ifa_team_id"] in team_ids and (self.full and not g["details_complete"] and g["game_date"] <= self.today.isoformat() or self._due(g)):
+            past_open = not g["details_complete"] and g["game_date"] <= self.today.isoformat()
+            if g["ifa_team_id"] in team_ids and ((self.full or g["ifa_team_id"] in fresh_teams) and past_open or self._due(g)):
                 wanted[gid] = {"team_id": g["ifa_team_id"], "competition": g["competition"]}
-        if self.full or not self.initialized:
+        if self.full or not self.initialized or fresh:
             # a player added after his team's games were already processed has no row for them (did he play? was he in the squad?):
             # fetch those games again (on loan: only games from the loan start)
             by_db_id = {g["id"]: g for g in known.values()}
+            ps = self.players if (self.full or not self.initialized) else fresh
             have = {(r["game_id"], r["player_id"]) for r in self.db.select("game_players", "select=game_id,player_id")}
-            for p in self.players:
+            for p in ps:
                 since = p.get("loan_start") if p.get("transfer_status") == "loan" else None
                 for g in by_db_id.values():
                     if (g["ifa_team_id"] == p.get("ifa_team_id") and g["details_complete"] and (g["id"], p["id"]) not in have
                             and g["game_date"] <= self.today.isoformat() and (not since or g["game_date"] >= since)):
                         wanted.setdefault(g["ifa_game_id"], {"team_id": g["ifa_team_id"], "competition": g["competition"]})
-            # cup / other games the players took part in (not in the league schedule)
-            for p in self.players:
+            # cup / other games the players took part in (not in the league schedule); a new player: in his first hours
+            new12 = (datetime.utcnow() - timedelta(hours=12)).isoformat()
+            for p in (ps if ps is self.players else [p for p in fresh if (p.get("created_at") or "") >= new12]):
                 for row in ifa.parse_player_games(self.client.player_games(p["ifa_player_id"], SEASON_ID)):
                     if row.game_id not in known or not known[row.game_id]["details_complete"]:
                         wanted.setdefault(row.game_id, {"team_id": p.get("ifa_team_id"),
