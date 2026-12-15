@@ -1645,7 +1645,7 @@ actions.editContract = async (el) => {
 // An English profile in WhatsApp style (as agents send to clubs) + a public highlights page /p/<token>
 // whose link preview shows the chosen photo. Details are filled from the app and translated once, editable.
 const POS_EN = [[/שוער/, 'GK', 'Goalkeeper'], [/בלם/, 'CB', 'Center Back'], [/מגן ימ/, 'RB', 'Right Back'], [/מגן שמ/, 'LB', 'Left Back'],
-  [/קשר אחורי|קשר הגנתי/, 'CDM', 'Defensive Midfielder'], [/קשר קדמי|קשר התקפי/, 'CAM', 'Attacking Midfielder'], [/קשר/, 'CM', 'Center Midfielder'],
+  [/קשר אחורי|קשר הגנתי|קשר\s*6(?!\d)/, 'CDM', 'Defensive Midfielder'], [/קשר קדמי|קשר התקפי|קשר\s*10(?!\d)/, 'CAM', 'Attacking Midfielder'], [/קשר/, 'CM', 'Center Midfielder'],
   [/כנף ימ/, 'RW', 'Right Winger'], [/כנף שמ/, 'LW', 'Left Winger'], [/חלוץ/, 'ST', 'Striker']];
 const FOOT_EN = { 'ימין': 'Right', 'שמאל': 'Left', 'שתיהן': 'Both', 'שתי הרגליים': 'Both' };
 const NAT_EN = { 'ישראל': ['Israel', '🇮🇱'] };
@@ -2500,7 +2500,7 @@ const OPEN_ORDER = ['בוגרים', 'נוער', "נערים א'", "נערים ב
 const OPEN_LVL_ORDER = ['על', 'לאומית', "א'", "ב'", 'ארצית', 'אזורית', 'אחר'];
 const lvlIdx = (l) => { const i = OPEN_LVL_ORDER.indexOf(l || 'אחר'); return i < 0 ? 9 : i; };
 const openCrest = (club) => { const src = clubCrestUrl(club); return src ? `<img class="crest" src="${esc(src)}" alt="" referrerpolicy="no-referrer" style="width:22px;height:22px;padding:1px;vertical-align:middle;margin-inline-end:6px" onerror="this.remove()">` : ''; };
-const OPEN_POS = ['שוער', 'בלם', 'מגן ימני', 'מגן שמאלי', 'קשר אחורי', 'קשר מרכזי', 'קשר קדמי', 'כנף ימני', 'כנף שמאלי', 'חלוץ'];
+const OPEN_POS = ['שוער', 'בלם', 'מגן ימני', 'מגן שמאלי', 'קשר 6', 'קשר 8', 'קשר 10', 'כנף ימני', 'כנף שמאלי', 'חלוץ'];
 const OPEN_STATUS = { open: '🟢 פתוח', sent: '📤 נשלח פרופיל', talks: '💬 בשיחות', signed: '✅ נחתם', closed: '⛔ לא רלוונטי' };
 const OPEN_ACTIVE = ['open', 'sent', 'talks'];
 const lvlLabel = (l) => l === 'אחר' ? 'ליגה אחרת' : l === 'על' ? 'ליגת על' : 'ליגה ' + l;

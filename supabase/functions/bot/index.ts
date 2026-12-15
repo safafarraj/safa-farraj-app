@@ -46,7 +46,7 @@ const TOOLS = [
       age_group: { type: "string", enum: ["בוגרים", "נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"] },
       club: { type: "string", description: "club name as written" },
       league_level: { type: "string", enum: ["על", "לאומית", "א'", "ב'", "ארצית", "אזורית", "אחר"], description: "omit if unknown – found from the club" },
-      positions: { type: "array", items: { type: "string", enum: ["שוער", "בלם", "מגן ימני", "מגן שמאלי", "קשר אחורי", "קשר מרכזי", "קשר קדמי", "כנף ימני", "כנף שמאלי", "חלוץ"] } },
+      positions: { type: "array", description: "קשר 6 = defensive, קשר 8 = central, קשר 10 = attacking midfielder", items: { type: "string", enum: ["שוער", "בלם", "מגן ימני", "מגן שמאלי", "קשר 6", "קשר 8", "קשר 10", "כנף ימני", "כנף שמאלי", "חלוץ"] } },
       notes: { type: "string", description: "the coach's other requirements (height, foot, urgency…)" },
       contact_name: { type: "string" }, contact_phone: { type: "string" } }, required: ["age_group", "club"] } },
   { name: "remove_player", description: "Stop following a player (data kept). Only after the agent explicitly confirmed in chat.",
