@@ -420,17 +420,17 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .regans{display:flex;flex-direction:column;gap:10px;line-height:1.6}
 .regp{font-weight:600;font-size:15px}
 .regsec{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:4px}
-.reghd{font-weight:800;color:var(--lime);font-size:14px;margin-bottom:2px}
+.reghd{font-weight:800;color:#C6DA72;font-size:14px;margin-bottom:2px}
 .regpt{padding-inline-start:2px}
 .regq{font-weight:800;margin-top:4px}
-.regapp{margin-top:4px;padding:6px 10px;border-inline-start:3px solid var(--lime);background:rgba(200,240,60,.06);border-radius:6px}
+.regapp{margin-top:4px;padding:6px 10px;border-inline-start:3px solid rgba(200,240,60,.55);background:rgba(200,240,60,.04);border-radius:6px}
 .reglink{padding:10px 12px;border-radius:12px;background:rgba(80,160,255,.10);border:1px solid rgba(80,160,255,.35)}
 .reglink b{color:#7CC0FF}
-.regbl{padding:10px 12px;border-radius:12px;background:rgba(255,204,0,.10);border:1px solid rgba(255,204,0,.4);font-weight:600}
-.regbl-w{color:#FFD60A;font-weight:800;font-size:15px}
+.regbl{padding:10px 12px;border-radius:12px;background:rgba(233,207,106,.06);border:1px solid rgba(233,207,106,.20);font-weight:500;line-height:1.7}
+.regbl-w{color:#E3C96A;font-weight:700;font-size:15px}
 .regredo{margin-top:10px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:6px 12px;font-size:13px;cursor:pointer}
 .regsay{color:var(--ink)}
 .regsay b{color:#B8C4D0;font-weight:700}
-.regapp b{color:var(--lime)}
-.regall{padding:10px 12px;border-radius:12px;background:rgba(80,160,255,.10);border:1px solid rgba(80,160,255,.35)}
-.regall b{color:#7CC0FF}
+.regapp b{color:#C6DA72}
+.regall{padding:10px 12px;border-radius:12px;background:rgba(124,170,220,.06);border:1px solid rgba(124,170,220,.20);line-height:1.7}
+.regall b{color:#9DBFE3}
