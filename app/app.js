@@ -2401,7 +2401,9 @@ function myScheduleView() {
   // one row per game, even when it is stored once under each team
   const groups = [];
   for (const g of picked) if (!groups.some((x) => x.g.id === g.id || sameGame(x.g, g))) groups.push({ g, ids: S.games.filter((x) => x.id === g.id || sameGame(x, g)).map((x) => x.id) });
+  const clashes = myClashes(groups.map((x) => x.g));
   const rows = groups.map(({ g, ids }) => {
+    const cl = clashes.get(g.id) || [];
     const ps = S.players.filter((p) => teamGames(p).some((x) => ids.includes(x.id)));
     const p0 = ps[0];
     // players of the same team, list and age group on one line: names, then (team, age group, ש/מ) once
@@ -2409,7 +2411,7 @@ function myScheduleView() {
     for (const p of ps) { const v = perspective(p, g), team = v.home ? g.home_team : g.away_team, key = [team, p.kind, p.age_group || ''].join('|');
       const e = lines.find((x) => x.key === key); if (e) e.ps.push(p); else lines.push({ key, team, kind: p.kind, age: p.age_group || '', ps: [p] }); }
     const label = (l) => `<b>${l.ps.map((p) => esc(p.name)).join(', ')}</b> <span style="font-weight:500">(${esc(l.team)}${l.age ? `, ${esc(l.age)}` : ''}, ${l.kind === 'tracked' ? 'מ' : 'ש'})</span>`;
-    return `<div class="row" style="align-items:center">
+    return `<div class="row" style="align-items:center;flex-wrap:wrap${cl.length ? ';background:rgba(255,149,0,.08);box-shadow:inset -4px 0 0 #FF9500' : ''}">
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-act="game" data-p="${p0 ? p0.id : ''}" data-g="${g.id}">
         <div style="font-size:13px;line-height:1.45">${lines.map(label).join('<br>')}</div>
@@ -2417,14 +2419,31 @@ function myScheduleView() {
         <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
       </button>
       <span class="addbtn on" data-act="myToggle" data-g="${ids.filter((i) => S.myGames.has(i)).join(',')}" role="button" aria-label="הסרה מהלוח שלי">✕</span>
+      ${cl.length ? `<div style="flex-basis:100%;font-size:12.5px;color:#FFB340;font-weight:700;padding-inline-start:62px">⚠️ חפיפה: ${cl.map((c) => `${esc(c.g.home_team)} – ${esc(c.g.away_team)} ב־${c.g.kickoff_time.slice(0, 5)} (${c.d ? `הפרש ${c.d} דק'` : 'באותה שעה'})`).join(' · ')}</div>` : ''}
     </div>`;
   }).join('');
+  const nClash = clashes.size;
   shell('לוח משחקים', `<div class="stack">
     ${scheduleSeg('my')}
+    ${nClash ? `<div class="card" style="padding:10px 14px;font-size:13.5px;border-color:rgba(255,149,0,.45);background:rgba(255,149,0,.07)">⚠️ יש בלוח שלך ${nClash} משחקים שחופפים זה לזה (אותה שעה או עד שעה ורבע הפרש). הם מסומנים בכתום.</div>` : ''}
     ${rows ? `<div class="card" style="overflow:hidden">${rows}</div>` : '<div class="card muted" style="padding:14px;font-size:14px;line-height:1.6">עדיין לא בחרת משחקים. בלשוניות "שחקנים שלי" ו"שחקנים במעקב" לוחצים על + ליד משחק כדי להוסיף אותו לכאן.</div>'}
     <div class="muted" style="font-size:12px">משחקים שעברו יורדים מהרשימה אוטומטית</div>
     <div style="font-size:13px;font-weight:700;color:#FFD400">ש = שחקן שלי · מ = שחקן במעקב</div>
   </div>`, { tab: 'schedule', src: true });
+}
+/* games of "הלוח שלי" on the same day whose kickoffs are 75 minutes apart or less: you can't be at both */
+const CLASH_MIN = 75;
+const kickMin = (g) => { const t = (g.kickoff_time || '').slice(0, 5); if (!t || t === '00:00') return null; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+function myClashes(list) {
+  const out = new Map();
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const a = list[i], b = list[j], ta = kickMin(a), tb = kickMin(b);
+    if (a.game_date !== b.game_date || ta == null || tb == null || sameGame(a, b)) continue;
+    const d = Math.abs(ta - tb); if (d > CLASH_MIN) continue;
+    if (!out.has(a.id)) out.set(a.id, []); if (!out.has(b.id)) out.set(b.id, []);
+    out.get(a.id).push({ g: b, d }); out.get(b.id).push({ g: a, d });
+  }
+  return out;
 }
 actions.myToggle = async (el) => {
   const all = String(el.dataset.g).split(',').map(Number);
@@ -2432,7 +2451,12 @@ actions.myToggle = async (el) => {
   const id = all[0];
   const g = S.games.find((x) => x.id === id) || {};
   if (S.myGames.has(id)) { S.myGames.delete(id); await sb.from('my_games').delete().eq('game_id', id); }
-  else { S.myGames.add(id); await sb.from('my_games').insert({ game_id: id, game_date: g.game_date, home_team: g.home_team, away_team: g.away_team }); }
+  else {
+    S.myGames.add(id); await sb.from('my_games').insert({ game_id: id, game_date: g.game_date, home_team: g.home_team, away_team: g.away_team });
+    const mine = S.games.filter((x) => S.myGames.has(x.id) && x.game_date === g.game_date);
+    const c = (myClashes(mine).get(id) || [])[0];
+    if (c) toast(`⚠️ חופף ל־${c.g.home_team} – ${c.g.away_team} ב־${c.g.kickoff_time.slice(0, 5)}${c.d ? ` (הפרש ${c.d} דק')` : ' (באותה שעה)'}`);
+  }
   render();
 };
 
