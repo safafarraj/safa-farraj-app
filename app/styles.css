@@ -434,3 +434,7 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .regapp b{color:#C6DA72}
 .regall{padding:10px 12px;border-radius:12px;background:rgba(124,170,220,.06);border:1px solid rgba(124,170,220,.20);line-height:1.7}
 .regall b{color:#9DBFE3}
+.schpl{margin-top:3px;font-size:13px;line-height:1.45;color:#C6DA72;font-weight:600;padding-inline-start:20px;position:relative}
+.schpl::before{content:'👤';position:absolute;inset-inline-start:0;top:0;font-size:12px;opacity:.85}
+.schpl b{font-weight:700;color:#D4E68A}
+.schpl span{color:#AFC064}

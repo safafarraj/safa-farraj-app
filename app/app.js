@@ -2375,7 +2375,7 @@ function todayScheduleView() {
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-go="#/game/${g.id}">
         <div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
-        <div style="font-size:13px;line-height:1.4;margin-top:2px">${namesAge(gps)}</div>
+        <div class="schpl">${namesAge(gps)}</div>
         <div class="muted ell" style="font-size:11px">${esc(g.competition_name || (g.competition === 'cup' ? 'גביע' : 'ליגה'))} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
         ${badge[st] || ''}${g.site_note && st !== 'off' ? `<div style="font-size:11px;color:#F5C542">${esc(g.site_note)}</div>` : ''}
       </button>
@@ -2415,7 +2415,7 @@ function myScheduleView() {
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-act="game" data-p="${p0 ? p0.id : ''}" data-g="${g.id}">
         <div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
-        <div style="font-size:13px;line-height:1.45;margin-top:2px">${lines.map(label).join('<br>')}</div>
+        <div class="schpl">${lines.map(label).join('<br>')}</div>
         <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
       </button>
       <span class="addbtn on" data-act="myToggle" data-g="${ids.filter((i) => S.myGames.has(i)).join(',')}" role="button" aria-label="הסרה מהלוח שלי">✕</span>
@@ -2924,7 +2924,7 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
     return `<button class="row" data-act="game" data-p="${p.id}" data-g="${g.id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0">
       ${dateCol(g)}
       <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
-      <div style="font-size:13px;line-height:1.4;margin-top:2px">${names}</div>
+      <div class="schpl">${names}</div>
       <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(g.venue || 'מגרש טרם נקבע')}</div></div>
       ${fin ? `<span class="pill ${v.res}" style="flex-shrink:0">${v.ours}:${v.theirs}</span>` : `<span class="addbtn ${S.myGames.has(g.id) ? 'on' : ''}" data-act="myToggle" data-g="${g.id}" role="button" aria-label="הוספה ללוח המשחקים שלי">${S.myGames.has(g.id) ? '✓' : '+'}</span>`}</button>`; };
   shell('לוח משחקים', `<div class="stack">
