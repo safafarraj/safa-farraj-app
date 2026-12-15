@@ -2589,12 +2589,16 @@ actions.opStatus = (el) => {
   const units = openUnits(o), cur = Object.fromEntries(units.map((u) => [u, unitStatus(o, u)]));
   const sends = o.opening_sends || [];
   const md = modal(`<div class="num" style="font-size:26px">סטטוס${units.length > 1 ? ' לכל תפקיד' : ''}</div><div class="muted" style="font-size:13px">${esc(o.club)} · ${esc(o.age_group || '')}</div>
-    ${sends.length ? `<div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:14px">השחקנים ששלחת</b><div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(SEND_STAGE).map(([k, l]) => { const n = sends.filter((x) => (x.stage || 'sent') === k).length;
-      return `<button class="chip" style="font-size:13px;${n ? '' : 'opacity:.45'}" ${n ? `data-stage="${k}"` : 'disabled'}>${l} · ${n}</button>`; }).join('')}</div></div><hr style="border:0;border-top:1px solid rgba(255,255,255,.08);margin:2px 0">` : ''}
+    <div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:14px">השחקנים ששלחת</b><div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(SEND_STAGE).map(([k, l]) => { const n = sends.filter((x) => (x.stage || 'sent') === k).length;
+      return `<button class="chip" style="font-size:13px;${n ? '' : 'opacity:.45'}" ${n ? `data-stage="${k}"` : 'disabled'}>${l} · ${n}</button>`; }).join('')}</div>
+      ${sends.length ? '' : '<div class="muted" style="font-size:12.5px">עדיין לא נשלח פרופיל לדרוש הזה.</div>'}
+      <button class="btn2" style="height:38px;font-size:13.5px" data-addsend>+ סימון שחקן ששלחתי</button></div>
+    <hr style="border:0;border-top:1px solid rgba(255,255,255,.08);margin:2px 0">
     ${units.map((u, i) => `<div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:15px">${esc(u)}</b>
       <div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(OPEN_STATUS).map(([k, l]) => `<button class="chip ${cur[u] === k ? 'on' : ''}" style="font-size:13px" data-u="${i}" data-st="${k}">${l}</button>`).join('')}</div></div>`).join('<hr style="border:0;border-top:1px solid rgba(255,255,255,.08);margin:2px 0">')}
     <button class="btn" data-save>שמירה</button>`);
   md.querySelectorAll('[data-stage]').forEach((b) => b.onclick = () => { md.remove(); openPlayersWin(o.id, b.dataset.stage); });
+  md.querySelector('[data-addsend]').onclick = () => { md.remove(); openMarkSent(o.id); };
   md.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => {
     cur[units[+b.dataset.u]] = b.dataset.st;
     md.querySelectorAll(`[data-u="${b.dataset.u}"]`).forEach((x) => x.classList.toggle('on', x === b));
@@ -2634,6 +2638,27 @@ function openPlayersWin(id, stage) {
   });
 }
 actions.opSends = (el) => openPlayersWin(el.dataset.id);
+/* mark a player of mine as sent to an opening (sent by phone / outside the app) */
+function openMarkSent(id) {
+  const o = S.openings.find((x) => x.id === +id); if (!o) return;
+  const done = new Set((o.opening_sends || []).map((x) => x.player_id));
+  const list = S.players.filter((p) => p.kind === 'mine' && p.active !== false && (!o.age_group || p.age_group === o.age_group) && !done.has(p.id))
+    .sort((a, b) => openFits(o, b) - openFits(o, a) || (a.name || '').localeCompare(b.name || '', 'he'));
+  const md = modal(`<div class="num" style="font-size:26px">סימון שחקן ששלחתי</div><div class="muted" style="font-size:13px">${esc(o.club)} · ${esc(o.age_group || '')}</div>
+    ${list.length ? `<div class="card" style="overflow:hidden;max-height:55vh;overflow-y:auto">${list.map((p) => `<button class="row" data-pid="${p.id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${nameAge(p)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([p.position || 'עמדה לא הוזנה', p.team_name].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime);font-size:13px">סימון ✓</span></button>`).join('')}</div>`
+      : `<div class="muted" style="font-size:14px">אין עוד שחקנים שלך ב${esc(o.age_group || 'שנתון הזה')} לסמן.</div>`}
+    <button class="btn2" data-close>ביטול</button>`);
+  md.querySelectorAll('[data-pid]').forEach((b) => b.onclick = async () => {
+    const pl = playerById(+b.dataset.pid), units = openUnits(o), has = posCodes(pl?.position);
+    const unit = units.length === 1 ? units[0] : units.find((u) => posCodes(u).some((c) => has.includes(c))) || null;
+    const { error } = await sb.from('opening_sends').insert({ opening_id: o.id, player_id: pl.id, player_name: pl.name, unit });
+    if (error) return alert('השמירה נכשלה');
+    const ps = Object.fromEntries(units.map((u) => [u, unitStatus(o, u)]));
+    const hit = units.filter((u) => ps[u] === 'open' && (u === unit || (!unit && units.length === 1)));
+    if (hit.length) { hit.forEach((u) => { ps[u] = 'sent'; }); await sb.from('openings').update({ pos_status: ps, status: openAggregate(ps), status_at: new Date().toISOString() }).eq('id', o.id); }
+    md.remove(); await loadCore(); render(); toast(`${pl.name} סומן כנשלח`);
+  });
+}
 /* the IFA leagues and their teams (from the weekly scouting scan), for picking a club from a list */
 const leagueArea = (l) => (l.league || '').replace(/["'״׳]/g, "'").split(/\s+/)
   .filter((w) => w && !['ליגת', 'ליגה', 'לנוער', l.level, 'ה' + l.level].includes(w) && !(l.age || '').replace(/["'״׳]/g, "'").split(/\s+/).includes(w)).join(' ');
