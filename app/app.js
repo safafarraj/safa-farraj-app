@@ -3138,7 +3138,7 @@ async function compGate() {
 window.addEventListener('hashchange', () => { if (!/^#\/(regsbot|comp)|^#\/player\/\d+\/comp/.test(location.hash)) document.querySelector('.consent-bg')?.remove(); });
 
 route(/^\/bot$/, () => {
-  const bubbles = S.chat.map((m) => `<div class="bubble ${m.role === 'user' ? 'me' : 'bot'}">${esc(m.text)}${m.atts?.length ? `<div class="att">📎 ${m.atts.map(esc).join(', ')}</div>` : ''}${m.contract ? `<div style="margin-top:8px"><button class="btn" style="height:38px;font-size:13px" data-act="botContract" data-i="${S.chat.indexOf(m)}">פתיחת טופס החוזה לאישור</button></div>` : ''}</div>`).join('');
+  const bubbles = S.chat.map((m) => `<div class="bubble ${m.role === 'user' ? 'me' : 'bot'}">${(m.voice ? `<div class="vmsg">🎤 הודעה קולית${S.voiceUrls?.has(m.voice) ? `<audio controls preload="metadata" src="${esc(m.voice)}"></audio>` : ''}</div>` : esc(m.text))}${m.atts?.length ? `<div class="att">📎 ${m.atts.map(esc).join(', ')}</div>` : ''}${m.contract ? `<div style="margin-top:8px"><button class="btn" style="height:38px;font-size:13px" data-act="botContract" data-i="${S.chat.indexOf(m)}">פתיחת טופס החוזה לאישור</button></div>` : ''}</div>`).join('');
   shell('עוזר', `<div class="chat" id="chat">
     ${S.chat.length ? '' : '<div class="bubble bot">היי סוכן יקר 👋 במה אני יכול לעזור לך היום? 😊</div>'}
     ${bubbles}
@@ -3204,7 +3204,7 @@ actions.botSend = async () => {
   const text = (S.chatDraft || '').trim(); const files = S.chatFiles.slice();
   if (!text && !files.length) return;
   S.chatBusy = true; S.chatDraft = ''; S.chatFiles = [];
-  S.chat.push({ role: 'user', text: text || '(קובץ מצורף)', atts: files.map((f) => f.name) }); chatSave(); render();
+  S.chat.push({ role: 'user', text: text || '(קובץ מצורף)', atts: files.map((f) => f.name), ...(S.pendingVoice ? { voice: S.pendingVoice } : {}) }); chatSave(); render();
   // photos / videos for a player: the same window as on the player's page (several files, and "from a specific game?")
   const media = files.length ? files : (S.chatMedia || []);
   const found = media.length ? findPlayers(text) : [];
@@ -3526,7 +3526,7 @@ const regText = (t) => String(t || '').split('\n').map((l) => {
   return x;
 }).join('\n').replace(/\n{3,}/g, '\n\n').replace(/\n+(<span class="reg(?:hd|bl|link)")/g, '$1').replace(/(<span class="reghd">[^\n]*?<\/span>)\n/g, '$1');
 const regMsg = (m) => m.role === 'user'
-  ? `<div class="bubble me">${esc(m.text)}</div>`
+  ? `<div class="bubble me">${(m.voice ? `<div class="vmsg">🎤 הודעה קולית${S.voiceUrls?.has(m.voice) ? `<audio controls preload="metadata" src="${esc(m.voice)}"></audio>` : ''}</div>` : esc(m.text))}</div>`
   : `<div class="bubble bot">${m.wait ? '<span class="muted">מחפש בתקנונים…</span>' : `<div style="white-space:pre-line">${regText(m.text)}</div>${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · ${/פסקה/.test(x.section) ? '' : 'סעיף '}${esc(x.section)}${/פסקה/.test(x.section) ? ` (עמ' ${x.page})` : ''}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
 function drawRegChat() {
   const el = document.getElementById('rchat'); if (!el) return;
@@ -3549,14 +3549,19 @@ actions.voiceIn = async (el) => {
   rec.onstop = async () => {
     clearTimeout(cap); stream.getTracks().forEach((t) => t.stop()); S.rec = null;
     el.classList.remove('on'); el.innerHTML = ICON.mic; el.setAttribute('aria-label', 'הקלטה');
-    if (box) box.placeholder = 'מתמלל…';
+    if (box) box.placeholder = 'שולח הקלטה…';
     const blob = new Blob(parts, { type: rec.mimeType || mime || 'audio/webm' });
     if (blob.size < 2000) { if (box) box.placeholder = hint; return; }
     const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
     const { data, error } = await sb.functions.invoke('bot', { body: { mode: 'transcribe', audio: b64, mime: blob.type } });
     if (box) box.placeholder = hint;
-    if (error || !data?.text) return toast(data?.error === 'busy' || error?.context?.status === 429 ? 'התמלול עמוס כרגע, נסה שוב בעוד דקה' : 'לא הצלחתי להבין את ההקלטה, נסה שוב');
-    if (box) { box.value = (box.value.trim() ? box.value.trim() + ' ' : '') + data.text; box.dispatchEvent(new Event('input')); box.focus(); }
+    if (error || !data?.text) return toast(data?.error === 'busy' || error?.context?.status === 429 ? 'העוזר עמוס כרגע, נסה שוב בעוד דקה' : 'לא הצלחתי לשמוע את ההקלטה, נסה שוב');
+    /* sent as a voice message: the chat shows the recording; the assistant gets its words */
+    const url = URL.createObjectURL(blob); (S.voiceUrls = S.voiceUrls || new Set()).add(url);
+    S.pendingVoice = url;
+    if (el.dataset.target === 'rqin') { const keep = box.value; box.value = data.text; await actions.regAsk({ dataset: {} }); box.value = keep; }
+    else { const keep = S.chatDraft; S.chatDraft = data.text; await actions.botSend(); if (keep) S.chatDraft = keep; }
+    S.pendingVoice = null;
   };
   rec.start();
 };
@@ -3571,7 +3576,7 @@ actions.regAsk = async (el) => {
     const qid = await IDB.qAdd({ type: 'bot', mode: 'regs', text: q, history, t: Date.now() });
     S.regChat.push({ role: 'bot', text: '📴 אין לך חיבור לאינטרנט כרגע. שמרתי את הבקשה, והיא תטופל אוטומטית ברגע שהחיבור יחזור – התשובה תופיע כאן ובמרכז ההתראות.', queued: qid }); S.regBusy = false; offlineBar(); render(); return;
   }
-  S.regChat.push({ role: 'user', text: q }, { role: 'bot', wait: true }); if (box) box.value = ''; render();
+  S.regChat.push({ role: 'user', text: q, ...(S.pendingVoice ? { voice: S.pendingVoice } : {}) }, { role: 'bot', wait: true }); if (box) box.value = ''; render();
   const { data, error } = await sb.functions.invoke('bot', { body: { mode: 'regs', text: q, history } });
   S.regChat.pop(); S.regBusy = false;
   const busy = error || data?.error;
