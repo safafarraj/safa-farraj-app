@@ -731,6 +731,24 @@ Deno.serve(async (req) => {
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
   const { data: meRow } = await sb.rpc("me");
   const agentName: string = (meRow as any)?.name || "";
+  if (body.mode === "transcribe") {  // a voice question → Hebrew text (Groq Whisper, same free key)
+    const b = body as any;
+    if (!groqKey || !b.audio) return json({ error: "no_audio" }, 400);
+    const bytes = Uint8Array.from(atob(String(b.audio)), (ch) => ch.charCodeAt(0));
+    if (bytes.length > 20 * 1024 * 1024) return json({ error: "too_long" }, 400);
+    const mime = String(b.mime || "audio/webm"), ext = mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac") ? "m4a" : mime.includes("ogg") ? "ogg" : mime.includes("wav") ? "wav" : "webm";
+    for (const model of ["whisper-large-v3-turbo", "whisper-large-v3"]) {
+      const fd = new FormData();
+      fd.append("file", new Blob([bytes], { type: mime }), `q.${ext}`);
+      fd.append("model", model); fd.append("language", "he"); fd.append("response_format", "json"); fd.append("temperature", "0");
+      fd.append("prompt", "שאלה של סוכן כדורגל: שחקן, קבוצה, תקנון, סעיף, השאלה, העברה, נערים, נוער, ליגה לאומית, ליגת העל.");
+      const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${groqKey}` }, body: fd });
+      if (r.ok) { const d = await r.json(); return json({ text: String(d.text || "").trim() }); }
+      if (r.status === 429) return json({ error: "busy" }, 429);
+      console.log("transcribe", model, r.status, (await r.text()).slice(0, 200));
+    }
+    return json({ error: "failed" }, 502);
+  }
   if (body.mode === "regs") return json(await regsAnswer(body as any, groqKey!));
   if (body.mode === "profile_en") {  // the player's details in English for the shareable profile
     const f = (body as any).fields || {};

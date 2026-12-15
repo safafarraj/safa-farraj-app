@@ -253,6 +253,8 @@ function clubCrest(club, size = 36) {
 }
 
 const ICON = {
+  mic: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   book: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M9 7h7M9 11h5"/></svg>',
   // two opposite arrows – the transfers icon
   transfer: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15"/><path d="M15 4l4 4-4 4"/><path d="M20 16H5"/><path d="M9 12l-4 4 4 4"/></svg>',
@@ -3148,6 +3150,7 @@ route(/^\/bot$/, () => {
     <div class="rowc">
       <label class="ic" aria-label="צירוף קובץ">${ICON.clip}<input type="file" id="botfile" multiple accept="image/*,video/*,.pdf,.docx" style="display:none"></label>
       <textarea id="botin" rows="1" placeholder="מה לעדכן?">${esc(S.chatDraft || '')}</textarea>
+      <button class="ic mic" data-act="voiceIn" data-target="botin" aria-label="הקלטה" title="הקלטה">${ICON.mic}</button>
       <button class="ic send" data-act="botSend" aria-label="שליחה" ${S.chatBusy ? 'disabled' : ''}>${ICON.send}</button>
     </div>
   </div>`, { tab: 'bot', back: true });
@@ -3530,6 +3533,33 @@ function drawRegChat() {
   el.innerHTML = (S.regChat || []).map(regMsg).join('');
   window.scrollTo(0, document.body.scrollHeight);
 }
+/* 🎙️ speak instead of typing, in every assistant: tap to record, tap again to stop → the text goes into the box */
+actions.voiceIn = async (el) => {
+  const box = document.getElementById(el.dataset.target);
+  if (S.rec) { S.rec.stop(); return; }
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return alert('הטלפון לא מאפשר הקלטה באפליקציה. אפשר להשתמש במיקרופון של המקלדת.');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return alert('צריך לאשר גישה למיקרופון (בהגדרות הטלפון ← האפליקציה / Safari ← מיקרופון).'); }
+  const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined), parts = [];
+  S.rec = rec; el.classList.add('on'); el.innerHTML = ICON.stop; el.setAttribute('aria-label', 'עצירה');
+  const hint = box && box.placeholder; if (box) box.placeholder = '🔴 מקליט… לחיצה על ■ לסיום';
+  const cap = setTimeout(() => rec.state === 'recording' && rec.stop(), 90000);
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  rec.onstop = async () => {
+    clearTimeout(cap); stream.getTracks().forEach((t) => t.stop()); S.rec = null;
+    el.classList.remove('on'); el.innerHTML = ICON.mic; el.setAttribute('aria-label', 'הקלטה');
+    if (box) box.placeholder = 'מתמלל…';
+    const blob = new Blob(parts, { type: rec.mimeType || mime || 'audio/webm' });
+    if (blob.size < 2000) { if (box) box.placeholder = hint; return; }
+    const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+    const { data, error } = await sb.functions.invoke('bot', { body: { mode: 'transcribe', audio: b64, mime: blob.type } });
+    if (box) box.placeholder = hint;
+    if (error || !data?.text) return toast(data?.error === 'busy' || error?.context?.status === 429 ? 'התמלול עמוס כרגע, נסה שוב בעוד דקה' : 'לא הצלחתי להבין את ההקלטה, נסה שוב');
+    if (box) { box.value = (box.value.trim() ? box.value.trim() + ' ' : '') + data.text; box.dispatchEvent(new Event('input')); box.focus(); }
+  };
+  rec.start();
+};
 actions.regAsk = async (el) => {
   if (S.consentOk !== CONSENT_VERSION) return assistantGate();
   const box = document.getElementById('rqin'); const q = (box?.value || el.dataset.q || '').trim();
@@ -3566,6 +3596,7 @@ route(/^\/regsbot$/, () => {
   </div>
   <div class="composer"><div class="rowc">
     <textarea id="rqin" rows="1" placeholder="שאלה על התקנונים…"></textarea>
+    <button class="ic mic" data-act="voiceIn" data-target="rqin" aria-label="הקלטה" title="הקלטה">${ICON.mic}</button>
     <button class="ic send" data-act="regAsk" aria-label="שליחה">${ICON.send}</button>
   </div><div class="src-note" style="text-align:center;margin:6px 0 0">התשובות מבוססות על תקנוני ההתאחדות לכדורגל בישראל © · הנוסח המחייב באתר ההתאחדות</div></div>`, { tab: 'bot', back: true });
   const ta = document.getElementById('rqin');

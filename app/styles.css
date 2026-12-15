@@ -418,3 +418,5 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .reglink{display:block;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(80,160,255,.10);border:1px solid rgba(80,160,255,.35);white-space:pre-line}
 .reglink b{color:#7CC0FF}
 .regapp{display:block;margin-top:4px;padding:6px 10px;border-inline-start:3px solid var(--lime);background:rgba(255,255,255,.04);border-radius:6px;white-space:normal}
+.ic.mic.on{background:#E5484D;color:#fff;border-color:#E5484D;animation:recpulse 1.2s ease-in-out infinite}
+@keyframes recpulse{50%{box-shadow:0 0 0 8px rgba(229,72,77,.25)}}
