@@ -2462,7 +2462,7 @@ route(/^\/contacts$/, () => {
   const q = (S.ui.cq || '').trim();
   const list = S.contacts.filter((c) => !q || [c.club, c.name, c.role, c.age_group, c.league_level, c.phone].some((x) => (x || '').includes(q)));
   shell('אנשי קשר', `<div class="stack">
-    <div style="display:flex;gap:8px"><input class="field" id="cq" placeholder="חיפוש: מועדון, שם, תפקיד…" value="${esc(q)}" style="flex:1"><button class="btn" style="width:auto;padding:0 16px" data-act="editContact">+ הוספה</button></div>
+    <div class="sc-head" style="flex-direction:row;gap:8px"><input class="field" id="cq" placeholder="חיפוש: מועדון, שם, תפקיד…" value="${esc(q)}" style="flex:1"><button class="btn" style="width:auto;padding:0 16px" data-act="editContact">+ הוספה</button></div>
     ${list.length ? `<div class="card" style="overflow:hidden">${clubGroups(list).flatMap(([, cs]) => cs).map((c) => `<div class="row" style="align-items:center;gap:10px">
       ${clubCrest(c.club, 30)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit;font-size:13px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-act="editContact" data-id="${c.id}"><b style="font-size:14px">${esc(c.name)}</b>${[c.role, c.club, c.age_group, c.league_level ? (['על', 'לאומית', 'ארצית'].includes(c.league_level) ? 'ליגת ' : '') + c.league_level + (c.league_area ? ' ' + c.league_area : '') : ''].filter(Boolean).map((x) => ` <span class="muted">·</span> ${esc(x)}`).join('')}
