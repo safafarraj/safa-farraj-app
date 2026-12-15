@@ -412,3 +412,6 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .mx:active{background:rgba(255,255,255,.18)}
 .addfix{position:fixed;right:16px;left:158px;bottom:calc(83px + var(--safe-bottom));z-index:6;width:auto;max-width:480px;margin-inline-start:auto;box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .findfix{position:fixed;left:86px;bottom:calc(80px + var(--safe-bottom));z-index:7;width:58px;height:58px;border-radius:50%;border:1px solid rgba(200,240,60,.5);background:var(--surface);color:var(--lime);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.reghd{display:block;margin:16px 0 4px;padding:12px 0 0;border-top:1px solid rgba(255,255,255,.14);font-weight:700;color:var(--lime);font-size:14px;white-space:normal}
+.regbl{display:block;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(255,204,0,.10);border:1px solid rgba(255,204,0,.35);font-weight:600;white-space:normal}
+.regbl-w{color:#FFD60A;font-weight:800;font-size:15px}
