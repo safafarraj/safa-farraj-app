@@ -974,6 +974,8 @@ actions.addPlayer = (el) => {
   const md = modal(`<div class="num" style="font-size:28px">הוספת שחקן</div>
     <div style="font-size:14px;line-height:1.6">1. פותחים באתר ההתאחדות את הדף של השחקן.<br>2. מעתיקים את הקישור ומדביקים כאן.</div>
     <input class="field" id="ap-link" dir="ltr" inputmode="url" placeholder="https://www.football.org.il/players/player/?player_id=…">
+    <label class="lbl">עמדה<select class="field" id="ap-pos"><option value="">לא ידוע / אזין אחר כך</option>${OPEN_POS.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+    <label class="lbl">רגל חזקה<select class="field" id="ap-foot"><option value="">לא ידוע / אזין אחר כך</option><option>ימין</option><option>שמאל</option><option>שתיהן</option></select></label>
     <div class="seg" id="ap-kind"><button type="button" data-k="mine" class="${kind0 === 'mine' ? 'on' : ''}">⚽ שחקן שלי</button><button type="button" data-k="tracked" class="${kind0 === 'tracked' ? 'on' : ''}">👀 במעקב</button></div>
     <button class="btn" data-add>הוספה</button>
     <button class="btn2" data-close>ביטול</button>`);
@@ -984,13 +986,16 @@ actions.addPlayer = (el) => {
     const v = inp.value.trim(), m = v.match(/player_id=(\d+)/) || v.match(/^(\d{4,})$/);
     if (!m) return alert('צריך להדביק את הקישור לדף השחקן באתר ההתאחדות (יש בו player_id=…)');
     const ifaId = +m[1]; e.target.disabled = true; e.target.textContent = 'מוסיף…';
+    const extra = Object.fromEntries([['position', md.querySelector('#ap-pos').value], ['strong_foot', md.querySelector('#ap-foot').value]].filter(([, x]) => x));
     const { data: ex } = await sb.from('players').select('id,name,active,kind').eq('ifa_player_id', ifaId).maybeSingle();
     let r;
     if (ex) {
-      if (ex.active && ex.kind === kind) { md.remove(); toast(`${ex.name} כבר ברשימה`); return go(`#/player/${ex.id}/info`); }
+      if (ex.active && ex.kind === kind) {
+        if (Object.keys(extra).length) await sb.from('players').update(extra).eq('id', ex.id);
+        md.remove(); if (Object.keys(extra).length) await loadCore(); toast(`${ex.name} כבר ברשימה`); return go(`#/player/${ex.id}/info`); }
       /* removed earlier and added again: alerts start from now */
-      r = await sb.from('players').update({ active: true, kind, ...(ex.active ? {} : { created_at: new Date().toISOString() }) }).eq('id', ex.id);
-    } else r = await sb.from('players').insert({ ifa_player_id: ifaId, kind, name: 'שחקן חדש (בטעינה)', active: true });
+      r = await sb.from('players').update({ active: true, kind, ...extra, ...(ex.active ? {} : { created_at: new Date().toISOString() }) }).eq('id', ex.id);
+    } else r = await sb.from('players').insert({ ifa_player_id: ifaId, kind, name: 'שחקן חדש (בטעינה)', active: true, ...extra });
     if (r.error) { e.target.disabled = false; e.target.textContent = 'הוספה'; return alert('ההוספה נכשלה. נסה שוב.'); }
     md.remove(); await loadCore(); render();
     toast(ex ? `${ex.name} נוסף ${kind === 'mine' ? 'לשחקנים שלי' : 'למעקב'}` : 'השחקן נוסף ✅ הפרטים, המשחקים והתמונה ייטענו מאתר ההתאחדות תוך כמה דקות');
