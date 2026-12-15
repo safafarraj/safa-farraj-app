@@ -1874,7 +1874,12 @@ function pickRecipient(text) {
       if (t.opening) {  /* written down on the opening: who was sent and when */
         const o = S.openings.find((x) => x.id === t.opening), pl = playerById(t.pid);
         await sb.from('opening_sends').insert({ opening_id: t.opening, player_id: t.pid, player_name: pl?.name || null });
-        if (o && (o.status || 'open') === 'open') await sb.from('openings').update({ status: 'sent', status_at: new Date().toISOString() }).eq('id', o.id);
+        if (o) {  /* the positions this player fits that were still open -> "נשלח פרופיל" */
+          const units = openUnits(o), has = posCodes(pl?.position), ps = Object.fromEntries(units.map((u) => [u, unitStatus(o, u)]));
+          const hit = units.filter((u) => ps[u] === 'open' && (!has.length || u === 'כל התפקידים' || u === 'הדרוש' || posCodes(u).some((c) => has.includes(c))));
+          (hit.length ? hit : units.filter((u) => ps[u] === 'open')).forEach((u) => { ps[u] = 'sent'; });
+          await sb.from('openings').update({ pos_status: ps, status: openAggregate(ps), status_at: new Date().toISOString() }).eq('id', o.id);
+        }
         loadCore().catch(() => {});
       }
     };
@@ -2529,22 +2534,31 @@ async function loadOpenExtras() {
   try { const { data } = await sb.from('league_tables').select('league_id,season_id,standings').order('season_id'); S.leagueTables = Object.fromEntries((data || []).map((r) => [r.league_id, r.standings])); } catch { /* offline */ }
   if (location.hash.startsWith('#/openings')) render();
 }
-function openCard(o) {
-  const st = o.status || 'open', fits = S.players.filter((p) => openFits(o, p)).length, sends = (o.opening_sends || []).length, rk = openRank(o);
-  const small = 'height:34px;padding:0 10px;font-size:13px;width:auto;flex:none';
-  return `<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;${OPEN_ACTIVE.includes(st) ? '' : 'opacity:.75'}">
-    <div style="display:flex;align-items:center;gap:8px">${openCrest(o.club)}<b style="flex:1;min-width:0;font-size:15.5px;overflow-wrap:anywhere">${esc(o.club)}</b>
-      <button class="chip" style="flex:none;font-size:12.5px;padding:4px 10px" data-act="opStatus" data-id="${o.id}">${OPEN_STATUS[st]} ▾</button>
-      <button style="border:0;background:none;font-size:17px;padding:2px;flex:none;cursor:pointer" title="עריכה" aria-label="עריכה" data-act="editOpening" data-id="${o.id}">✏️</button><button style="border:0;background:none;font-size:17px;padding:2px;flex:none;cursor:pointer" title="מחיקה" aria-label="מחיקה" data-act="delOpening" data-id="${o.id}">🗑️</button></div>
-    <div class="muted" style="font-size:12.5px">${esc([o.league_area, rk ? `מקום ${rk.pos} מתוך ${rk.of} · ${rk.points} נק'` : '', `נוסף ${fmtDM(o.created_at)}`].filter(Boolean).join(' · '))}</div>
-    ${openPosText(o) ? `<div style="font-size:14px"><b>עמדה:</b> ${esc(openPosText(o))}</div>` : ''}
-    ${o.notes ? `<div style="font-size:13.5px;line-height:1.5;white-space:pre-wrap"><b>הערות:</b> ${esc(o.notes)}</div>` : ''}
-    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:2px">
-      ${o.contact_name || o.contact_phone ? `<button class="btn2" style="${small}" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}" data-opening="${o.id}">👤 ${esc(o.contact_name || o.contact_phone)}</button>` : ''}
-      <button class="btn2" style="${small};${fits ? 'border-color:var(--lime);color:var(--lime)' : ''}" data-act="openSendProfile" data-id="${o.id}">🎯 מתאימים${fits ? ' · ' + fits : ''}</button>
-      ${sends ? `<button class="btn2" style="${small}" data-act="opSends" data-id="${o.id}">📤 נשלחו · ${sends}</button>` : ''}
-    </div></div>`;
+/* the opening's positions as units for status: one unit for "כל התפקידים" */
+const openUnits = (o) => { const t = openPosText(o); return t === 'כל התפקידים' || !openPositions(o).length ? [t || 'הדרוש'] : (o.positions?.length ? o.positions : [t]); };
+const unitStatus = (o, u) => (o.pos_status || {})[u] || (OPEN_ACTIVE.includes(o.status || 'open') || openUnits(o).length === 1 ? (o.status || 'open') : 'open');
+/* the opening's overall status from its positions: all done -> archive */
+function openAggregate(ps) {
+  const v = Object.values(ps);
+  if (v.length && v.every((x) => !OPEN_ACTIVE.includes(x))) return v.includes('signed') ? 'signed' : 'closed';
+  return v.includes('talks') ? 'talks' : v.includes('sent') ? 'sent' : 'open';
 }
+function openRow(o) {
+  const fits = S.players.filter((p) => openFits(o, p)).length, sends = (o.opening_sends || []).length, rk = openRank(o);
+  const units = openUnits(o), multi = units.length > 1;
+  const ico = 'border:0;background:none;padding:2px 3px;font-size:15px;cursor:pointer;color:inherit;white-space:nowrap';
+  const stBtn = multi
+    ? `<button class="chip" style="font-size:12px;padding:3px 8px;white-space:nowrap" data-act="opStatus" data-id="${o.id}">סטטוס ▾</button>`
+    : `<button class="chip" style="font-size:12px;padding:3px 8px;white-space:nowrap" data-act="opStatus" data-id="${o.id}">${OPEN_STATUS[unitStatus(o, units[0])]}</button>`;
+  return `<tr style="${OPEN_ACTIVE.includes(o.status || 'open') ? '' : 'opacity:.7'}">
+    <td style="min-width:96px"><div style="display:flex;align-items:center;gap:5px">${openCrest(o.club)}<b style="font-size:13.5px;overflow-wrap:anywhere">${esc(o.club)}</b></div>
+      <div class="muted" style="font-size:11.5px;line-height:1.45;margin-top:2px">${[o.league_area, rk ? `מקום ${rk.pos}/${rk.of}` : '', `נוסף ${fmtDM(o.created_at)}`].filter(Boolean).map(esc).join(' · ')}</div></td>
+    <td style="font-size:13px">${esc(openPosText(o) || '-')}${o.notes ? `<div class="muted" style="font-size:11.5px;line-height:1.4;margin-top:2px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">📝 ${esc(o.notes)}</div>` : ''}</td>
+    <td style="font-size:13px">${o.contact_name || o.contact_phone ? `<button class="lnk" style="font-size:13px" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}" data-opening="${o.id}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td>
+    <td style="width:1%"><div style="display:flex;flex-direction:column;align-items:flex-start;gap:4px">${stBtn}
+      <div style="display:flex;align-items:center;flex-wrap:nowrap"><button style="${ico}${fits ? ';color:var(--lime)' : ''}" title="מתאימים" aria-label="מתאימים" data-act="openSendProfile" data-id="${o.id}">🎯${fits ? `<small style="font-size:11px">${fits}</small>` : ''}</button>${sends ? `<button style="${ico}" title="נשלחו" aria-label="נשלחו" data-act="opSends" data-id="${o.id}">📤<small style="font-size:11px">${sends}</small></button>` : ''}<button style="${ico}" title="עריכה" aria-label="עריכה" data-act="editOpening" data-id="${o.id}">✏️</button><button style="${ico}" title="מחיקה" aria-label="מחיקה" data-act="delOpening" data-id="${o.id}">🗑️</button></div></div></td></tr>`;
+}
+const openTable = (list) => `<div class="card" style="padding:2px 4px"><table class="tbl" style="width:100%;table-layout:auto"><thead><tr><th>מועדון</th><th>עמדה</th><th>איש קשר</th><th>סטטוס</th></tr></thead><tbody>${list.map(openRow).join('')}</tbody></table></div>`;
 route(/^\/openings$/, () => {
   loadOpenExtras();
   const ages = [...new Set([...OPEN_ORDER, ...S.openings.map((o) => o.age_group)])].filter((a) => S.openings.some((o) => o.age_group === a));
@@ -2563,21 +2577,29 @@ route(/^\/openings$/, () => {
     <div class="scroll-x">${allAges.map((g) => `<button class="chip ${g === age ? 'on' : ''}" data-act="openAge" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
     <div class="seg seg-sm" style="grid-template-columns:repeat(${lvls.length},minmax(0,1fr))">${lvls.map((l) => `<button class="${l === lvl ? 'on' : ''}" data-act="openLvl" data-l="${esc(l)}">${esc(lvlLabel(l))}${n(actN(l))}</button>`).join('')}</div>
     <button class="btn" data-act="editOpening" data-age="${esc(age)}" data-lvl="${esc(lvl)}">+ הוספת דרוש · ${esc(lvlLabel(lvl))} ${esc(age)}</button>
-    ${active.length ? active.map(openCard).join('') : `<div class="card muted" style="padding:14px;font-size:14px">אין כרגע דרושים פתוחים ב${esc(lvlLabel(lvl))} ${esc(age)}.</div>`}
-    ${archived.length ? `<details><summary class="muted" style="padding:6px 2px;cursor:pointer;font-size:13.5px">🗂️ ארכיון: נחתם / לא רלוונטי · ${archived.length}</summary><div class="stack" style="margin-top:8px">${archived.map(openCard).join('')}</div></details>` : ''}
-    <div class="muted" style="font-size:12px;line-height:1.6">👤 איש הקשר: חיוג, וואטסאפ או שליחת פרופיל · 🎯 השחקנים שלך שמתאימים · 📤 למי נשלח ומתי · לחיצה על הסטטוס משנה אותו · ✏️ עריכה · 🗑️ מחיקה</div>
+    ${active.length ? openTable(active) : `<div class="card muted" style="padding:14px;font-size:14px">אין כרגע דרושים פתוחים ב${esc(lvlLabel(lvl))} ${esc(age)}.</div>`}
+    ${archived.length ? `<details><summary class="muted" style="padding:6px 2px;cursor:pointer;font-size:13.5px">🗂️ ארכיון: נחתם / לא רלוונטי · ${archived.length}</summary><div style="margin-top:8px">${openTable(archived)}</div></details>` : ''}
+    <div class="muted" style="font-size:12px;line-height:1.6">לחיצה על איש הקשר: חיוג, וואטסאפ או שליחת פרופיל · 🎯 השחקנים שלך שמתאימים · 📤 למי נשלח ומתי · סטטוס: לכל תפקיד בנפרד · ✏️ עריכה · 🗑️ מחיקה</div>
   </div>`, { tab: 'openings' });
 });
 actions.opStatus = (el) => {
   const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
-  const md = modal(`<div class="num" style="font-size:26px">סטטוס הדרוש</div><div class="muted" style="font-size:13px">${esc(o.club)}${openPosText(o) ? ' · ' + esc(openPosText(o)) : ''}</div>
-    ${Object.entries(OPEN_STATUS).map(([k, l]) => `<button class="${(o.status || 'open') === k ? 'btn' : 'btn2'}" data-st="${k}">${l}</button>`).join('')}`);
-  md.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => {
-    const { error } = await sb.from('openings').update({ status: b.dataset.st, status_at: new Date().toISOString() }).eq('id', o.id);
+  const units = openUnits(o), cur = Object.fromEntries(units.map((u) => [u, unitStatus(o, u)]));
+  const md = modal(`<div class="num" style="font-size:26px">סטטוס${units.length > 1 ? ' לכל תפקיד' : ''}</div><div class="muted" style="font-size:13px">${esc(o.club)} · ${esc(o.age_group || '')}</div>
+    ${units.map((u, i) => `<div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:15px">${esc(u)}</b>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(OPEN_STATUS).map(([k, l]) => `<button class="chip ${cur[u] === k ? 'on' : ''}" style="font-size:13px" data-u="${i}" data-st="${k}">${l}</button>`).join('')}</div></div>`).join('<hr style="border:0;border-top:1px solid rgba(255,255,255,.08);margin:2px 0">')}
+    <button class="btn" data-save>שמירה</button>`);
+  md.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => {
+    cur[units[+b.dataset.u]] = b.dataset.st;
+    md.querySelectorAll(`[data-u="${b.dataset.u}"]`).forEach((x) => x.classList.toggle('on', x === b));
+  });
+  md.querySelector('[data-save]').onclick = async () => {
+    const status = openAggregate(cur);
+    const { error } = await sb.from('openings').update({ pos_status: cur, status, status_at: new Date().toISOString() }).eq('id', o.id);
     if (error) return alert('השמירה נכשלה');
     md.remove(); await loadCore(); render();
-    if (!OPEN_ACTIVE.includes(b.dataset.st)) toast('הדרוש עבר לארכיון (למטה)');
-  });
+    if (!OPEN_ACTIVE.includes(status) && OPEN_ACTIVE.includes(o.status || 'open')) toast('כל התפקידים בדרוש הסתיימו – הוא עבר לארכיון (למטה)');
+  };
 };
 actions.opSends = (el) => {
   const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
