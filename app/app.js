@@ -2419,7 +2419,7 @@ function myScheduleView() {
         <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
       </button>
       <span class="addbtn on" data-act="myToggle" data-g="${ids.filter((i) => S.myGames.has(i)).join(',')}" role="button" aria-label="הסרה מהלוח שלי">✕</span>
-      ${cl.length ? `<div style="flex-basis:100%;font-size:12.5px;color:#FFB340;font-weight:700;padding-inline-start:62px">⚠️ חפיפה: ${cl.map((c) => `${esc(c.g.home_team)} – ${esc(c.g.away_team)} ב־${c.g.kickoff_time.slice(0, 5)} (${c.d ? `הפרש ${c.d} דק'` : 'באותה שעה'})`).join(' · ')}</div>` : ''}
+      ${cl.length ? `<div style="flex-basis:100%;font-size:12.5px;color:#FFB340;font-weight:700;padding-inline-start:62px">⚠️ חפיפה: ${cl.map((c) => `${esc(c.g.home_team)} – ${esc(c.g.away_team)} ב־${c.g.kickoff_time.slice(0, 5)} (${gapText(c.d)})`).join(' · ')}</div>` : ''}
     </div>`;
   }).join('');
   const nClash = clashes.size;
@@ -2433,6 +2433,8 @@ function myScheduleView() {
 }
 /* games of "הלוח שלי" on the same day whose kickoffs are 75 minutes apart or less: you can't be at both */
 const CLASH_MIN = 75;
+/* "הפרש 45 דקות" / "הפרש שעה" / "הפרש שעה ורבע" / "באותה שעה" */
+const gapText = (d) => !d ? 'באותה שעה' : 'הפרש ' + ({ 15: 'רבע שעה', 30: 'חצי שעה', 45: '45 דקות', 60: 'שעה', 75: 'שעה ורבע' }[d] || (d > 60 ? `שעה ו־${d - 60} דקות` : `${d} דקות`));
 const kickMin = (g) => { const t = (g.kickoff_time || '').slice(0, 5); if (!t || t === '00:00') return null; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 function myClashes(list) {
   const out = new Map();
@@ -2455,7 +2457,7 @@ actions.myToggle = async (el) => {
     S.myGames.add(id); await sb.from('my_games').insert({ game_id: id, game_date: g.game_date, home_team: g.home_team, away_team: g.away_team });
     const mine = S.games.filter((x) => S.myGames.has(x.id) && x.game_date === g.game_date);
     const c = (myClashes(mine).get(id) || [])[0];
-    if (c) toast(`⚠️ חופף ל־${c.g.home_team} – ${c.g.away_team} ב־${c.g.kickoff_time.slice(0, 5)}${c.d ? ` (הפרש ${c.d} דק')` : ' (באותה שעה)'}`);
+    if (c) toast(`⚠️ חופף ל־${c.g.home_team} – ${c.g.away_team} ב־${c.g.kickoff_time.slice(0, 5)} (${gapText(c.d)})`);
   }
   render();
 };
