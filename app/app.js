@@ -295,7 +295,7 @@ async function loadCore() {
     fetchAll(() => sb.from('game_players').select('*').order('id')),
     fetchAll(() => sb.from('player_seasons').select('*').order('season_id', { ascending: false }).order('id')),
     sb.from('network_contacts').select('*').order('club').order('name'),
-    sb.from('openings').select('*, opening_sends(id,player_id,player_name,sent_at)').order('created_at', { ascending: false }),
+    sb.from('openings').select('*, opening_sends(id,player_id,player_name,sent_at,stage,unit)').order('created_at', { ascending: false }),
     sb.from('my_games').select('*'),
     sb.from('club_crests').select('key,image_url'),
     sb.from('club_seniors').select('key,rank'),
@@ -1873,7 +1873,9 @@ function pickRecipient(text) {
       window.open(`https://wa.me/${waNumber(t.phone)}?text=${encodeURIComponent(text)}`, '_blank'); md0.remove(); S.ui.sendTo = null;
       if (t.opening) {  /* written down on the opening: who was sent and when */
         const o = S.openings.find((x) => x.id === t.opening), pl = playerById(t.pid);
-        await sb.from('opening_sends').insert({ opening_id: t.opening, player_id: t.pid, player_name: pl?.name || null });
+        const units0 = o ? openUnits(o) : [], has0 = posCodes(pl?.position);
+        const unit = units0.length === 1 ? units0[0] : units0.find((u) => posCodes(u).some((c) => has0.includes(c))) || null;
+        await sb.from('opening_sends').insert({ opening_id: t.opening, player_id: t.pid, player_name: pl?.name || null, unit });
         if (o) {  /* the positions this player fits that were still open -> "נשלח פרופיל" */
           const units = openUnits(o), has = posCodes(pl?.position), ps = Object.fromEntries(units.map((u) => [u, unitStatus(o, u)]));
           const hit = units.filter((u) => ps[u] === 'open' && (!has.length || u === 'כל התפקידים' || u === 'הדרוש' || posCodes(u).some((c) => has.includes(c))));
@@ -2585,10 +2587,14 @@ route(/^\/openings$/, () => {
 actions.opStatus = (el) => {
   const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
   const units = openUnits(o), cur = Object.fromEntries(units.map((u) => [u, unitStatus(o, u)]));
+  const sends = o.opening_sends || [];
   const md = modal(`<div class="num" style="font-size:26px">סטטוס${units.length > 1 ? ' לכל תפקיד' : ''}</div><div class="muted" style="font-size:13px">${esc(o.club)} · ${esc(o.age_group || '')}</div>
+    ${sends.length ? `<div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:14px">השחקנים ששלחת</b><div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(SEND_STAGE).map(([k, l]) => { const n = sends.filter((x) => (x.stage || 'sent') === k).length;
+      return `<button class="chip" style="font-size:13px;${n ? '' : 'opacity:.45'}" ${n ? `data-stage="${k}"` : 'disabled'}>${l} · ${n}</button>`; }).join('')}</div></div><hr style="border:0;border-top:1px solid rgba(255,255,255,.08);margin:2px 0">` : ''}
     ${units.map((u, i) => `<div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:15px">${esc(u)}</b>
       <div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(OPEN_STATUS).map(([k, l]) => `<button class="chip ${cur[u] === k ? 'on' : ''}" style="font-size:13px" data-u="${i}" data-st="${k}">${l}</button>`).join('')}</div></div>`).join('<hr style="border:0;border-top:1px solid rgba(255,255,255,.08);margin:2px 0">')}
     <button class="btn" data-save>שמירה</button>`);
+  md.querySelectorAll('[data-stage]').forEach((b) => b.onclick = () => { md.remove(); openPlayersWin(o.id, b.dataset.stage); });
   md.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => {
     cur[units[+b.dataset.u]] = b.dataset.st;
     md.querySelectorAll(`[data-u="${b.dataset.u}"]`).forEach((x) => x.classList.toggle('on', x === b));
@@ -2601,14 +2607,33 @@ actions.opStatus = (el) => {
     if (!OPEN_ACTIVE.includes(status) && OPEN_ACTIVE.includes(o.status || 'open')) toast('כל התפקידים בדרוש הסתיימו – הוא עבר לארכיון (למטה)');
   };
 };
-actions.opSends = (el) => {
-  const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
-  const list = [...(o.opening_sends || [])].sort((a, b) => b.sent_at.localeCompare(a.sent_at));
-  modal(`<div class="num" style="font-size:26px">📤 נשלחו</div><div class="muted" style="font-size:13px">${esc(o.club)}${o.contact_name ? ' · אל ' + esc(o.contact_name) : ''}</div>
-    <div class="card" style="overflow:hidden">${list.map((x) => { const pl = playerById(x.player_id); const d = new Date(x.sent_at);
-      return `<button class="row" ${pl ? `data-go="#/player/${pl.id}/info"` : ''} style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0"><b style="flex:1">${pl ? nameAge(pl) : esc(x.player_name || '')}</b><span class="muted" style="font-size:13px">${d.toLocaleDateString('he-IL')} · ${d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</span></button>`; }).join('')}</div>
+const SEND_STAGE = { sent: '📤 נשלח פרופיל', talks: '💬 בשיחות', signed: '✅ נחתם', closed: '⛔ לא רלוונטי' };
+const STAGE_RANK = { open: 0, sent: 1, talks: 2, signed: 3, closed: -1 };
+/* the players sent to an opening (all, or of one stage); each with its own stage */
+function openPlayersWin(id, stage) {
+  const o = S.openings.find((x) => x.id === +id); if (!o) return;
+  const list = [...(o.opening_sends || [])].filter((x) => !stage || (x.stage || 'sent') === stage).sort((a, b) => b.sent_at.localeCompare(a.sent_at));
+  const md = modal(`<div class="num" style="font-size:26px">${stage ? SEND_STAGE[stage] : '📤 נשלחו'}</div><div class="muted" style="font-size:13px">${esc(o.club)}${o.contact_name ? ' · אל ' + esc(o.contact_name) : ''}</div>
+    ${list.length ? `<div class="card" style="overflow:hidden">${list.map((x) => { const pl = playerById(x.player_id); const d = new Date(x.sent_at);
+      return `<div class="row" style="gap:8px;align-items:center"><button style="flex:1;min-width:0;text-align:right;color:inherit;background:none;border:0;padding:0;cursor:pointer;font:inherit" ${pl ? `data-go="#/player/${pl.id}/info"` : ''}><b class="ell" style="display:block">${pl ? nameAge(pl) : esc(x.player_name || '')}</b><span class="muted" style="font-size:12px">${esc(x.unit && x.unit !== 'הדרוש' ? x.unit + ' · ' : '')}נשלח ${d.toLocaleDateString('he-IL')}</span></button>
+        <select class="field" style="width:auto;height:36px;font-size:13px;padding:0 8px;flex:none" data-send="${x.id}">${Object.entries(SEND_STAGE).map(([k, l]) => `<option value="${k}" ${(x.stage || 'sent') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`; }).join('')}</div>`
+      : '<div class="muted">אין שחקנים בסטטוס הזה.</div>'}
     <button class="btn2" data-close>סגירה</button>`);
-};
+  md.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => md.remove()));
+  md.querySelectorAll('[data-send]').forEach((sel) => sel.onchange = async () => {
+    const x = (o.opening_sends || []).find((y) => y.id === +sel.dataset.send); if (!x) return;
+    const { error } = await sb.from('opening_sends').update({ stage: sel.value }).eq('id', x.id);
+    if (error) return alert('השמירה נכשלה');
+    /* the position he was sent for follows him when it moves forward (בשיחות / נחתם) */
+    const u = x.unit && openUnits(o).includes(x.unit) ? x.unit : openUnits(o).length === 1 ? openUnits(o)[0] : null;
+    if (u && STAGE_RANK[sel.value] > STAGE_RANK[unitStatus(o, u)]) {
+      const ps = Object.fromEntries(openUnits(o).map((k) => [k, unitStatus(o, k)])); ps[u] = sel.value;
+      await sb.from('openings').update({ pos_status: ps, status: openAggregate(ps), status_at: new Date().toISOString() }).eq('id', o.id);
+    }
+    x.stage = sel.value; await loadCore(); render(); toast('עודכן');
+  });
+}
+actions.opSends = (el) => openPlayersWin(el.dataset.id);
 /* the IFA leagues and their teams (from the weekly scouting scan), for picking a club from a list */
 const leagueArea = (l) => (l.league || '').replace(/["'״׳]/g, "'").split(/\s+/)
   .filter((w) => w && !['ליגת', 'ליגה', 'לנוער', l.level, 'ה' + l.level].includes(w) && !(l.age || '').replace(/["'״׳]/g, "'").split(/\s+/).includes(w)).join(' ');
