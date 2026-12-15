@@ -429,3 +429,8 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .regbl{padding:10px 12px;border-radius:12px;background:rgba(255,204,0,.10);border:1px solid rgba(255,204,0,.4);font-weight:600}
 .regbl-w{color:#FFD60A;font-weight:800;font-size:15px}
 .regredo{margin-top:10px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:6px 12px;font-size:13px;cursor:pointer}
+.regsay{color:var(--ink)}
+.regsay b{color:#B8C4D0;font-weight:700}
+.regapp b{color:var(--lime)}
+.regall{padding:10px 12px;border-radius:12px;background:rgba(80,160,255,.10);border:1px solid rgba(80,160,255,.35)}
+.regall b{color:#7CC0FF}

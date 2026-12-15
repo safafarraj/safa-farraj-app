@@ -3518,12 +3518,13 @@ actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
 /* a regulations answer, easy on the eye: the direct answer, a card per section (📘 heading, points, "← כאן"),
    then "🔗 how the sections connect" and the bottom line, each in its own box */
 function regText(t) {
-  const paras = String(t || '').replace(/\r/g, '').replace(/\n(?=\s*(?:📘|🔗|בשורה התחתונה|\d+\.\s[^\n]*:\s*\n))/g, '\n\n').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  const paras = String(t || '').replace(/\r/g, '').replace(/\n(?=\s*(?:📘|🔗|🧩|בשורה התחתונה|\d+\.\s[^\n]*:\s*\n))/g, '\n\n').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   const lines = (p) => p.split('\n').map((l) => l.trim()).filter(Boolean);
-  const line = (l) => /^←/.test(l) ? `<div class="regapp">${esc(l)}</div>` : /^•/.test(l) ? `<div class="regpt">${esc(l)}</div>` : /^\d+\.\s.*:\s*$/.test(l) ? `<div class="regq">${esc(l)}</div>` : `<div>${esc(l)}</div>`;
+  const line = (l) => /^📌/.test(l) ? `<div class="regsay">${esc(l).replace(/^(📌[^:]*:)/, '<b>$1</b>')}</div>` : /^←/.test(l) ? `<div class="regapp">${esc(l).replace(/^(←[^:]*:)/, '<b>$1</b>')}</div>` : /^←/.test(l) ? `<div class="regapp">${esc(l)}</div>` : /^•/.test(l) ? `<div class="regpt">${esc(l)}</div>` : /^\d+\.\s.*:\s*$/.test(l) ? `<div class="regq">${esc(l)}</div>` : `<div>${esc(l)}</div>`;
   return paras.map((p) => {
     const ls = lines(p);
     if (/^📘/.test(ls[0])) return `<div class="regsec"><div class="reghd">${esc(ls[0])}</div>${ls.slice(1).map(line).join('')}</div>`;
+    if (/^🧩/.test(ls[0])) { const m = ls.join(' ').match(/^(🧩[^:]*:?)\s*(.*)$/); return `<div class="regall"><b>${esc(m[1])}</b> ${esc(m[2])}</div>`; }
     if (/^🔗/.test(ls[0])) { const m = ls.join(' ').match(/^(🔗[^:]*:?)\s*(.*)$/); return `<div class="reglink"><b>${esc(m[1])}</b> ${esc(m[2])}</div>`; }
     if (/^בשורה התחתונה/.test(ls[0])) { const m = ls.join(' ').match(/^(בשורה התחתונה:?)\s*(.*)$/); return `<div class="regbl"><span class="regbl-w">${esc(m[1])}</span> ${esc(m[2])}</div>`; }
     return `<div class="regp">${ls.map(line).join('')}</div>`;
