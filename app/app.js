@@ -2465,7 +2465,7 @@ route(/^\/contacts$/, () => {
     <div style="display:flex;gap:8px"><input class="field" id="cq" placeholder="חיפוש: מועדון, שם, תפקיד…" value="${esc(q)}" style="flex:1"><button class="btn" style="width:auto;padding:0 16px" data-act="editContact">+ הוספה</button></div>
     ${list.length ? `<div class="card" style="overflow:hidden">${clubGroups(list).flatMap(([, cs]) => cs).map((c) => `<div class="row" style="align-items:center;gap:10px">
       ${clubCrest(c.club, 30)}
-      <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit;font-size:13px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-act="editContact" data-id="${c.id}"><b style="font-size:14px">${esc(c.name)}</b>${[c.role, c.club, c.age_group, c.league_level ? (['על', 'לאומית', 'ארצית'].includes(c.league_level) ? 'ליגת ' : '') + c.league_level : ''].filter(Boolean).map((x) => ` <span class="muted">·</span> ${esc(x)}`).join('')}
+      <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit;font-size:13px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-act="editContact" data-id="${c.id}"><b style="font-size:14px">${esc(c.name)}</b>${[c.role, c.club, c.age_group, c.league_level ? (['על', 'לאומית', 'ארצית'].includes(c.league_level) ? 'ליגת ' : '') + c.league_level + (c.league_area ? ' ' + c.league_area : '') : ''].filter(Boolean).map((x) => ` <span class="muted">·</span> ${esc(x)}`).join('')}
       </button>
       ${c.phone ? `<a class="addbtn" style="flex:none;display:grid;place-items:center;text-decoration:none" href="https://wa.me/${waNum(c.phone)}" target="_blank" rel="noopener" aria-label="וואטסאפ">💬</a><button class="addbtn" style="flex:none" data-act="phone" data-name="${esc(c.name)}" data-phone="${esc(c.phone)}" data-sub="${esc([c.role, c.club].filter(Boolean).join(' · '))}" aria-label="חיוג">📞</button>` : ''}<button style="flex:none;border:0;background:none;font-size:17px;padding:2px;cursor:pointer" data-act="delContact" data-id="${c.id}" title="מחיקה" aria-label="מחיקה">🗑️</button>
     </div>`).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">${q ? 'לא נמצאו אנשי קשר.' : 'עדיין אין אנשי קשר. לוחצים על "+ הוספה".'}</div>`}
@@ -2482,19 +2482,53 @@ actions.delContact = async (el) => {
   if (error) return alert('המחיקה נכשלה');
   await loadCore(); render(); toast('איש הקשר נמחק');
 };
-actions.editContact = (el) => {
+actions.editContact = async (el) => {
   const c = S.contacts.find((x) => x.id === +el.dataset.id) || {};
+  const LT = await leagueTeams();
+  const OTHER = '__other', AUTO = '';
+  const ages = [...new Set([...OPEN_ORDER, ...(c.age_group && !OPEN_ORDER.includes(c.age_group) ? [c.age_group] : [])])];
   const m = modal(`<div class="num" style="font-size:28px">${c.id ? 'עריכת איש קשר' : 'איש קשר חדש'}</div>
     ${c.id ? '' : CONTACT_IMPORT_BTNS}
-    <label class="lbl">מועדון<input class="field" name="club" value="${esc(c.club || '')}"></label>
     <label class="lbl">שם<input class="field" name="name" value="${esc(c.name || '')}"></label>
     <label class="lbl">תפקיד<input class="field" name="role" value="${esc(c.role || '')}" placeholder="מאמן, מנהל מקצועי, יו״ר…"></label>
     <label class="lbl">מספר<input class="field" name="phone" type="tel" dir="ltr" value="${esc(c.phone || '')}"></label>
-    <label class="lbl">גיל (שנתון)<input class="field" name="age_group" value="${esc(c.age_group || '')}" placeholder="נערים ב', נוער, בוגרים…"></label>
-    <label class="lbl">ליגה<select class="field" name="league_level"><option value="" ${c.league_auto !== false ? 'selected' : ''}>אוטומטי לפי ההתאחדות${c.league_auto !== false && c.league_level ? ` (${esc(c.league_level)})` : ''}</option>${CONTACT_LEVELS.map((l) => `<option ${c.league_auto === false && c.league_level === l ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      ${c.league_name ? `<span class="muted" style="font-size:11px">${esc(c.league_name)}</span>` : ''}</label>
+    <label class="lbl">שנתון<select class="field" name="age_group"><option value="">לא ידוע</option>${ages.map((x) => `<option ${x === c.age_group ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+    <label class="lbl">ליגה<select class="field" id="ct-lvl"></select>${c.league_name ? `<span class="muted" style="font-size:11px">${esc(c.league_name)}</span>` : ''}</label>
+    <label class="lbl" id="ct-area-l">אזור<select class="field" id="ct-area"></select></label>
+    <label class="lbl">מועדון<select class="field" id="ct-club"></select><input class="field" name="club" id="ct-club-t" style="margin-top:6px" placeholder="שם המועדון" value="${esc(c.club || '')}"></label>
     <button class="btn" data-save>שמירה</button>
     ${c.id ? '<button class="btn2" data-del style="color:#E5484D">מחיקה</button>' : ''}`);
+  const $ = (q) => m.querySelector(q), opt = (list, cur) => list.map((x) => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const ageS = $('[name=age_group]'), lvlS = $('#ct-lvl'), areaS = $('#ct-area'), clubS = $('#ct-club'), clubT = $('#ct-club-t');
+  const cur = { level: c.league_auto === false ? c.league_level : AUTO, area: c.league_area || '', club: c.club || '' };
+  /* same as in "דרושים": age group → league → area (צפון / דרום…) → the clubs of that league */
+  const fillLeague = () => {
+    const rows = LT.filter((r) => r.age === ageS.value);
+    const lvls = [...new Set(rows.map((r) => r.level))].sort((x, y) => lvlIdx(x) - lvlIdx(y));
+    const others = CONTACT_LEVELS.filter((l) => !lvls.includes(l));
+    lvlS.innerHTML = `<option value="${AUTO}" ${cur.level === AUTO ? 'selected' : ''}>אוטומטי לפי ההתאחדות${c.league_auto !== false && c.league_level ? ` (${esc(c.league_level)})` : ''}</option>` + opt(lvls, cur.level) + opt(others, cur.level);
+    const inLvl = cur.level ? rows.filter((r) => r.level === cur.level) : [];
+    const areas = [...new Set(inLvl.map((r) => r.area))].sort((x, y) => x.localeCompare(y, 'he')), multi = areas.length > 1;
+    $('#ct-area-l').style.display = multi ? '' : 'none';
+    if (!areas.includes(cur.area)) cur.area = multi ? '' : (areas[0] || '');
+    areaS.innerHTML = `<option value="" ${cur.area ? '' : 'selected'}>בחירת אזור…</option>` + opt(areas, cur.area);
+    const teams = [...new Set(inLvl.filter((r) => r.area === cur.area).map((r) => r.team))].sort((x, y) => x.localeCompare(y, 'he'));
+    if (multi && !cur.area) { clubS.style.display = ''; clubS.disabled = true; clubS.innerHTML = '<option>קודם בוחרים אזור</option>'; clubT.style.display = 'none'; return; }
+    clubS.disabled = false;
+    if (!teams.length) { clubS.style.display = 'none'; clubT.style.display = ''; return; }
+    const known = teams.includes(cur.club);
+    clubS.style.display = '';
+    clubS.innerHTML = `<option value="" ${cur.club ? '' : 'selected'}>בחירת מועדון…</option>` + opt(teams, cur.club) + `<option value="${OTHER}" ${cur.club && !known ? 'selected' : ''}>אחר (הקלדה)</option>`;
+    clubT.style.display = cur.club && !known ? '' : 'none';
+  };
+  ageS.onchange = () => { cur.area = ''; fillLeague(); };
+  lvlS.onchange = () => { cur.level = lvlS.value; cur.area = ''; fillLeague(); };
+  areaS.onchange = () => { cur.area = areaS.value; cur.club = ''; fillLeague(); };
+  clubS.onchange = () => {
+    if (clubS.value === OTHER) { clubT.value = ''; cur.club = ' '; clubT.style.display = ''; clubT.focus(); }
+    else { cur.club = clubS.value; clubT.value = clubS.value; clubT.style.display = 'none'; }
+  };
+  fillLeague();
   const fill = (name, phone, org, title) => {
     const set = (k, v) => { const i = m.querySelector(`[name=${k}]`); if (v && !i.value) i.value = v; };
     set('name', name); set('phone', phone ? localPhone(phone) : phone); set('club', org); set('role', title);
@@ -2504,6 +2538,8 @@ actions.editContact = (el) => {
     const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim() || null]));
     if (!v.name) { alert('צריך שם'); return; }
     if (v.phone) v.phone = localPhone(v.phone);
+    v.club = (clubS.style.display !== 'none' && !clubS.disabled && clubS.value && clubS.value !== OTHER ? clubS.value : clubT.value).trim() || null;
+    v.league_level = lvlS.value || null; v.league_area = v.league_level && $('#ct-area-l').style.display !== 'none' ? (areaS.value || null) : null;
     // empty = automatic: the server checks the IFA leagues for this club + age group within ~10 minutes
     if (v.league_level) { v.league_auto = false; v.league_name = null; }
     else { v.league_auto = true; delete v.league_level; if (c.league_auto === false || v.club !== c.club || v.age_group !== c.age_group) { v.league_key = null; if (c.league_auto === false) v.league_level = null; } }
