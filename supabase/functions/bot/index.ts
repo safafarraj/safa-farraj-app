@@ -46,7 +46,7 @@ const TOOLS = [
       age_group: { type: "string", enum: ["בוגרים", "נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"] },
       club: { type: "string", description: "club name as written" },
       league_level: { type: "string", enum: ["על", "לאומית", "א'", "ב'", "ארצית", "אזורית", "אחר"], description: "omit if unknown – found from the club" },
-      positions: { type: "array", description: "קשר 6 = defensive, קשר 8 = central, קשר 10 = attacking midfielder", items: { type: "string", enum: ["שוער", "בלם", "מגן ימני", "מגן שמאלי", "קשר 6", "קשר 8", "קשר 10", "כנף ימני", "כנף שמאלי", "חלוץ"] } },
+      positions: { type: "array", description: "קשר 6 = defensive, קשר 8 = central, קשר 10 = attacking midfielder", items: { type: "string", enum: ["שוער", "בלם", "מגן ימני", "מגן שמאלי", "קשר 6", "קשר 8", "קשר 10", "כנף ימני", "כנף שמאלי", "חלוץ", "כל התפקידים"] } },
       notes: { type: "string", description: "the coach's other requirements (height, foot, urgency…)" },
       contact_name: { type: "string" }, contact_phone: { type: "string" } }, required: ["age_group", "club"] } },
   { name: "remove_player", description: "Stop following a player (data kept). Only after the agent explicitly confirmed in chat.",
@@ -928,9 +928,11 @@ Deno.serve(async (req) => {
         const hit = rows.find((r) => norm(r.team) === want) || rows.find((r) => norm(r.team).startsWith(want + " ") || want.startsWith(norm(r.team)))
           || rows.find((r) => norm(r.team).includes(want));
         const area = hit ? String(hit.league).replace(/["'״׳]/g, "'").split(/\s+/).filter((w: string) => w && !["ליגת", "ליגה", "לנוער", hit.level, "ה" + hit.level].includes(w) && !String(hit.age).replace(/["'״׳]/g, "'").split(/\s+/).includes(w)).join(" ") : null;
+        const ALL_POS = ["שוער", "בלם", "מגן ימני", "מגן שמאלי", "קשר 6", "קשר 8", "קשר 10", "כנף ימני", "כנף שמאלי", "חלוץ"];
+        if ((i.positions || []).includes("כל התפקידים")) i.positions = ALL_POS;
         const phone = i.contact_phone ? String(i.contact_phone).replace(/\D/g, "").replace(/^972/, "0") : null;
         const row: Record<string, unknown> = { age_group: i.age_group, club: hit ? hit.team : i.club, league_level: hit ? hit.level : (i.league_level || null),
-          league_area: area || null, league_id: hit ? hit.league_id : null, positions: i.positions || [], role: (i.positions || []).join(" / ") || null,
+          league_area: area || null, league_id: hit ? hit.league_id : null, positions: i.positions || [], role: ((i.positions || []).length === ALL_POS.length ? "כל התפקידים" : (i.positions || []).join(" / ")) || null,
           notes: i.notes || null, contact_name: i.contact_name || null, contact_phone: phone, status: "open" };
         const { data, error } = await sb.from("openings").insert(row).select("id").single();
         if (error) return { error: error.message };

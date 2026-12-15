@@ -2508,7 +2508,7 @@ const fmtDM = (iso) => { const d = new Date(iso); return `${d.getDate()}/${d.get
 /* position codes of a text ("בלם / מגן ימני" -> CB, RB) */
 const posCodes = (t) => [...new Set(String(t || '').split(/[\/,;]|\sאו\s|\sו(?=[א-ת])/).map((x) => (POS_EN.find(([re]) => re.test(x)) || [])[1]).filter(Boolean))];
 const openPositions = (o) => o.positions?.length ? o.positions : (o.role ? [o.role] : []);
-const openPosText = (o) => openPositions(o).join(' / ');
+const openPosText = (o) => OPEN_POS.every((x) => (o.positions || []).includes(x)) ? 'כל התפקידים' : openPositions(o).join(' / ');
 /* a player of mine fits an opening: same age group, and one of the wanted positions (or no position entered) */
 const openFits = (o, p) => p.kind === 'mine' && p.active !== false && (!o.age_group || p.age_group === o.age_group)
   && (() => { const want = posCodes(openPositions(o).join('/')); if (!want.length) return true; const has = posCodes(p.position); return !has.length || has.some((c) => want.includes(c)); })();
@@ -2639,7 +2639,7 @@ actions.editOpening = async (el) => {
     <label class="lbl">ליגה<select class="field" name="league_level"></select></label>
     <label class="lbl" id="op-area-l">אזור<select class="field" name="league_area"></select></label>
     <label class="lbl">מועדון<select class="field" id="op-club"></select><input class="field" id="op-club-t" style="margin-top:6px" placeholder="שם המועדון" value="${esc(o.club || '')}"></label>
-    <div class="lbl">עמדה דרושה (אפשר לסמן כמה)<div id="op-pos" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:6px">${OPEN_POS.map((x) => `<label style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:400"><input type="checkbox" value="${esc(x)}" ${(o.positions || posCodes(o.role).map((c) => OPEN_POS.find((y) => posCodes(y)[0] === c)).filter(Boolean)).includes(x) ? 'checked' : ''} style="width:20px;height:20px;flex:none">${esc(x)}</label>`).join('')}</div></div>
+    <div class="lbl">עמדה דרושה (אפשר לסמן כמה)<label style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:700;margin-top:6px"><input type="checkbox" id="op-pos-all" ${OPEN_POS.every((x) => (o.positions || []).includes(x)) ? 'checked' : ''} style="width:20px;height:20px;flex:none">כל התפקידים</label><div id="op-pos" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:6px">${OPEN_POS.map((x) => `<label style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:400"><input type="checkbox" value="${esc(x)}" ${(o.positions || posCodes(o.role).map((c) => OPEN_POS.find((y) => posCodes(y)[0] === c)).filter(Boolean)).includes(x) ? 'checked' : ''} style="width:20px;height:20px;flex:none">${esc(x)}</label>`).join('')}</div></div>
     <label class="lbl">הערות הדורש<textarea class="field" name="notes" rows="3" style="height:auto;padding-top:10px" placeholder="למשל: צריך שחקן גבוה, מיידי, רגל שמאל…">${esc(o.notes || '')}</textarea></label>
     <label class="lbl">איש קשר${S.contacts.length ? `<select class="field" id="opc" style="margin-bottom:6px"><option value="">בחירה מאנשי הקשר שלי…</option><option value="new">➕ מישהו אחר (לא מאנשי הקשר)</option>${S.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}${c.club ? ' · ' + esc(c.club) : ''}</option>`).join('')}</select>` : ''}<input class="field" name="contact_name" value="${esc(o.contact_name || '')}" placeholder="שם איש הקשר"></label>
     <label class="lbl">טלפון<input class="field" name="contact_phone" type="tel" dir="ltr" value="${esc(o.contact_phone || '')}" placeholder="05X-XXXXXXX"></label>
@@ -2684,6 +2684,9 @@ actions.editOpening = async (el) => {
   };
   fill();
   const pick = $('#opc');
+  const posAll = $('#op-pos-all'), posBoxes = [...m.querySelectorAll('#op-pos input')];
+  posAll.onchange = () => posBoxes.forEach((b) => { b.checked = posAll.checked; });
+  posBoxes.forEach((b) => b.onchange = () => { posAll.checked = posBoxes.every((x) => x.checked); });
   const cName = $('[name=contact_name]'), cPhone = $('[name=contact_phone]'), saveC = $('#op-savec');
   /* someone who is not in my contacts: offer to keep him there too */
   const known = () => { const n = cName.value.trim(), ph = (cPhone.value || '').replace(/\D/g, '');
@@ -2697,7 +2700,7 @@ actions.editOpening = async (el) => {
     const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim() || null]));
     v.club = (clubS.style.display !== 'none' && !clubS.disabled && clubS.value && clubS.value !== OTHER ? clubS.value : clubT.value).trim() || null;
     v.positions = [...m.querySelectorAll('#op-pos input:checked')].map((i) => i.value);
-    v.role = v.positions.join(' / ') || null;
+    v.role = (v.positions.length === OPEN_POS.length ? 'כל התפקידים' : v.positions.join(' / ')) || null;
     v.league_id = (LT.find((r) => r.age === v.age_group && r.level === v.league_level && r.team === v.club) || {}).league_id || null;
     if ($('#op-area-l').style.display === 'none' && !LT.some((r) => r.age === v.age_group && r.level === v.league_level)) v.league_area = null;
     if (!v.club) { alert('צריך לבחור מועדון'); return; }
