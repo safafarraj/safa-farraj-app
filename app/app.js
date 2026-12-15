@@ -974,19 +974,20 @@ actions.addPlayer = (el) => {
   const md = modal(`<div class="num" style="font-size:28px">הוספת שחקן</div>
     <div style="font-size:14px;line-height:1.6">1. פותחים באתר ההתאחדות את הדף של השחקן.<br>2. מעתיקים את הקישור ומדביקים כאן.</div>
     <input class="field" id="ap-link" dir="ltr" inputmode="url" placeholder="https://www.football.org.il/players/player/?player_id=…">
-    <label class="lbl">עמדה<select class="field" id="ap-pos"><option value="">לא ידוע / אזין אחר כך</option>${OPEN_POS.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+    <div class="lbl">עמדה (אפשר לסמן כמה, או להשאיר ולהזין אחר כך)${posPicker('ap')}</div>
     <label class="lbl">רגל חזקה<select class="field" id="ap-foot"><option value="">לא ידוע / אזין אחר כך</option><option>ימין</option><option>שמאל</option><option>שתיהן</option></select></label>
     <div class="seg" id="ap-kind"><button type="button" data-k="mine" class="${kind0 === 'mine' ? 'on' : ''}">⚽ שחקן שלי</button><button type="button" data-k="tracked" class="${kind0 === 'tracked' ? 'on' : ''}">👀 במעקב</button></div>
     <button class="btn" data-add>הוספה</button>
     <button class="btn2" data-close>ביטול</button>`);
   let kind = kind0;
   md.querySelectorAll('#ap-kind [data-k]').forEach((b) => b.onclick = () => { kind = b.dataset.k; md.querySelectorAll('#ap-kind [data-k]').forEach((x) => x.classList.toggle('on', x === b)); });
+  wirePosPickers(md);
   const inp = md.querySelector('#ap-link');
   md.querySelector('[data-add]').onclick = async (e) => {
     const v = inp.value.trim(), m = v.match(/player_id=(\d+)/) || v.match(/^(\d{4,})$/);
     if (!m) return alert('צריך להדביק את הקישור לדף השחקן באתר ההתאחדות (יש בו player_id=…)');
     const ifaId = +m[1]; e.target.disabled = true; e.target.textContent = 'מוסיף…';
-    const extra = Object.fromEntries([['position', md.querySelector('#ap-pos').value], ['strong_foot', md.querySelector('#ap-foot').value]].filter(([, x]) => x));
+    const extra = Object.fromEntries([['position', posValue(posPicked(md, 'ap'))], ['strong_foot', md.querySelector('#ap-foot').value]].filter(([, x]) => x));
     const { data: ex } = await sb.from('players').select('id,name,active,kind').eq('ifa_player_id', ifaId).maybeSingle();
     let r;
     if (ex) {
@@ -1106,6 +1107,10 @@ async function tabInfo(p) {
   }
   // a detail the agent enters: ✏️ next to it turns the row into a field, right here (✓ saves, ✕ cancels)
   const ed = (key, label, shown, type = 'text', opts = []) => {
+    if (S.ui.edit === `${p.id}:${key}` && type === 'positions') {
+      return `<div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><span class="muted">${label} (אפשר לסמן כמה)</span>${posPicker('inl', posSelected(p[key]))}
+        <span style="display:flex;gap:6px"><button class="btn2" data-act="inlSave" data-id="${p.id}" data-k="${key}" style="flex:1;height:38px;color:var(--lime);border-color:var(--lime)">✓ שמירה</button><button class="btn2" data-act="inlCancel" style="flex:none;padding:0 14px;height:38px">✕</button></span></div>`;
+    }
     if (S.ui.edit === `${p.id}:${key}`) {
       const v = p[key] || '';
       const field = type === 'select' ? `<select class="field" id="inl" style="height:38px;flex:1;min-width:0">${opts.map(([val, t]) => `<option value="${esc(val)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`
@@ -1129,7 +1134,7 @@ async function tabInfo(p) {
       <div class="row"><span class="muted">קבוצה</span><b>${esc(team || '')}</b></div>
       <div class="row"><span class="muted">ליגה</span><b>${esc(league || '')}</b></div>
       <div class="row"><span class="muted">מאמן</span><b>${esc(coach || (loading ? 'נטען מההתאחדות…' : '-'))}</b></div>
-      ${ed('position', 'עמדה', p.position)}
+      ${ed('position', 'עמדה', p.position, 'positions')}
       ${ed('strong_foot', 'רגל חזקה', p.strong_foot, 'select', [['', ''], ['ימין', 'ימין'], ['שמאל', 'שמאל'], ['שתיהן', 'שתיהן']])}
       <div class="row"><span class="muted">מספר חולצה</span><b>${esc(shirt || (loading ? 'נטען מההתאחדות…' : '-'))}</b></div>
       ${cx.current ? ed('transfer_status', 'סטטוס בקבוצה', p.transfer_status === 'loan' ? 'מושאל' : 'העברה קבועה', 'select', [['permanent', 'העברה קבועה'], ['loan', 'מושאל']]) : ''}
@@ -1146,11 +1151,11 @@ async function tabInfo(p) {
   </div>`;
 }
 
-actions.inlEdit = (el) => { S.ui.edit = `${el.dataset.id}:${el.dataset.k}`; render(); setTimeout(() => { const f = document.getElementById('inl'); if (f) f.focus(); }, 60); };
+actions.inlEdit = (el) => { S.ui.edit = `${el.dataset.id}:${el.dataset.k}`; render(); setTimeout(() => { wirePosPickers(document); const f = document.getElementById('inl'); if (f) f.focus(); }, 60); };
 actions.inlCancel = () => { S.ui.edit = null; render(); };
 actions.inlSave = async (el) => {
-  const p = playerById(el.dataset.id), k = el.dataset.k, f = document.getElementById('inl'); if (!p || !f) return;
-  const v = { [k]: f.value.trim() || null };
+  const p = playerById(el.dataset.id), k = el.dataset.k, pk = document.querySelector('[data-pospick="inl"]'), f = document.getElementById('inl'); if (!p || (!f && !pk)) return;
+  const v = { [k]: pk ? posValue(posPicked(document, 'inl')) || null : f.value.trim() || null };
   if (k === 'transfer_status' && v[k] !== 'loan') Object.assign(v, { loan_from: null, loan_until: null });
   el.disabled = true;
   const { error } = await sb.from('players').update(v).eq('id', p.id);
@@ -1161,7 +1166,7 @@ actions.editInfo = (el) => {
   const p = playerById(el.dataset.id);
   document.querySelectorAll('.modal-bg,.sheet-bg').forEach((x) => x.remove());
   const m = modal(`<div class="num" style="font-size:30px">עריכת פרטים</div><div class="muted" style="font-size:13px;margin-top:-6px">${esc(p.name)}</div>
-    <label class="lbl">עמדה<input class="field" name="position" value="${esc(p.position || '')}" placeholder="למשל: בלם"></label>
+    <div class="lbl">עמדה (אפשר לסמן כמה)${posPicker('ei', posSelected(p.position))}</div>
     <label class="lbl">רגל חזקה<select class="field" name="strong_foot"><option value=""></option>${['ימין', 'שמאל', 'שתיהן'].map((f) => `<option ${p.strong_foot === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
     ${p.kind === 'tracked' ? '' : `<label class="lbl">תאריך לידה מלא<input class="field" type="date" name="birth_date" value="${esc(p.birth_date || '')}"></label>`}
     <label class="lbl">סטטוס בקבוצה<select class="field" name="transfer_status"><option value="permanent" ${p.transfer_status !== 'loan' ? 'selected' : ''}>העברה קבועה</option><option value="loan" ${p.transfer_status === 'loan' ? 'selected' : ''}>מושאל</option></select></label>
@@ -1170,9 +1175,11 @@ actions.editInfo = (el) => {
     <button class="btn" data-save>שמירה</button><button class="btn2" data-close>ביטול</button>`);
   m.querySelector('[data-save]').onclick = async () => {
     const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value || null]));
+    v.position = posValue(posPicked(m, 'ei')) || null;
     const { error } = await sb.from('players').update(v).eq('id', p.id);
     if (error) return toast('שגיאה בשמירה'); Object.assign(p, v); m.remove(); toast('נשמר'); render();
   };
+  wirePosPickers(m);
 };
 // "choose from the phone's contacts" (Contact Picker) and "import a contact card (vcf)" buttons of a contact form
 const CONTACT_IMPORT_BTNS = `<button class="btn2" data-pick>📱 בחירה מאנשי הקשר בטלפון</button>
@@ -1670,7 +1677,9 @@ function profileText(p, f, token) {
     .join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 function profileDefaults(p) {
-  const pos = POS_EN.find(([re]) => re.test(p.position || ''));
+  /* several positions: "Center Back / Right Back (CB/RB)" */
+  const ps = /כל התפקידים/.test(p.position || '') ? [] : posCodes(p.position).map((c) => POS_EN.find((x) => x[1] === c)).filter(Boolean);
+  const pos = ps.length ? [null, ps.map((x) => x[1]).join('/'), ps.map((x) => x[2]).join(' / ')] : null;
   const nat = NAT_EN[p.citizenship] || [p.citizenship || '', ''];
   const y = new Date().getMonth() >= 6 ? new Date().getFullYear() : new Date().getFullYear() - 1;  // the season starts in July
   return { name_en: '', team_en: '', league_en: '', pos_short: pos ? pos[1] : '', pos_long: pos ? pos[2] : '',
@@ -2521,6 +2530,24 @@ const lvlLabel = (l) => l === 'אחר' ? 'ליגה אחרת' : l === 'על' ? '�
 const fmtDM = (iso) => { const d = new Date(iso); return `${d.getDate()}/${d.getMonth() + 1}`; };
 /* position codes of a text ("בלם / מגן ימני" -> CB, RB) */
 const posCodes = (t) => [...new Set(String(t || '').split(/[\/,;]|\sאו\s|\sו(?=[א-ת])/).map((x) => (POS_EN.find(([re]) => re.test(x)) || [])[1]).filter(Boolean))];
+/* one picker for every position field: "כל התפקידים" + a box per position; the value is "בלם / מגן ימני" */
+const posSelected = (t) => { t = String(t || ''); if (/כל התפקידים/.test(t)) return [...OPEN_POS];
+  const exact = OPEN_POS.filter((x) => t.split(/\s*\/\s*/).includes(x)); if (exact.length) return exact;
+  const cs = posCodes(t); return OPEN_POS.filter((x) => cs.includes(posCodes(x)[0])); };
+const posValue = (list) => list.length === OPEN_POS.length ? 'כל התפקידים' : list.join(' / ');
+function posPicker(key, selected = []) {
+  const all = OPEN_POS.every((x) => selected.includes(x));
+  return `<div data-pospick="${key}"><label style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:700;margin-top:6px"><input type="checkbox" data-posall ${all ? 'checked' : ''} style="width:20px;height:20px;flex:none">כל התפקידים</label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:6px">${OPEN_POS.map((x) => `<label style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:400"><input type="checkbox" data-pos value="${esc(x)}" ${selected.includes(x) ? 'checked' : ''} style="width:20px;height:20px;flex:none">${esc(x)}</label>`).join('')}</div></div>`;
+}
+function wirePosPickers(root) {
+  root.querySelectorAll('[data-pospick]').forEach((w) => {
+    const all = w.querySelector('[data-posall]'), boxes = [...w.querySelectorAll('[data-pos]')];
+    all.onchange = () => boxes.forEach((b) => { b.checked = all.checked; });
+    boxes.forEach((b) => b.onchange = () => { all.checked = boxes.every((x) => x.checked); });
+  });
+}
+const posPicked = (root, key) => [...root.querySelectorAll(`[data-pospick="${key}"] [data-pos]:checked`)].map((i) => i.value);
 const openPositions = (o) => o.positions?.length ? o.positions : (o.role ? [o.role] : []);
 const openPosText = (o) => OPEN_POS.every((x) => (o.positions || []).includes(x)) ? 'כל התפקידים' : openPositions(o).join(' / ');
 /* a player of mine fits an opening: same age group, and one of the wanted positions (or no position entered) */
@@ -2718,7 +2745,7 @@ actions.editOpening = async (el) => {
     <label class="lbl">ליגה<select class="field" name="league_level"></select></label>
     <label class="lbl" id="op-area-l">אזור<select class="field" name="league_area"></select></label>
     <label class="lbl">מועדון<select class="field" id="op-club"></select><input class="field" id="op-club-t" style="margin-top:6px" placeholder="שם המועדון" value="${esc(o.club || '')}"></label>
-    <div class="lbl">עמדה דרושה (אפשר לסמן כמה)<label style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:700;margin-top:6px"><input type="checkbox" id="op-pos-all" ${OPEN_POS.every((x) => (o.positions || []).includes(x)) ? 'checked' : ''} style="width:20px;height:20px;flex:none">כל התפקידים</label><div id="op-pos" style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:6px">${OPEN_POS.map((x) => `<label style="display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:400"><input type="checkbox" value="${esc(x)}" ${(o.positions || posCodes(o.role).map((c) => OPEN_POS.find((y) => posCodes(y)[0] === c)).filter(Boolean)).includes(x) ? 'checked' : ''} style="width:20px;height:20px;flex:none">${esc(x)}</label>`).join('')}</div></div>
+    <div class="lbl">עמדה דרושה (אפשר לסמן כמה)${posPicker('op', o.positions?.length ? o.positions : posSelected(o.role))}</div>
     <label class="lbl">הערות הדורש<textarea class="field" name="notes" rows="3" style="height:auto;padding-top:10px" placeholder="למשל: צריך שחקן גבוה, מיידי, רגל שמאל…">${esc(o.notes || '')}</textarea></label>
     <label class="lbl">איש קשר${S.contacts.length ? `<select class="field" id="opc" style="margin-bottom:6px"><option value="">בחירה מאנשי הקשר שלי…</option><option value="new">➕ מישהו אחר (לא מאנשי הקשר)</option>${S.contacts.map((c) => `<option value="${c.id}">${esc(c.name)}${c.club ? ' · ' + esc(c.club) : ''}</option>`).join('')}</select>` : ''}<input class="field" name="contact_name" value="${esc(o.contact_name || '')}" placeholder="שם איש הקשר"></label>
     <label class="lbl">טלפון<input class="field" name="contact_phone" type="tel" dir="ltr" value="${esc(o.contact_phone || '')}" placeholder="05X-XXXXXXX"></label>
@@ -2763,9 +2790,7 @@ actions.editOpening = async (el) => {
   };
   fill();
   const pick = $('#opc');
-  const posAll = $('#op-pos-all'), posBoxes = [...m.querySelectorAll('#op-pos input')];
-  posAll.onchange = () => posBoxes.forEach((b) => { b.checked = posAll.checked; });
-  posBoxes.forEach((b) => b.onchange = () => { posAll.checked = posBoxes.every((x) => x.checked); });
+  wirePosPickers(m);
   const cName = $('[name=contact_name]'), cPhone = $('[name=contact_phone]'), saveC = $('#op-savec');
   /* someone who is not in my contacts: offer to keep him there too */
   const known = () => { const n = cName.value.trim(), ph = (cPhone.value || '').replace(/\D/g, '');
@@ -2778,7 +2803,7 @@ actions.editOpening = async (el) => {
   $('[data-save]').onclick = async () => {
     const v = Object.fromEntries([...m.querySelectorAll('[name]')].map((i) => [i.name, i.value.trim() || null]));
     v.club = (clubS.style.display !== 'none' && !clubS.disabled && clubS.value && clubS.value !== OTHER ? clubS.value : clubT.value).trim() || null;
-    v.positions = [...m.querySelectorAll('#op-pos input:checked')].map((i) => i.value);
+    v.positions = posPicked(m, 'op');
     v.role = (v.positions.length === OPEN_POS.length ? 'כל התפקידים' : v.positions.join(' / ')) || null;
     v.league_id = (LT.find((r) => r.age === v.age_group && r.level === v.league_level && r.team === v.club) || {}).league_id || null;
     if ($('#op-area-l').style.display === 'none' && !LT.some((r) => r.age === v.age_group && r.level === v.league_level)) v.league_area = null;
@@ -3583,7 +3608,7 @@ const IMPORTANT = ['contract', 'loan', 'coach_change', 'missed_two', 'minutes_co
 // ---------------------------------------------------------------- scouting
 // every player of the youth leagues (נוער – נערים ג', על / לאומית / ארצית), from the weekly scan of the IFA site
 const SC_AGES = ["נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'"];
-const SC_POS = ['שוער', 'בלם', 'מגן ימני', 'מגן שמאלי', 'קשר אחורי', 'קשר', 'קשר התקפי', 'כנף ימין', 'כנף שמאל', 'חלוץ'];
+const SC_POS = ['שוער', 'בלם', 'מגן ימני', 'מגן שמאלי', 'קשר 6', 'קשר 8', 'קשר 10', 'כנף ימני', 'כנף שמאלי', 'חלוץ'];
 const SC_SORT = [['goals', 'שערים'], ['pct', '% דקות'], ['min', 'דקות'], ['starts', 'בהרכב']];
 async function scoutRows(age) {
   S.ui.scout = S.ui.scout || {};
@@ -3719,7 +3744,7 @@ route(/^\/scout\/(?:(\d)\/(l|lv)\/([^/]+)|(all|marked))$/, async (m) => {
   const title = age ? (lg ? `${age} · ${scLeagueShort(lg.name).replace(/^על$/, 'ליגת העל')}` : levelOnly ? `${age} · ${(SC_LEVELS.find(([v]) => v === levelOnly) || [, levelOnly])[1]}` : age) : (mode === 'marked' ? 'שסימנתי' : 'כל השנתונים');
   const backFix = age && leagueId ? (leagues.filter((l) => l.level === (lg || {}).level).length > 1 ? `#/scout/${i}/${encodeURIComponent((lg || {}).level)}` : `#/scout/${i}`) : back;
   const rows = all.filter((r) => (!f.league || String(r.league_id) === f.league) && (!f.up || r.up) && (mode !== 'marked' || r.flag || r.rating || r.note || r.pos)
-    && (!f.marked || r.flag || r.rating || r.note || r.pos) && (!f.pos || r.pos === f.pos)
+    && (!f.marked || r.flag || r.rating || r.note || r.pos) && (!f.pos || (r.pos && (/כל התפקידים/.test(r.pos) || posCodes(r.pos).includes(posCodes(f.pos)[0]))))
     && r.apps >= (mode === 'marked' ? 1 : f.min) && (!f.q || (r.name || '').includes(f.q) || (r.team_name || '').includes(f.q))
     && (!A.by || String(r.birth_year) === A.by) && (!A.goals || r.goals >= +A.goals) && (!A.pct || (r.minutes_pct || 0) >= +A.pct)
     && (!A.apps || r.apps >= +A.apps) && (!A.starts || r.starts >= +A.starts) && (!A.level || r.level === A.level)
@@ -3859,7 +3884,7 @@ actions.scOpen = async (el) => {
       <div><b><span class="sc-card y"></span>${r.yellow} <span class="sc-card r"></span>${r.red}</b><small>כרטיסים</small></div>
     </div>
     <div data-others></div>
-    <div class="lbl">תפקיד<div class="sc-poslist" data-poslist>${SC_POS.map((x) => `<button type="button" class="chip${pos === x ? ' on' : ''}" data-p="${x}">${x}</button>`).join('')}</div></div>
+    <div class="lbl">תפקיד (אפשר לסמן כמה)${posPicker('sc', posSelected(pos))}</div>
     <div class="lbl">הדירוג שלי<div data-stars class="sc-rate">${[1, 2, 3, 4, 5].map((n) => `<span data-n="${n}" class="${n <= rating ? 'on' : ''}">★</span>`).join('')}</div></div>
     <label class="lbl">הערות סקאוטינג<textarea class="field" name="note" rows="4" style="height:auto;padding-top:10px" placeholder="עמדה, רגל, יכולות, איפה ומתי לראות אותו…">${esc(r.note || '')}</textarea></label>
     <button class="btn" data-save>שמירה</button>
@@ -3883,9 +3908,10 @@ actions.scOpen = async (el) => {
   });
   const paint = () => m.querySelectorAll('[data-stars] span').forEach((x) => x.classList.toggle('on', +x.dataset.n <= rating));
   m.querySelectorAll('[data-stars] span').forEach((sp) => sp.onclick = () => { rating = +sp.dataset.n === rating ? 0 : +sp.dataset.n; paint(); });
-  m.querySelectorAll('[data-poslist] button').forEach((b) => b.onclick = () => { pos = pos === b.dataset.p ? '' : b.dataset.p; m.querySelectorAll('[data-poslist] button').forEach((x) => x.classList.toggle('on', x.dataset.p === pos)); });
+  wirePosPickers(m);
   m.querySelector('[data-save]').onclick = async () => {
     const note = m.querySelector('[name=note]').value.trim();
+    pos = posValue(posPicked(m, 'sc'));
     const res = rating || note || pos || r.flag ? await sb.from('scout_notes').upsert({ player_id: r.player_id, rating: rating || null, note: note || null, pos: pos || null, flag: !!r.flag, updated_at: new Date().toISOString() })
       : await sb.from('scout_notes').delete().eq('player_id', r.player_id);
     if (res.error) return toast('שגיאה בשמירה');
