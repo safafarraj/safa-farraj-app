@@ -1116,6 +1116,8 @@ async function tabInfo(p) {
     }
     return `<div class="row"><span class="muted">${label}</span><button data-act="inlEdit" data-id="${p.id}" data-k="${key}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left">${shown ? `<span style="font-weight:600">${esc(shown)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>'} <span style="font-size:13px">✏️</span></button></div>`;
   };
+  /* just added: the coach and shirt number come from his team's game reports, read in the first minutes */
+  const loading = cx.current && Date.now() - new Date(p.created_at || 0).getTime() < 2 * 3600e3;
   const opFit = p.kind === 'mine' ? S.openings.filter((o) => OPEN_ACTIVE.includes(o.status || 'open') && openFits(o, p)) : [];
   return `<div class="stack">
     ${opFit.length ? `<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><b style="font-size:14px">🎯 דרושים שמתאימים לו</b>
@@ -1126,10 +1128,10 @@ async function tabInfo(p) {
       ${p.kind === 'tracked' ? '' : ed('birth_date', 'תאריך לידה מלא', p.birth_date && p.birth_date.split('-').reverse().join('/'), 'date')}
       <div class="row"><span class="muted">קבוצה</span><b>${esc(team || '')}</b></div>
       <div class="row"><span class="muted">ליגה</span><b>${esc(league || '')}</b></div>
-      <div class="row"><span class="muted">מאמן</span><b>${esc(coach || '-')}</b></div>
+      <div class="row"><span class="muted">מאמן</span><b>${esc(coach || (loading ? 'נטען מההתאחדות…' : '-'))}</b></div>
       ${ed('position', 'עמדה', p.position)}
       ${ed('strong_foot', 'רגל חזקה', p.strong_foot, 'select', [['', ''], ['ימין', 'ימין'], ['שמאל', 'שמאל'], ['שתיהן', 'שתיהן']])}
-      <div class="row"><span class="muted">מספר חולצה</span><b>${esc(shirt || '-')}</b></div>
+      <div class="row"><span class="muted">מספר חולצה</span><b>${esc(shirt || (loading ? 'נטען מההתאחדות…' : '-'))}</b></div>
       ${cx.current ? ed('transfer_status', 'סטטוס בקבוצה', p.transfer_status === 'loan' ? 'מושאל' : 'העברה קבועה', 'select', [['permanent', 'העברה קבועה'], ['loan', 'מושאל']]) : ''}
       ${cx.current && p.transfer_status === 'loan' ? ed('loan_from', 'מושאל מקבוצה', p.loan_from) + ed('loan_until', 'השאלה עד', p.loan_until && fmtDateFull(p.loan_until), 'date') : ''}
       <div class="row"><span class="muted">אזרחות</span><b>${esc(p.citizenship || '')}</b></div>
