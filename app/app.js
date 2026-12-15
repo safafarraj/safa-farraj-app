@@ -3515,22 +3515,26 @@ async function renderWindows() {
 actions.winOpen = (el) => { S.ui.winOpen = S.ui.winOpen === el.dataset.lg ? null : el.dataset.lg; renderWindows(); };
 actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
 // regulations assistant: answers only from the regulations, with the regulation and section of each point
-/* a regulations answer: each "📘 regulation · section" heading starts its own separated block */
-const regText = (t) => String(t || '').split('\n').map((l) => {
-  const x = esc(l);
-  if (/^\s*📘/.test(l)) return `<span class="reghd">${x}</span>`;
-  if (/^\s*←/.test(l)) return `<span class="regapp">${x}</span>`;
-  if (/^\s*🔗/.test(l)) return `<span class="reglink">${x.replace(/^(\s*🔗[^:]*:?)/, '<b>$1</b>')}</span>`;
-  if (/^\s*בשורה התחתונה/.test(l)) return `<span class="regbl">${x.replace(/^(\s*בשורה התחתונה:?)/, '<span class="regbl-w">$1</span>')}</span>`;
-  if (/^\s*\d+\.\s.*:\s*$/.test(l)) return `<b>${x}</b>`;
-  return x;
-}).join('\n').replace(/\n{3,}/g, '\n\n').replace(/\n+(<span class="reg(?:hd|bl|link)")/g, '$1').replace(/(<span class="reghd">[^\n]*?<\/span>)\n/g, '$1');
-const regMsg = (m) => m.role === 'user'
+/* a regulations answer, easy on the eye: the direct answer, a card per section (📘 heading, points, "← כאן"),
+   then "🔗 how the sections connect" and the bottom line, each in its own box */
+function regText(t) {
+  const paras = String(t || '').replace(/\r/g, '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  const lines = (p) => p.split('\n').map((l) => l.trim()).filter(Boolean);
+  const line = (l) => /^←/.test(l) ? `<div class="regapp">${esc(l)}</div>` : /^•/.test(l) ? `<div class="regpt">${esc(l)}</div>` : /^\d+\.\s.*:\s*$/.test(l) ? `<div class="regq">${esc(l)}</div>` : `<div>${esc(l)}</div>`;
+  return paras.map((p) => {
+    const ls = lines(p);
+    if (/^📘/.test(ls[0])) return `<div class="regsec"><div class="reghd">${esc(ls[0])}</div>${ls.slice(1).map(line).join('')}</div>`;
+    if (/^🔗/.test(ls[0])) { const m = ls.join(' ').match(/^(🔗[^:]*:?)\s*(.*)$/); return `<div class="reglink"><b>${esc(m[1])}</b> ${esc(m[2])}</div>`; }
+    if (/^בשורה התחתונה/.test(ls[0])) { const m = ls.join(' ').match(/^(בשורה התחתונה:?)\s*(.*)$/); return `<div class="regbl"><span class="regbl-w">${esc(m[1])}</span> ${esc(m[2])}</div>`; }
+    return `<div class="regp">${ls.map(line).join('')}</div>`;
+  }).join('');
+}
+const regMsg = (m, prev) => m.role === 'user'
   ? `<div class="bubble me">${(m.voice ? `<div class="vmsg">🎤 הודעה קולית${S.voiceUrls?.has(m.voice) ? `<audio controls preload="metadata" src="${esc(m.voice)}"></audio>` : ''}</div>` : esc(m.text))}</div>`
-  : `<div class="bubble bot">${m.wait ? '<span class="muted">מחפש בתקנונים…</span>' : `<div style="white-space:pre-line">${regText(m.text)}</div>${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · ${/פסקה/.test(x.section) ? '' : 'סעיף '}${esc(x.section)}${/פסקה/.test(x.section) ? ` (עמ' ${x.page})` : ''}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
+  : `<div class="bubble bot">${m.wait ? '<span class="muted">מחפש בתקנונים…</span>' : `<div class="regans">${regText(m.text)}</div>${(m.q || prev) && !m.queued ? `<button class="regredo" data-act="regRedo" data-q="${esc(m.q || prev)}">🔄 תשובה מחודשת</button>` : ''}${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · ${/פסקה/.test(x.section) ? '' : 'סעיף '}${esc(x.section)}${/פסקה/.test(x.section) ? ` (עמ' ${x.page})` : ''}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
 function drawRegChat() {
   const el = document.getElementById('rchat'); if (!el) return;
-  el.innerHTML = (S.regChat || []).map(regMsg).join('');
+  el.innerHTML = (S.regChat || []).map((m, i, a) => regMsg(m, a[i - 1]?.role === 'user' ? a[i - 1].text : '')).join('');
   window.scrollTo(0, document.body.scrollHeight);
 }
 /* 🎙️ speak instead of typing, in every assistant: tap to record, tap again to stop → the text goes into the box */
@@ -3580,9 +3584,10 @@ actions.regAsk = async (el) => {
   const { data, error } = await sb.functions.invoke('bot', { body: { mode: 'regs', text: q, history } });
   S.regChat.pop(); S.regBusy = false;
   const busy = error || data?.error;
-  S.regChat.push({ role: 'bot', text: busy ? (data?.error === 'busy' ? 'העוזר עמוס כרגע. נסה שוב בעוד דקה.' : 'לא הצלחתי לענות כרגע. נסה שוב.') : (data.answer || 'לא מצאתי תשובה בתקנונים.'), sources: busy ? [] : data.sources });
+  S.regChat.push({ role: 'bot', q, text: busy ? (data?.error === 'busy' ? 'העוזר עמוס כרגע. נסה שוב בעוד דקה.' : 'לא הצלחתי לענות כרגע. נסה שוב.') : (data.answer || 'לא מצאתי תשובה בתקנונים.'), sources: busy ? [] : data.sources });
   drawRegChat();
 };
+actions.regRedo = (el) => { const box = document.getElementById('rqin'); const keep = box?.value; if (box) box.value = ''; actions.regAsk({ dataset: { q: el.dataset.q } }).then(() => { const b2 = document.getElementById('rqin'); if (b2 && keep) b2.value = keep; }); };
 actions.regClear = () => { S.regChat = []; render(); };
 const REG_EXAMPLES = ['שחקן בן 14 רוצה לעזוב את הקבוצה. מתי יוכל להירשם בקבוצה אחרת?', 'מתי מותר לי לחתום הסכם ייצוג עם שחקן קטין?', 'כמה פיצוי מקבלת קבוצה על אימון שחקן קטין שעובר?'];
 route(/^\/regs$/, () => {

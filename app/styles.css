@@ -412,13 +412,20 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .mx:active{background:rgba(255,255,255,.18)}
 .addfix{position:fixed;right:16px;left:158px;bottom:calc(83px + var(--safe-bottom));z-index:6;width:auto;max-width:480px;margin-inline-start:auto;box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .findfix{position:fixed;left:86px;bottom:calc(80px + var(--safe-bottom));z-index:7;width:58px;height:58px;border-radius:50%;border:1px solid rgba(200,240,60,.5);background:var(--surface);color:var(--lime);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.45)}
-.reghd{display:block;margin:16px 0 4px;padding:12px 0 0;border-top:1px solid rgba(255,255,255,.14);font-weight:700;color:var(--lime);font-size:14px;white-space:normal}
-.regbl{display:block;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(255,204,0,.10);border:1px solid rgba(255,204,0,.35);font-weight:600;white-space:normal}
-.regbl-w{color:#FFD60A;font-weight:800;font-size:15px}
-.reglink{display:block;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(80,160,255,.10);border:1px solid rgba(80,160,255,.35);white-space:pre-line}
-.reglink b{color:#7CC0FF}
-.regapp{display:block;margin-top:4px;padding:6px 10px;border-inline-start:3px solid var(--lime);background:rgba(255,255,255,.04);border-radius:6px;white-space:normal}
 .ic.mic.on{background:#E5484D;color:#fff;border-color:#E5484D;animation:recpulse 1.2s ease-in-out infinite}
 @keyframes recpulse{50%{box-shadow:0 0 0 8px rgba(229,72,77,.25)}}
 .vmsg{display:flex;flex-direction:column;gap:6px;font-weight:600}
 .vmsg audio{width:220px;max-width:100%;height:36px}
+
+.regans{display:flex;flex-direction:column;gap:10px;line-height:1.6}
+.regp{font-weight:600;font-size:15px}
+.regsec{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:4px}
+.reghd{font-weight:800;color:var(--lime);font-size:14px;margin-bottom:2px}
+.regpt{padding-inline-start:2px}
+.regq{font-weight:800;margin-top:4px}
+.regapp{margin-top:4px;padding:6px 10px;border-inline-start:3px solid var(--lime);background:rgba(200,240,60,.06);border-radius:6px}
+.reglink{padding:10px 12px;border-radius:12px;background:rgba(80,160,255,.10);border:1px solid rgba(80,160,255,.35)}
+.reglink b{color:#7CC0FF}
+.regbl{padding:10px 12px;border-radius:12px;background:rgba(255,204,0,.10);border:1px solid rgba(255,204,0,.4);font-weight:600}
+.regbl-w{color:#FFD60A;font-weight:800;font-size:15px}
+.regredo{margin-top:10px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:6px 12px;font-size:13px;cursor:pointer}
