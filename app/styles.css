@@ -415,3 +415,5 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .reghd{display:block;margin:16px 0 4px;padding:12px 0 0;border-top:1px solid rgba(255,255,255,.14);font-weight:700;color:var(--lime);font-size:14px;white-space:normal}
 .regbl{display:block;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(255,204,0,.10);border:1px solid rgba(255,204,0,.35);font-weight:600;white-space:normal}
 .regbl-w{color:#FFD60A;font-weight:800;font-size:15px}
+.reglink{display:block;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(80,160,255,.10);border:1px solid rgba(80,160,255,.35);white-space:pre-line}
+.reglink b{color:#7CC0FF}

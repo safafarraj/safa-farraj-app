@@ -3516,10 +3516,11 @@ actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
 const regText = (t) => String(t || '').split('\n').map((l) => {
   const x = esc(l);
   if (/^\s*📘/.test(l)) return `<span class="reghd">${x}</span>`;
+  if (/^\s*🔗/.test(l)) return `<span class="reglink">${x.replace(/^(\s*🔗[^:]*:?)/, '<b>$1</b>')}</span>`;
   if (/^\s*בשורה התחתונה/.test(l)) return `<span class="regbl">${x.replace(/^(\s*בשורה התחתונה:?)/, '<span class="regbl-w">$1</span>')}</span>`;
   if (/^\s*\d+\.\s.*:\s*$/.test(l)) return `<b>${x}</b>`;
   return x;
-}).join('\n').replace(/\n{3,}/g, '\n\n').replace(/\n+(<span class="reg(?:hd|bl)")/g, '$1').replace(/(<span class="reghd">[^\n]*?<\/span>)\n/g, '$1');
+}).join('\n').replace(/\n{3,}/g, '\n\n').replace(/\n+(<span class="reg(?:hd|bl|link)")/g, '$1').replace(/(<span class="reghd">[^\n]*?<\/span>)\n/g, '$1');
 const regMsg = (m) => m.role === 'user'
   ? `<div class="bubble me">${esc(m.text)}</div>`
   : `<div class="bubble bot">${m.wait ? '<span class="muted">מחפש בתקנונים…</span>' : `<div style="white-space:pre-line">${regText(m.text)}</div>${(m.sources || []).length ? `<div class="rsrc">${m.sources.map((x) => `<a href="${esc(x.url || '#')}" target="_blank" rel="noopener">${esc(x.reg.replace('תקנון ', ''))}${x.section ? ` · ${/פסקה/.test(x.section) ? '' : 'סעיף '}${esc(x.section)}${/פסקה/.test(x.section) ? ` (עמ' ${x.page})` : ''}` : ''} ↗</a>`).join('')}</div>` : ''}`}</div>`;
