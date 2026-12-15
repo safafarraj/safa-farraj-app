@@ -2458,14 +2458,21 @@ route(/^\/contacts$/, () => {
       ${clubCrest(c.club, 30)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit;font-size:13px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-act="editContact" data-id="${c.id}"><b style="font-size:14px">${esc(c.name)}</b>${[c.role, c.club, c.age_group, c.league_level ? (['על', 'לאומית', 'ארצית'].includes(c.league_level) ? 'ליגת ' : '') + c.league_level : ''].filter(Boolean).map((x) => ` <span class="muted">·</span> ${esc(x)}`).join('')}
       </button>
-      ${c.phone ? `<a class="addbtn" style="flex:none;display:grid;place-items:center;text-decoration:none" href="https://wa.me/${waNum(c.phone)}" target="_blank" rel="noopener" aria-label="וואטסאפ">💬</a><button class="addbtn" style="flex:none" data-act="phone" data-name="${esc(c.name)}" data-phone="${esc(c.phone)}" data-sub="${esc([c.role, c.club].filter(Boolean).join(' · '))}" aria-label="חיוג">📞</button>` : ''}
+      ${c.phone ? `<a class="addbtn" style="flex:none;display:grid;place-items:center;text-decoration:none" href="https://wa.me/${waNum(c.phone)}" target="_blank" rel="noopener" aria-label="וואטסאפ">💬</a><button class="addbtn" style="flex:none" data-act="phone" data-name="${esc(c.name)}" data-phone="${esc(c.phone)}" data-sub="${esc([c.role, c.club].filter(Boolean).join(' · '))}" aria-label="חיוג">📞</button>` : ''}<button style="flex:none;border:0;background:none;font-size:17px;padding:2px;cursor:pointer" data-act="delContact" data-id="${c.id}" title="מחיקה" aria-label="מחיקה">🗑️</button>
     </div>`).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">${q ? 'לא נמצאו אנשי קשר.' : 'עדיין אין אנשי קשר. לוחצים על "+ הוספה".'}</div>`}
-    <div class="muted" style="font-size:12px">📞 חיוג · 💬 וואטסאפ · לחיצה על השורה: עריכה</div>
+    <div class="muted" style="font-size:12px">📞 חיוג · 💬 וואטסאפ · 🗑️ מחיקה · לחיצה על השורה: עריכה</div>
   </div>`, { tab: 'contacts' });
   ensureAllCrests(); ensurePlayerCrests();
   const inp = document.getElementById('cq');
   inp.oninput = () => { S.ui.cq = inp.value; clearTimeout(S._cqT); S._cqT = setTimeout(() => { render(); const i = document.getElementById('cq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
 });
+actions.delContact = async (el) => {
+  const c = S.contacts.find((x) => x.id === +el.dataset.id); if (!c) return;
+  if (!confirm(`למחוק את ${c.name}${c.club ? ' (' + c.club + ')' : ''} מאנשי הקשר?`)) return;
+  const { error } = await sb.from('network_contacts').delete().eq('id', c.id);
+  if (error) return alert('המחיקה נכשלה');
+  await loadCore(); render(); toast('איש הקשר נמחק');
+};
 actions.editContact = (el) => {
   const c = S.contacts.find((x) => x.id === +el.dataset.id) || {};
   const m = modal(`<div class="num" style="font-size:28px">${c.id ? 'עריכת איש קשר' : 'איש קשר חדש'}</div>
