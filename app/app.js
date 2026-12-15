@@ -3516,6 +3516,7 @@ actions.winMore = () => { S.ui.winMore = !S.ui.winMore; renderWindows(); };
 const regText = (t) => String(t || '').split('\n').map((l) => {
   const x = esc(l);
   if (/^\s*📘/.test(l)) return `<span class="reghd">${x}</span>`;
+  if (/^\s*←/.test(l)) return `<span class="regapp">${x}</span>`;
   if (/^\s*🔗/.test(l)) return `<span class="reglink">${x.replace(/^(\s*🔗[^:]*:?)/, '<b>$1</b>')}</span>`;
   if (/^\s*בשורה התחתונה/.test(l)) return `<span class="regbl">${x.replace(/^(\s*בשורה התחתונה:?)/, '<span class="regbl-w">$1</span>')}</span>`;
   if (/^\s*\d+\.\s.*:\s*$/.test(l)) return `<b>${x}</b>`;

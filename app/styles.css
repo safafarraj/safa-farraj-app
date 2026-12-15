@@ -417,3 +417,4 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .regbl-w{color:#FFD60A;font-weight:800;font-size:15px}
 .reglink{display:block;margin-top:16px;padding:10px 12px;border-radius:12px;background:rgba(80,160,255,.10);border:1px solid rgba(80,160,255,.35);white-space:pre-line}
 .reglink b{color:#7CC0FF}
+.regapp{display:block;margin-top:4px;padding:6px 10px;border-inline-start:3px solid var(--lime);background:rgba(255,255,255,.04);border-radius:6px;white-space:normal}
