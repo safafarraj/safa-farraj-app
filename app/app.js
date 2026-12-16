@@ -1019,14 +1019,15 @@ actions.toMine = async (el) => {
 // stop following a tracked player: he leaves the lists and his alerts stop; his data stays (as the assistant's remove_player)
 actions.untrack = async (el) => {
   const p = playerById(el.dataset.id); if (!p) return;
-  if (!confirm(`להסיר את ${p.name} מהשחקנים במעקב?\nלא יגיעו יותר התראות עליו.`)) return;
+  const list = p.kind === 'mine' ? 'מהשחקנים שלי' : 'מהשחקנים במעקב';
+  if (!confirm(`להסיר את ${p.name} ${list}?\nלא יגיעו יותר התראות עליו. אם תוסיף אותו שוב, הנתונים שלו יחזרו.`)) return;
   el.disabled = true;
   const { error } = await sb.from('players').update({ active: false }).eq('id', p.id);
   if (error) { el.disabled = false; return toast('לא הצלחתי להסיר. נסה שוב.'); }
   await sb.from('notifications').delete().eq('player_id', p.id).is('sent_at', null);
   S.players = S.players.filter((x) => x.id !== p.id);
-  toast(`${p.name} הוסר מהמעקב`);
-  if (location.hash.startsWith('#/player/')) location.hash = '#/tracked'; else render();
+  toast(`${p.name} הוסר ${list}`);
+  if (location.hash.startsWith('#/player/')) location.hash = p.kind === 'mine' ? '#/mine' : '#/tracked'; else render();
 };
 actions.quick = (el) => {
   const p = playerById(el.dataset.id); const s = stats(p); const today = todayIso();
@@ -1074,6 +1075,7 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
     <button class="htile" data-go="#/share/${p.id}" style="padding:10px 14px"><span class="htile-ic" style="width:38px;height:38px">📤</span><span style="flex:1;min-width:0"><b>פרופיל לשליחה</b><span class="htile-sub muted">הודעת וואטסאפ מוכנה למועדונים, עם היילייטס</span></span><span class="htile-go">←</span></button>
     ${p.kind === 'tracked' ? `<button class="btn2" data-act="toMine" data-id="${p.id}" style="border-color:var(--lime);color:var(--lime)">⬆️ העברה לשחקנים שלי</button>
       <button class="btn2" data-act="untrack" data-id="${p.id}" style="border-color:rgba(255,90,90,.55);color:#FF7A7A">🗑️ הסרה מהשחקנים במעקב</button>` : ''}
+    ${p.kind === 'mine' && tab === 'info' ? `<button class="btn2" data-act="untrack" data-id="${p.id}" style="order:99;border-color:rgba(255,90,90,.4);color:#FF7A7A;opacity:.9">🗑️ הסרה מהשחקנים שלי</button>` : ''}
     <div class="scroll-x" style="margin:0 -16px;padding:0 16px">${tabsFor(p).map(([k, l]) => `<button class="chip ${k === tab ? 'on' : ''}" data-act="tab" data-to="#/player/${p.id}/${k}">${l}</button>`).join('')}</div>
     ${isLoadingPlayer(p) ? `<div class="card" style="padding:14px;font-size:14px;line-height:1.6;border:1px solid var(--lime)">⏳ <b>הנתונים של השחקן נטענים מאתר ההתאחדות.</b><br><span class="muted" style="font-size:13px">בדרך כלל זה לוקח עד כ־20 דקות: פרטים, קבוצה, משחקים, דקות ועונות קודמות. אין צורך לעשות כלום – הכול יופיע כאן לבד.</span></div>` : ''}
     <div id="tab"><div class="spinner"></div></div>
@@ -1528,12 +1530,22 @@ async function tabContracts(p) {
         <div class="row"><span class="muted">אופציה להארכה</span><b>${dash(c.extension_option)}</b></div>` : `<div class="row"><span class="muted">עמלת סוכן</span><b>${dash(c.agent_fee)}</b></div>`}
       </div>
       ${c.special_terms ? `<div class="card" style="padding:12px 14px"><div style="font-size:12px;color:var(--amber);font-weight:700;margin-bottom:6px">⭐ תנאים מיוחדים${c.special_terms_ref ? ' · ' + esc(c.special_terms_ref) : ''}</div><div style="font-size:14px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere">${esc(c.special_terms)}</div></div>` : ''}
-      <button class="btn2" data-act="editContract" data-p="${p.id}" data-t="${type}" data-id="${c.id}">${type === 'loan' && !c.file_path ? 'העלאת הסכם ההשאלה' : `עריכה ${!c.confirmed ? 'ואישור' : ''}`}</button>`
+      <button class="btn2" data-act="editContract" data-p="${p.id}" data-t="${type}" data-id="${c.id}">${type === 'loan' && !c.file_path ? 'העלאת הסכם ההשאלה' : `עריכה ${!c.confirmed ? 'ואישור' : ''}`}</button>
+      <button class="btn2" data-act="delContract" data-id="${c.id}" data-name="${esc(tname)}" style="border-color:rgba(255,90,90,.55);color:#FF7A7A">🗑️ מחיקת ${esc(tname)}</button>`
     : `<div class="card muted" style="padding:14px;font-size:14px">אין עדיין ${tname}. אפשר להעלות את הקובץ כאן, או לשלוח אותו ל-Claude בשיחה והוא ימלא את הפרטים בשבילך לאישורך.</div>`}
     <button class="btn" data-act="editContract" data-p="${p.id}" data-t="${type}">העלאת חוזה חדש</button>
   </div>`;
 }
 actions.ctype = (el) => { S.ui.ctype = el.dataset.t; render(); };
+actions.delContract = async (el) => {
+  if (!confirm(`למחוק את ${el.dataset.name}?\nגם הקובץ וההתראות על סיום החוזה יימחקו.`)) return;
+  const { data: c } = await sb.from('contracts').select('id,file_path,player_id').eq('id', el.dataset.id).single();
+  const { error } = await sb.from('contracts').delete().eq('id', el.dataset.id);
+  if (error) return toast('המחיקה נכשלה');
+  if (c?.file_path) await sb.storage.from('contracts').remove([c.file_path]).catch(() => {});
+  await sb.from('notifications').delete().eq('kind', 'contract').like('dedupe_key', `contract:${+el.dataset.id}:%`).is('sent_at', null);
+  toast('נמחק'); render();
+};
 actions.openFile = async (el) => {
   const { data, error } = await sb.storage.from(el.dataset.bucket).createSignedUrl(el.dataset.path, 600);
   if (error) return toast('לא ניתן לפתוח את הקובץ'); window.open(data.signedUrl, '_blank');
@@ -2340,10 +2352,15 @@ actions.openMedia = (el) => {
 async function tabNotes(p) {
   const { data } = await sb.from('notes').select('*').eq('player_id', p.id).order('note_date', { ascending: false });
   return `<div class="stack">${(data || []).map((n) => `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:6px">
-      <div style="display:flex;justify-content:space-between;font-size:12px" class="muted"><b style="color:var(--lime)">${esc(n.from_who)} ← ${esc(n.to_who)}</b><span>${n.note_date.split('-').reverse().join('/')}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px" class="muted"><b style="color:var(--lime)">${esc(n.from_who)} ← ${esc(n.to_who)}</b><span style="margin-inline-start:auto">${n.note_date.split('-').reverse().join('/')}</span><button data-act="delNote" data-id="${n.id}" title="מחיקה" aria-label="מחיקה" style="border:0;background:none;font-size:15px;padding:0 2px;cursor:pointer">🗑️</button></div>
       <div style="font-size:14px;line-height:1.5;white-space:pre-line">${esc(n.body)}</div></div>`).join('') || '<div class="card muted" style="padding:14px;font-size:14px">אין עדיין הערות.</div>'}
     <button class="btn" data-act="addNote" data-id="${p.id}">הוספת הערה</button></div>`;
 }
+actions.delNote = async (el) => {
+  if (!confirm('למחוק את ההערה?')) return;
+  const { error } = await sb.from('notes').delete().eq('id', el.dataset.id);
+  if (error) return toast('המחיקה נכשלה'); toast('ההערה נמחקה'); render();
+};
 actions.addNote = (el) => {
   const opts = ['השחקן', 'המאמן', 'הסוכן', 'ההורים'].map((o) => `<option>${o}</option>`).join('');
   const m = modal(`<div class="num" style="font-size:30px">הערה חדשה</div>
@@ -2750,10 +2767,18 @@ function openPlayersWin(id, stage) {
   const md = modal(`<div class="num" style="font-size:26px">${stage ? SEND_STAGE[stage] : '📤 נשלחו'}</div><div class="muted" style="font-size:13px">${esc(o.club)}${o.contact_name ? ' · אל ' + esc(o.contact_name) : ''}</div>
     ${list.length ? `<div class="card" style="overflow:hidden">${list.map((x) => { const pl = playerById(x.player_id); const d = new Date(x.sent_at);
       return `<div class="row" style="gap:8px;align-items:center"><button style="flex:1;min-width:0;text-align:right;color:inherit;background:none;border:0;padding:0;cursor:pointer;font:inherit" ${pl ? `data-go="#/player/${pl.id}/info"` : ''}><b class="ell" style="display:block">${pl ? nameAge(pl) : esc(x.player_name || '')}</b><span class="muted" style="font-size:12px">${esc(x.unit && x.unit !== 'הדרוש' ? x.unit + ' · ' : '')}נשלח ${d.toLocaleDateString('he-IL')}</span></button>
+        <button data-delsend="${x.id}" title="מחיקה" aria-label="מחיקה" style="flex:none;border:0;background:none;font-size:15px;padding:0 2px;cursor:pointer">🗑️</button>
         <select class="field" style="width:auto;height:36px;font-size:13px;padding:0 8px;flex:none" data-send="${x.id}">${Object.entries(SEND_STAGE).map(([k, l]) => `<option value="${k}" ${(x.stage || 'sent') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`; }).join('')}</div>`
       : '<div class="muted">אין שחקנים בסטטוס הזה.</div>'}
     <button class="btn2" data-close>סגירה</button>`);
   md.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => md.remove()));
+  md.querySelectorAll('[data-delsend]').forEach((b) => b.onclick = async () => {
+    const x = (o.opening_sends || []).find((y) => y.id === +b.dataset.delsend); if (!x) return;
+    if (!confirm(`למחוק את הסימון ש${x.player_name || 'השחקן'} נשלח לדרוש הזה?`)) return;
+    const { error } = await sb.from('opening_sends').delete().eq('id', x.id);
+    if (error) return alert('המחיקה נכשלה');
+    md.remove(); await loadCore(); render(); toast('הסימון נמחק');
+  });
   md.querySelectorAll('[data-send]').forEach((sel) => sel.onchange = async () => {
     const x = (o.opening_sends || []).find((y) => y.id === +sel.dataset.send); if (!x) return;
     const { error } = await sb.from('opening_sends').update({ stage: sel.value }).eq('id', x.id);
