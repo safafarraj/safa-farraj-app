@@ -1153,7 +1153,15 @@ async function tabInfo(p) {
   </div>`;
 }
 
-actions.inlEdit = (el) => { S.ui.edit = `${el.dataset.id}:${el.dataset.k}`; render(); setTimeout(() => { wirePosPickers(document); const f = document.getElementById('inl'); if (f) f.focus(); }, 60); };
+actions.inlEdit = async (el) => {
+  S.ui.edit = `${el.dataset.id}:${el.dataset.k}`; await render();
+  setTimeout(() => {
+    wirePosPickers(document);
+    const f = document.getElementById('inl'), box = f || document.querySelector('[data-pospick="inl"]');
+    if (box) box.closest('.row')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (f) f.focus({ preventScroll: true });
+  }, 60);
+};
 actions.inlCancel = () => { S.ui.edit = null; render(); };
 actions.inlSave = async (el) => {
   const p = playerById(el.dataset.id), k = el.dataset.k, pk = document.querySelector('[data-pospick="inl"]'), f = document.getElementById('inl'); if (!p || (!f && !pk)) return;
@@ -4664,10 +4672,16 @@ function newPasswordView(fromSettings = false) {
 }
 
 // ---------------------------------------------------------------- boot
+let lastRenderPath = null;
 async function render() {
   if (recoveryMode) return newPasswordView();
   const path = (location.hash || '#/').slice(1) || '/';
-  for (const [re, fn] of routes) { const m = path.match(re); if (m) { try { await fn(m); } catch (e) { console.error(e); } return; } }
+  /* the same screen drawn again (an edit, a toggle, a save): stay where you were on the page */
+  const same = path === lastRenderPath, y = window.scrollY; lastRenderPath = path;
+  for (const [re, fn] of routes) {
+    const m = path.match(re);
+    if (m) { try { await fn(m); } catch (e) { console.error(e); } if (same && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); return; }
+  }
   go('#/');
 }
 
