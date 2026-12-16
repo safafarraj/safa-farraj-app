@@ -1279,6 +1279,7 @@ function gameTile(p, g, gp) {
     <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
       ${up ? `<span class="pill up">${g.kickoff_time ? g.kickoff_time.slice(0, 5) : 'קרוב'}</span>` : noRes ? '<span class="pill" style="opacity:.7">ללא תוצאה</span>' : `<span class="pill ${v.res}">${v.ours}:${v.theirs}</span>`}
       <span class="muted ell" style="font-size:10px">${v.home ? 'ב' : 'ח'} · ${up ? (g.kickoff_time ? 'נקבע' : 'שעה טרם נקבעה') : roleText(gp)}${S.ui.allView ? ' · ' + comp : ''}</span>
+      ${!up && gp?.goals ? `<span title="${gp.goals === 1 ? 'שער' : gp.goals + ' שערים'}" style="font-size:13px;flex-shrink:0;letter-spacing:-1px">${gp.goals <= 4 ? '⚽'.repeat(gp.goals) : '⚽×' + gp.goals}</span>` : ''}
       <span class="num" style="font-size:18px;flex-shrink:0">${up || !gp ? '' : gp.status === 'played' ? '✓' : gp.minutes + '′'}</span></div></button>`;
 }
 
