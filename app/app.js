@@ -425,8 +425,34 @@ window.addEventListener('hashchange', render);
 
 // source line for pages built on IFA data (notice 3)
 const SRC_NOTE = '<div class="src-note">מקור הנתונים: אתר ההתאחדות לכדורגל בישראל. ייתכנו עיכובים או אי-דיוקים; הנתונים הרשמיים הם אלה שבאתר ההתאחדות.</div>';
+/* the same screen drawn again (a delete, a save, a toggle): change only what changed – the rest of the page,
+   its pictures and the scroll stay as they are, so nothing blinks */
+function morphNode(a, b) {
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  const tag = a.tagName;
+  if ((tag === 'INPUT' || tag === 'TEXTAREA') && a !== document.activeElement) {
+    if (a.type === 'checkbox' || a.type === 'radio') a.checked = b.hasAttribute('checked');
+    else a.value = tag === 'TEXTAREA' ? b.value : (b.getAttribute('value') ?? '');
+  }
+  if (tag === 'TEXTAREA') return;
+  morphChildren(a, b);
+  if (tag === 'SELECT' && a !== document.activeElement) { const sel = [...b.options].findIndex((o) => o.hasAttribute('selected')); a.selectedIndex = sel >= 0 ? sel : 0; }
+}
+function morphChildren(a, b) {
+  const ac = [...a.childNodes], bc = [...b.childNodes];
+  for (let i = 0; i < Math.max(ac.length, bc.length); i++) {
+    const x = ac[i], y = bc[i];
+    if (!x) a.appendChild(y);
+    else if (!y) x.remove();
+    else if (x.nodeType === y.nodeType && (x.nodeType !== 1 || (x.tagName === y.tagName && (x.id || '') === (y.id || '')))) morphNode(x, y);
+    else a.replaceChild(y, x);
+  }
+}
+let morphNext = false;
 function shell(title, body, { back = false, tab = 'home', fab = null, src = false } = {}) {
-  $app.innerHTML = `
+  const html = `
   <header class="top">
     ${back ? `<button class="icon" aria-label="חזרה" data-act="back" data-to="${typeof back === 'string' ? back : ''}">${ICON.back}</button>` : ''}
     ${ICON.logo}
@@ -444,6 +470,8 @@ function shell(title, body, { back = false, tab = 'home', fab = null, src = fals
     <button class="${tab === 'contacts' ? 'on' : ''}" data-go="#/contacts">${ICON.people}<span>אנשי קשר</span></button>
     <button class="${tab === 'openings' ? 'on' : ''}" data-go="#/openings">${ICON.search}<span>דרושים</span></button>
   </nav>`;
+  if (morphNext && $app.firstElementChild) { const t = document.createElement('div'); t.innerHTML = html; morphChildren($app, t); }
+  else $app.innerHTML = html;
 }
 
 document.addEventListener('click', (e) => {
@@ -4735,7 +4763,11 @@ async function render() {
   const same = path === lastRenderPath, y = window.scrollY; lastRenderPath = path;
   for (const [re, fn] of routes) {
     const m = path.match(re);
-    if (m) { try { await fn(m); } catch (e) { console.error(e); } if (same && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); return; }
+    if (m) {
+      morphNext = same;
+      try { await fn(m); } catch (e) { console.error(e); } finally { morphNext = false; }
+      if (same && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); return;
+    }
   }
   go('#/');
 }
