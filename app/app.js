@@ -2287,19 +2287,34 @@ actions.editMedia = (el) => {
   let kind = video ? clipKind(x.action_type) : null;
   const cur = x.game_id ? String(x.game_id) : x.game_description === OFFICIAL_UNKNOWN ? '__none_official' : x.game_description === TRAINING ? '__none_training'
     : isTraining(x) ? '__training' : x.game_description ? '__write' : '__nogame';
-  const m = modal(`<div class="num" style="font-size:26px">${video ? 'הסרטון' : 'התמונה'}: העברה או מחיקה</div>
-    ${video ? `<div class="lbl">לאן?<div class="seg" data-kind style="margin-top:6px;grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button type="button" class="${k === kind ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div></div>` : ''}
+  const QUICK = { 'שער': '⚽ לשערים', 'בישול': '🎯 לבישולים', 'פעולה טובה': '⭐ לפעולות טובות' };
+  const KNAME = { 'שער': 'שערים', 'בישול': 'בישולים', 'פעולה טובה': 'פעולות טובות' };
+  const m = modal(`<div class="num" style="font-size:26px">${video ? 'הסרטון' : 'התמונה'}</div>
+    ${video ? `<button type="button" class="btn2" data-open="move" style="display:flex;justify-content:space-between;align-items:center"><span>↔️ העברה</span><span class="muted" style="font-size:13px">עכשיו ב${KNAME[kind]} ▾</span></button>
+    <div data-sec="move" style="display:none;gap:8px">${Object.entries(QUICK).filter(([k]) => k !== kind).map(([k, l]) => `<button type="button" class="btn2" data-quick="${k}" style="flex:1;height:46px;font-size:14px;border-color:var(--lime);color:var(--lime)">${l}</button>`).join('')}</div>` : ''}
+    <button type="button" class="btn2" data-open="game" style="display:flex;justify-content:space-between;align-items:center"><span>🏟️ שינוי המשחק</span><span class="muted" style="font-size:13px">▾</span></button>
+    <div data-sec="game" style="display:none;flex-direction:column;gap:10px">
     <label class="lbl">מאיזה משחק?<select class="field" name="game">
       <option value="__nogame">בלי משחק</option>
       ${games.map((g) => { const r = gpOf(g); return `<option value="${g.id}">${esc(mediaGameLabel(p, g) + (r?.goals ? ` · ⚽${r.goals > 1 ? '×' + r.goals : ''}` : ''))}</option>`; }).join('')}
       <option value="__none_official">🤷 לא זוכר איזה – משחק רשמי</option><option value="__none_training">🤷 לא זוכר איזה – משחק אימון</option>
       <option value="__training">🏋️ משחק אימון – עם פרטים</option><option value="__write">✏️ לכתוב שם משחק בעצמי</option></select></label>
     <label class="lbl" data-txt style="display:none"><span data-txtl>פרטים</span><input class="field" name="txt"></label>
-    <button class="btn" data-save>שמירה</button>
+    <button class="btn" data-save>שמירת המשחק</button></div>
     <button class="btn2" data-mdel style="border-color:rgba(255,90,90,.55);color:#FF7A7A">🗑️ מחיקת ${video ? 'הסרטון' : 'התמונה'}</button>
     <button class="btn2" data-close>ביטול</button>`);
   const $ = (q) => m.querySelector(q), sel = $('[name=game]'), txt = $('[name=txt]');
   $('[data-mdel]').onclick = () => mediaDelete(x, m);
+  m.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => {
+    const sec = m.querySelector(`[data-sec="${b.dataset.open}"]`), open = sec.style.display === 'none';
+    sec.style.display = open ? 'flex' : 'none'; b.querySelector('.muted:last-child').textContent = b.querySelector('.muted:last-child').textContent.replace(/[▾▴]$/, open ? '▴' : '▾');
+  });
+  m.querySelectorAll('[data-quick]').forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    const { error } = await sb.from('media').update({ action_type: b.dataset.quick }).eq('id', x.id);
+    if (error) { b.disabled = false; return toast('לא הצלחתי להעביר'); }
+    x.action_type = b.dataset.quick; m.remove(); toast(`הועבר ${QUICK[b.dataset.quick].replace(/^\S+\s/, '')}`); render();
+  });
   sel.value = cur;
   if (cur === '__training') txt.value = String(x.game_description).replace(TRAINING, '').replace(/^\s*·\s*/, '');
   if (cur === '__write') txt.value = x.game_description || '';
