@@ -2017,12 +2017,12 @@ async function tabMedia(p) {
       ${cap(x) ? `<span class="mcap ell">${esc(cap(x))}</span>` : ''}</button>`;
   };
   // the tile with its "⋯" (move to another section / game); a tile of several clips has none – open it and move each
-  const wrap = (inner, id) => `<div class="mwrap">${inner}${id ? `<button class="mmore" data-act="editMedia" data-id="${id}" aria-label="העברה">⋯</button><button class="mshare" data-act="shareMedia" data-id="${id}" aria-label="שיתוף">${SHARE_ICON}</button>` : ''}</div>`;
+  const wrap = (inner, id) => `<div class="mwrap">${inner}${id ? `<button class="mmore" data-act="editMedia" data-id="${id}" aria-label="העברה או מחיקה">⋯</button><button class="mshare" data-act="shareMedia" data-id="${id}" aria-label="שיתוף">${SHARE_ICON}</button>` : ''}</div>`;
   // several clips from the same game = one tile (tap → that game's clips); side by side only different games
   const byGame = (list) => { if ((S.ui.mediaSec || 'video') === 'video' && (S.ui.mediaKind || 'שער') === 'פעולה טובה') return list.map((x) => [x]);   // good actions: every clip on its own
     const m = new Map(); for (const x of list) { const k = x.game_id ? 'g' + x.game_id : 'one' + x.id; /* grouped only when a specific game was chosen */ m.set(k, [...(m.get(k) || []), x]); } return [...m.values()]; };
-  const gtile = (grp) => grp.length === 1 ? wrap(tile(grp[0]), grp[0].id) : wrap(tile(grp[0]).replace('data-act="openMedia"', `data-act="openMediaGroup" data-ids="${grp.map((x) => x.id).join(',')}"`)
-    .replace('<span class="mcap', `<span class="mcount">${grp.length} קטעים</span><span class="mcap`));
+  const gtile = (grp) => grp.length === 1 ? wrap(tile(grp[0]), grp[0].id) : `<div class="mwrap">${tile(grp[0]).replace('data-act="openMedia"', `data-act="openMediaGroup" data-ids="${grp.map((x) => x.id).join(',')}"`)
+    .replace('<span class="mcap', `<span class="mcount">${grp.length} קטעים</span><span class="mcap`)}<button class="mmore" data-act="editMediaGroup" data-ids="${grp.map((x) => x.id).join(',')}" aria-label="העברה או מחיקה">⋯</button></div>`;
   // first videos or photos, and for videos: goals / assists / good actions
   // by season: the seasons that have clips, newest first (the current one is opened first)
   const seasons = [...new Set(items.map((x) => seasonOf(clipDate(x))).filter(Boolean))].sort().reverse();
@@ -2236,9 +2236,20 @@ actions.openMediaGroup = (el) => {
   const x0 = list[0], vid = list.filter((x) => x.media_type === 'video').length;
   const m = modal(`<div class="num" style="font-size:24px;line-height:1.2">${esc(x0.game_description || 'לא ממשחק מסוים')}</div>
     <div class="muted" style="margin-top:-6px;font-size:13px">${vid ? `${vid} ${vid === 1 ? 'סרטון' : 'סרטונים'}` : ''}${vid && list.length - vid ? ' · ' : ''}${list.length - vid ? `${list.length - vid} תמונות` : ''}</div>
-    <div class="grid2">${list.map((x) => { const u = esc(S.ui.mediaUrls[x.id] || ''); return `<div class="mwrap"><button data-act="openMedia" data-id="${x.id}" class="mtile">${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>` : `<img src="${u}" alt="">`}</button><button class="mmore" data-act="editMedia" data-id="${x.id}" aria-label="העברה">⋯</button><button class="mshare" data-act="shareMedia" data-id="${x.id}" aria-label="שיתוף">${SHARE_ICON}</button></div>`; }).join('')}</div>
+    <div class="grid2">${list.map((x) => { const u = esc(S.ui.mediaUrls[x.id] || ''); return `<div class="mwrap"><button data-act="openMedia" data-id="${x.id}" class="mtile">${x.media_type === 'video' ? `<video src="${u}#t=0.5" preload="metadata" muted playsinline></video><span class="mplay">▶</span>` : `<img src="${u}" alt="">`}</button><button class="mmore" data-act="editMedia" data-id="${x.id}" aria-label="העברה או מחיקה">⋯</button><button class="mshare" data-act="shareMedia" data-id="${x.id}" aria-label="שיתוף">${SHARE_ICON}</button></div>`; }).join('')}</div>
     <button class="btn" data-close>סגירה</button>`);
   m.querySelectorAll('[data-act=openMedia],[data-act=editMedia]').forEach((b) => b.addEventListener('click', () => m.remove()));
+};
+/* "⋯" on a tile of several clips: pick the clip, then move or delete it */
+actions.editMediaGroup = (el) => {
+  const xs = String(el.dataset.ids).split(',').map((id) => S.ui.mediaItems?.[id]).filter(Boolean); if (!xs.length) return;
+  const m = modal(`<div class="num" style="font-size:26px">${xs.length} קטעים: העברה או מחיקה</div>
+    <div class="card" style="overflow:hidden">${xs.map((x, i) => `<div class="row" style="gap:8px"><b style="flex:1">קטע ${i + 1}${x.action_type ? ' · ' + esc(clipTag(x)) : ''}</b>
+      <button class="btn2" data-one="${x.id}" style="width:auto;height:34px;padding:0 10px;font-size:13px">⋯ העברה</button>
+      <button data-onedel="${x.id}" title="מחיקה" aria-label="מחיקה" style="border:0;background:none;font-size:17px;padding:2px;cursor:pointer">🗑️</button></div>`).join('')}</div>
+    <button class="btn2" data-close>סגירה</button>`);
+  m.querySelectorAll('[data-one]').forEach((b) => b.onclick = () => { m.remove(); actions.editMedia({ dataset: { id: b.dataset.one } }); });
+  m.querySelectorAll('[data-onedel]').forEach((b) => b.onclick = () => mediaDelete(S.ui.mediaItems[b.dataset.onedel], m));
 };
 // "⋯" on a clip: move it to another section (goal / assist / good action) or another game – also "don't remember which"
 actions.editMedia = (el) => {
@@ -2248,7 +2259,7 @@ actions.editMedia = (el) => {
   let kind = video ? clipKind(x.action_type) : null;
   const cur = x.game_id ? String(x.game_id) : x.game_description === OFFICIAL_UNKNOWN ? '__none_official' : x.game_description === TRAINING ? '__none_training'
     : isTraining(x) ? '__training' : x.game_description ? '__write' : '__nogame';
-  const m = modal(`<div class="num" style="font-size:26px">העברת ${video ? 'הסרטון' : 'התמונה'}</div>
+  const m = modal(`<div class="num" style="font-size:26px">${video ? 'הסרטון' : 'התמונה'}: העברה או מחיקה</div>
     ${video ? `<div class="lbl">לאן?<div class="seg" data-kind style="margin-top:6px;grid-template-columns:repeat(3,minmax(0,1fr))">${CLIP_KINDS.map(([k, l]) => `<button type="button" class="${k === kind ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div></div>` : ''}
     <label class="lbl">מאיזה משחק?<select class="field" name="game">
       <option value="__nogame">בלי משחק</option>
@@ -2256,8 +2267,11 @@ actions.editMedia = (el) => {
       <option value="__none_official">🤷 לא זוכר איזה – משחק רשמי</option><option value="__none_training">🤷 לא זוכר איזה – משחק אימון</option>
       <option value="__training">🏋️ משחק אימון – עם פרטים</option><option value="__write">✏️ לכתוב שם משחק בעצמי</option></select></label>
     <label class="lbl" data-txt style="display:none"><span data-txtl>פרטים</span><input class="field" name="txt"></label>
-    <button class="btn" data-save>שמירה</button><button class="btn2" data-close>ביטול</button>`);
+    <button class="btn" data-save>שמירה</button>
+    <button class="btn2" data-mdel style="border-color:rgba(255,90,90,.55);color:#FF7A7A">🗑️ מחיקת ${video ? 'הסרטון' : 'התמונה'}</button>
+    <button class="btn2" data-close>ביטול</button>`);
   const $ = (q) => m.querySelector(q), sel = $('[name=game]'), txt = $('[name=txt]');
+  $('[data-mdel]').onclick = () => mediaDelete(x, m);
   sel.value = cur;
   if (cur === '__training') txt.value = String(x.game_description).replace(TRAINING, '').replace(/^\s*·\s*/, '');
   if (cur === '__write') txt.value = x.game_description || '';
@@ -2340,14 +2354,15 @@ actions.openMedia = (el) => {
     <button class="btn" data-close>סגירה</button>`);
   m.querySelector('[data-go]')?.addEventListener('click', () => m.remove());
   mediaFile(x).catch(() => {});   // ready in advance: the share sheet then opens at once
-  m.querySelector('[data-del]').onclick = async () => {
-    if (!confirm(`למחוק ${x.media_type === 'video' ? 'את הסרטון' : 'את התמונה'}? אי אפשר לשחזר.`)) return;
-    const { error } = await sb.from('media').delete().eq('id', x.id);
-    if (error) return toast('לא הצלחתי למחוק');
-    await sb.storage.from('media').remove([x.file_path]);
-    m.remove(); toast('נמחק'); render();
-  };
+  m.querySelector('[data-del]').onclick = () => mediaDelete(x, m);
 };
+async function mediaDelete(x, m) {
+  if (!confirm(`למחוק ${x.media_type === 'video' ? 'את הסרטון' : 'את התמונה'}? אי אפשר לשחזר.`)) return;
+  const { error } = await sb.from('media').delete().eq('id', x.id);
+  if (error) return toast('לא הצלחתי למחוק');
+  await sb.storage.from('media').remove([x.file_path]);
+  m?.remove(); toast('נמחק'); render();
+}
 
 async function tabNotes(p) {
   const { data } = await sb.from('notes').select('*').eq('player_id', p.id).order('note_date', { ascending: false });
