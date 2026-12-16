@@ -1108,21 +1108,7 @@ async function tabInfo(p) {
     shirt = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   }
   // a detail the agent enters: ✏️ next to it turns the row into a field, right here (✓ saves, ✕ cancels)
-  const ed = (key, label, shown, type = 'text', opts = []) => {
-    if (S.ui.edit === `${p.id}:${key}` && type === 'positions') {
-      return `<div class="row" style="flex-direction:column;align-items:stretch;gap:8px"><span class="muted">${label} (אפשר לסמן כמה)</span>${posPicker('inl', posSelected(p[key]))}
-        <span style="display:flex;gap:6px"><button class="btn2" data-act="inlSave" data-id="${p.id}" data-k="${key}" style="flex:1;height:38px;color:var(--lime);border-color:var(--lime)">✓ שמירה</button><button class="btn2" data-act="inlCancel" style="flex:none;padding:0 14px;height:38px">✕</button></span></div>`;
-    }
-    if (S.ui.edit === `${p.id}:${key}`) {
-      const v = p[key] || '';
-      const field = type === 'select' ? `<select class="field" id="inl" style="height:38px;flex:1;min-width:0">${opts.map(([val, t]) => `<option value="${esc(val)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`
-        : `<input class="field" id="inl" type="${type}" value="${esc(v)}" style="height:38px;flex:1;min-width:0">`;
-      return `<div class="row" style="gap:8px"><span class="muted" style="flex-shrink:0">${label}</span><span style="display:flex;gap:6px;align-items:center;flex:1;min-width:0;justify-content:flex-end">${field}
-        <button class="btn2" data-act="inlSave" data-id="${p.id}" data-k="${key}" style="padding:0 12px;height:38px;color:var(--lime);border-color:var(--lime)">✓</button>
-        <button class="btn2" data-act="inlCancel" style="padding:0 12px;height:38px">✕</button></span></div>`;
-    }
-    return `<div class="row"><span class="muted">${label}</span><button data-act="inlEdit" data-id="${p.id}" data-k="${key}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left">${shown ? `<span style="font-weight:600">${esc(shown)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>'} <span style="font-size:13px">✏️</span></button></div>`;
-  };
+  const ed = (key, label, shown, type = 'text', opts = []) => S.ui.edit === `${p.id}:${key}` ? inlEditHtml(p, key, label, type, opts) : inlViewHtml(p.id, key, label, shown, type, opts);
   /* just added: the coach and shirt number come from his team's game reports, read in the first minutes */
   const loading = cx.current && Date.now() - new Date(p.created_at || 0).getTime() < 2 * 3600e3;
   const opFit = p.kind === 'mine' ? S.openings.filter((o) => OPEN_ACTIVE.includes(o.status || 'open') && openFits(o, p)) : [];
@@ -1153,16 +1139,39 @@ async function tabInfo(p) {
   </div>`;
 }
 
-actions.inlEdit = async (el) => {
-  S.ui.edit = `${el.dataset.id}:${el.dataset.k}`; await render();
-  setTimeout(() => {
-    wirePosPickers(document);
-    const f = document.getElementById('inl'), box = f || document.querySelector('[data-pospick="inl"]');
-    if (box) box.closest('.row')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    if (f) f.focus({ preventScroll: true });
-  }, 60);
+actions.inlEdit = (el) => {
+  const p = playerById(el.dataset.id), k = el.dataset.k, row = el.closest('[data-inlrow]');
+  if (!p || !row) { S.ui.edit = `${el.dataset.id}:${k}`; return render(); }
+  /* one row at a time: close another open editor in place */
+  document.querySelectorAll('[data-inlrow]').forEach((r) => { const kk = r.dataset.inlrow; if (kk !== k && inlSaved[kk]) { r.outerHTML = inlSaved[kk]; delete inlSaved[kk]; } });
+  let opts = []; try { opts = JSON.parse(el.dataset.opts || '[]'); } catch { /* none */ }
+  inlSaved[k] = row.outerHTML; S.ui.edit = `${p.id}:${k}`;
+  const tmp = document.createElement('div'); tmp.innerHTML = inlEditHtml(p, k, el.dataset.label, el.dataset.type || 'text', opts);
+  const ed = tmp.firstElementChild; ed.dataset.label = el.dataset.label; ed.dataset.type = el.dataset.type || 'text'; ed.dataset.opts = el.dataset.opts || '[]';
+  row.replaceWith(ed); wirePosPickers(ed);
+  const f = ed.querySelector('#inl'); if (f) f.focus({ preventScroll: true });
 };
-actions.inlCancel = () => { S.ui.edit = null; render(); };
+/* ✏️ edits one row in place: only that row changes – no redraw, no jump, no flicker */
+function inlViewHtml(pid, key, label, shown, type = 'text', opts = []) {
+  return `<div class="row" data-inlrow="${key}"><span class="muted">${label}</span><button data-act="inlEdit" data-id="${pid}" data-k="${key}" data-label="${esc(label)}" data-type="${type}" data-opts="${esc(JSON.stringify(opts))}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left">${shown ? `<span style="font-weight:600">${esc(shown)}</span>` : '<span style="color:var(--amber);font-weight:600">להזנה</span>'} <span style="font-size:13px">✏️</span></button></div>`;
+}
+function inlEditHtml(p, key, label, type = 'text', opts = []) {
+  const btns = (wide) => `<button class="btn2" data-act="inlSave" data-id="${p.id}" data-k="${key}" style="${wide ? 'flex:1;' : 'padding:0 12px;'}height:38px;color:var(--lime);border-color:var(--lime)">✓${wide ? ' שמירה' : ''}</button><button class="btn2" data-act="inlCancel" data-id="${p.id}" data-k="${key}" style="${wide ? 'flex:none;padding:0 14px' : 'padding:0 12px'};height:38px">✕</button>`;
+  if (type === 'positions') return `<div class="row" data-inlrow="${key}" style="flex-direction:column;align-items:stretch;gap:8px"><span class="muted">${label} (אפשר לסמן כמה)</span>${posPicker('inl', posSelected(p[key]))}<span style="display:flex;gap:6px">${btns(true)}</span></div>`;
+  const v = p[key] || '';
+  const field = type === 'select' ? `<select class="field" id="inl" style="height:38px;flex:1;min-width:0">${opts.map(([val, t]) => `<option value="${esc(val)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`
+    : `<input class="field" id="inl" type="${type}" value="${esc(v)}" style="height:38px;flex:1;min-width:0">`;
+  return `<div class="row" data-inlrow="${key}" style="gap:8px"><span class="muted" style="flex-shrink:0">${label}</span><span style="display:flex;gap:6px;align-items:center;flex:1;min-width:0;justify-content:flex-end">${field}${btns(false)}</span></div>`;
+}
+const inlShown = (p, k, type, opts) => { const v = p[k];
+  if (!v) return ''; if (type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : v;
+  if (type === 'select') return (opts.find(([x]) => x === v) || [, v])[1]; return v; };
+const inlSaved = {};
+actions.inlCancel = (el) => {
+  const row = el.closest('[data-inlrow]'), k = el.dataset.k;
+  if (row && inlSaved[k]) { row.outerHTML = inlSaved[k]; delete inlSaved[k]; S.ui.edit = null; return; }
+  S.ui.edit = null; render();
+};
 actions.inlSave = async (el) => {
   const p = playerById(el.dataset.id), k = el.dataset.k, pk = document.querySelector('[data-pospick="inl"]'), f = document.getElementById('inl'); if (!p || (!f && !pk)) return;
   const v = { [k]: pk ? posValue(posPicked(document, 'inl')) || null : f.value.trim() || null };
@@ -1170,7 +1179,12 @@ actions.inlSave = async (el) => {
   el.disabled = true;
   const { error } = await sb.from('players').update(v).eq('id', p.id);
   if (error) { el.disabled = false; return toast('שגיאה בשמירה'); }
-  Object.assign(p, v); S.ui.edit = null; toast('נשמר'); render();
+  Object.assign(p, v); S.ui.edit = null; toast('נשמר');
+  const row = el.closest('[data-inlrow]');
+  if (row && k !== 'transfer_status') {  /* just this row shows the new value */
+    let opts = []; try { opts = JSON.parse(row.dataset.opts || '[]'); } catch { /* none */ }
+    row.outerHTML = inlViewHtml(p.id, k, row.dataset.label, inlShown(p, k, row.dataset.type, opts), row.dataset.type, opts); delete inlSaved[k];
+  } else render();
 };
 actions.editInfo = (el) => {
   const p = playerById(el.dataset.id);
