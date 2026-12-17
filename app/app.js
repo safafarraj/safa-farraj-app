@@ -4242,19 +4242,18 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
   const mGames = games.filter((x) => x.g.game_date >= mStart && x.g.game_date <= mEnd);
   const mEvs = evs.filter((x) => x.event_date >= mStart && x.event_date <= mEnd);
   const mEnds = ends.filter((c) => c.end_date >= mStart && c.end_date <= mEnd);
-  const mDays = [...new Set([...mGames.map((x) => x.g.game_date), ...mEvs.map((x) => x.event_date), ...mEnds.map((c) => c.end_date)])].sort();
+  /* only contract ends here; games and entries show when the day is tapped */
+  const mDays = [...new Set(mEnds.map((c) => c.end_date))].sort();
   const dayLine = (d) => {
     const parts = [];
-    const gs = mGames.filter((x) => x.g.game_date === d); if (gs.length) parts.push(`⚽ ${gs.length === 1 ? `${esc(gs[0].g.home_team)} – ${esc(gs[0].g.away_team)}` : gs.length + ' משחקים'}`);
-    const es = mEvs.filter((x) => x.event_date === d); if (es.length) parts.push(`🗓️ ${es.length === 1 ? esc(es[0].title) : es.length + ' סידורים'}`);
-    endsOn(d).forEach(([t, cs]) => parts.push(`📄 סיום ${cs.length > 1 ? cs.length + ' ' : ''}${CT[t]}`));
+    endsOn(d).forEach(([t, cs]) => parts.push(`📄 סיום ${cs.length > 1 ? cs.length + ' ' : ''}${CT[t]} <span class="muted">· ${cs.map((c) => esc(playerById(c.player_id).name)).join(', ')}</span>`));
     return `<button class="msum-row" data-act="calDay" data-d="${d}"><span class="msum-d">${+d.slice(8)}/${+d.slice(5, 7)}<small>יום ${dayName(d)}</small></span><span class="msum-t">${parts.join('<br>')}</span><span class="msum-go">‹</span></button>`;
   };
   const isCur = sel.slice(0, 7) === today.slice(0, 7);
   const monthCard = `<div class="card msum">
-      <div class="msum-h"><b>📌 ${isCur ? 'מה קורה החודש' : 'מה קורה ב' + MONTHS_HE[first.getMonth()]}</b>
-        <span class="muted">${[mGames.length ? `${mGames.length} משחקים` : '', mEvs.length ? `${mEvs.length} סידורים` : '', mEnds.length ? `${mEnds.length} חוזים מסתיימים` : ''].filter(Boolean).join(' · ') || 'אין אירועים'}</span></div>
-      ${mDays.length ? mDays.map(dayLine).join('') : `<div class="muted" style="font-size:13px;padding:4px 0">אין בחודש הזה משחקים מהלוח שלך, סידורים או סיומי חוזים.${soon[0] ? ` הסיום הקרוב: ${CT[soon[0].contract_type]} של ${esc(playerById(soon[0].player_id).name)} ב־${fmtDate(soon[0].end_date)}.` : ''}</div>`}
+      <div class="msum-h"><b>📄 חוזים שמסתיימים ${isCur ? 'החודש' : 'ב' + MONTHS_HE[first.getMonth()]}</b>
+        <span class="muted">${mEnds.length ? (mEnds.length === 1 ? 'חוזה אחד' : mEnds.length + ' חוזים') : ''}</span></div>
+      ${mDays.length ? mDays.map(dayLine).join('') : `<div class="muted" style="font-size:13px;padding:4px 0">אין חוזים שמסתיימים בחודש הזה.${soon[0] ? ` הסיום הקרוב: ${CT[soon[0].contract_type]} של ${esc(playerById(soon[0].player_id).name)} ב־${fmtDate(soon[0].end_date)} (${left(daysTo(soon[0].end_date))}).` : ''}</div>`}
     </div>`;
   S.ui.calItemsFor = itemsFor;
   shell('יומן', `<div class="stack">
