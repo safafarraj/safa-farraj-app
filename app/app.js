@@ -2594,7 +2594,7 @@ route(/^\/contacts$/, () => {
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit;font-size:13px;line-height:1.45" data-act="editContact" data-id="${c.id}"><b style="font-size:14.5px">${esc(c.name)}</b>
         <div style="overflow-wrap:anywhere">${[c.club, c.role, (c.age_group || '') + (c.league_level ? `${c.age_group ? ' ' : ''}(${c.league_level}${c.league_area ? ' ' + c.league_area : ''})` : '')].filter(Boolean).map((x, i) => (i ? ' <span class="muted">·</span> ' : '') + esc(x)).join('')}</div>
       </button>
-      ${c.phone ? `<a class="cico" href="https://wa.me/${waNum(c.phone)}" target="_blank" rel="noopener" aria-label="וואטסאפ">💬</a><button class="cico" data-act="phone" data-name="${esc(c.name)}" data-phone="${esc(c.phone)}" data-sub="${esc([c.role, c.club].filter(Boolean).join(' · '))}" aria-label="חיוג">📞</button>` : ''}<button class="cico cico-del" data-act="delContact" data-id="${c.id}" title="מחיקה" aria-label="מחיקה">🗑️</button>
+      ${c.phone ? `<button class="cico" data-act="contactMsg" data-id="${c.id}" aria-label="הודעה">💬</button><button class="cico" data-act="phone" data-name="${esc(c.name)}" data-phone="${esc(c.phone)}" data-sub="${esc([c.role, c.club].filter(Boolean).join(' · '))}" aria-label="חיוג">📞</button>` : ''}<button class="cico cico-del" data-act="delContact" data-id="${c.id}" title="מחיקה" aria-label="מחיקה">🗑️</button>
     </div>`).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">${q ? 'לא נמצאו אנשי קשר.' : 'עדיין אין אנשי קשר. לוחצים על "+ הוספה".'}</div>`}
     <div class="muted" style="font-size:12px">📞 חיוג · 💬 וואטסאפ · 🗑️ מחיקה · לחיצה על השורה: עריכה</div>
   </div>`, { tab: 'contacts' });
@@ -2602,6 +2602,32 @@ route(/^\/contacts$/, () => {
   const inp = document.getElementById('cq');
   inp.oninput = () => { S.ui.cq = inp.value; clearTimeout(S._cqT); S._cqT = setTimeout(() => { render(); const i = document.getElementById('cq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
 });
+/* 💬 on a contact: a new WhatsApp message, or one of my players' profiles */
+actions.contactMsg = (el) => {
+  const c = S.contacts.find((x) => x.id === +el.dataset.id); if (!c?.phone) return;
+  const md = modal(`<div class="num" style="font-size:24px">💬 ${esc(c.name)}</div>
+    <div class="muted" style="font-size:13px;margin-top:-6px">${esc([c.club, c.role].filter(Boolean).join(' · '))}</div>
+    <a class="btn" href="https://wa.me/${waNum(c.phone)}" target="_blank" rel="noopener" data-close style="display:grid;place-items:center;text-decoration:none">✉️ הודעה חדשה בוואטסאפ</a>
+    <button class="btn2" data-prof>📤 שליחת פרופיל של שחקן</button>`);
+  md.querySelector('[data-prof]').onclick = () => {
+    md.remove();
+    const youth = c.age_group === 'מחלקת נוער' ? ['נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"] : c.age_group ? [c.age_group] : null;
+    const mine = S.players.filter((p) => p.kind === 'mine' && p.active !== false), fit = youth ? mine.filter((p) => youth.includes(p.age_group)) : mine;
+    const rest = mine.filter((p) => !fit.includes(p));
+    const row = (p) => `<button class="row" data-pid="${p.id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;gap:10px"><span style="flex:1;min-width:0"><b class="ell" style="display:block">${nameAge(p)}</b><span class="muted ell" style="font-size:12px;display:block">${esc([p.position, p.team_name].filter(Boolean).join(' · '))}</span></span><span style="color:var(--lime);font-size:13px">בחירה ←</span></button>`;
+    const by = (a, b) => (a.name || '').localeCompare(b.name || '', 'he');
+    const m2 = modal(`<div class="num" style="font-size:24px">📤 שליחת פרופיל ל${esc(c.name)}</div>
+      <div style="font-weight:700;font-size:14px">איזה שחקן לשלוח?</div>
+      ${fit.length ? `<div class="card" style="overflow:hidden">${fit.sort(by).map(row).join('')}</div>` : ''}
+      ${rest.length ? `<details ${fit.length ? '' : 'open'}><summary class="muted" style="cursor:pointer;font-size:13.5px;padding:4px 0">${fit.length ? 'עוד שחקנים שלך' : 'השחקנים שלך'} · ${rest.length}</summary><div class="card" style="overflow:hidden;margin-top:6px">${rest.sort(by).map(row).join('')}</div></details>` : ''}
+      ${mine.length ? '' : '<div class="muted">אין עדיין שחקנים שלי.</div>'}
+      <button class="btn2" data-close>ביטול</button>`);
+    m2.querySelectorAll('[data-pid]').forEach((b) => b.onclick = () => {
+      S.ui.sendTo = { pid: +b.dataset.pid, name: c.name || '', phone: c.phone, at: Date.now() };
+      m2.remove(); go(`#/share/${b.dataset.pid}`);
+    });
+  };
+};
 actions.delContact = async (el) => {
   const c = S.contacts.find((x) => x.id === +el.dataset.id); if (!c) return;
   if (!confirm(`למחוק את ${c.name}${c.club ? ' (' + c.club + ')' : ''} מאנשי הקשר?`)) return;
