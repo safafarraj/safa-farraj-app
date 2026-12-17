@@ -4251,9 +4251,9 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
   };
   const isCur = sel.slice(0, 7) === today.slice(0, 7);
   const monthCard = `<div class="card msum">
-      <div class="msum-h"><b>📄 חוזים שמסתיימים ${isCur ? 'החודש' : 'ב' + MONTHS_HE[first.getMonth()]}</b>
-        <span class="muted">${mEnds.length ? (mEnds.length === 1 ? 'חוזה אחד' : mEnds.length + ' חוזים') : ''}</span></div>
-      ${mDays.length ? mDays.map(dayLine).join('') : `<div class="muted" style="font-size:13px;padding:4px 0">אין חוזים שמסתיימים בחודש הזה.${soon[0] ? ` הסיום הקרוב: ${CT[soon[0].contract_type]} של ${esc(playerById(soon[0].player_id).name)} ב־${fmtDate(soon[0].end_date)} (${left(daysTo(soon[0].end_date))}).` : ''}</div>`}
+      <div class="msum-h"><b>📌 אירועים מיוחדים ${isCur ? 'החודש' : 'ב' + MONTHS_HE[first.getMonth()]}</b>
+        <span class="muted"></span></div>
+      ${mDays.length ? mDays.map(dayLine).join('') : `<div class="muted" style="font-size:13px;padding:4px 0">אין אירועים מיוחדים בחודש הזה.${soon[0] ? ` הסיום הקרוב: ${CT[soon[0].contract_type]} של ${esc(playerById(soon[0].player_id).name)} ב־${fmtDate(soon[0].end_date)} (${left(daysTo(soon[0].end_date))}).` : ''}</div>`}
     </div>`;
   S.ui.calItemsFor = itemsFor;
   shell('יומן', `<div class="stack">
