@@ -4196,11 +4196,19 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
   shell('יומן', '<div class="spinner"></div>', { tab: 'calendar' });
   const evs = await agendaBetween(gridStart, gridEnd); S.ui.calEvents = evs;
   const games = boardGames(gridStart, gridEnd);
+  /* contract ends from the players' contracts: on their day, grouped by type (6 club contracts ending 30/06 = one line) */
+  const { data: ctr } = await sb.from('contracts').select('id,player_id,contract_type,end_date').not('end_date', 'is', null);
+  const CT = { agent: 'חוזה עם הסוכן', club: 'חוזה עם המועדון', loan: 'הסכם השאלה' };
+  const ends = (ctr || []).filter((c) => playerById(c.player_id)?.active !== false && playerById(c.player_id));
+  const endsOn = (d) => { const by = {}; ends.filter((c) => c.end_date === d).forEach((c) => { (by[c.contract_type] = by[c.contract_type] || []).push(c); }); return Object.entries(by); };
+  const soon = ends.filter((c) => c.end_date >= today).sort((a, b) => a.end_date.localeCompare(b.end_date));
+  const daysTo = (d) => Math.round((new Date(d + 'T12:00:00') - new Date(today + 'T12:00:00')) / 864e5);
+  const left = (n) => n === 0 ? 'היום' : n === 1 ? 'מחר' : n < 60 ? `בעוד ${n} ימים` : n < 365 ? `בעוד ${Math.round(n / 30.4)} חודשים` : `בעוד ${(n / 365).toFixed(1).replace('.0', '')} שנים`;
   const cells = [];
   for (let d = gridStart; d <= gridEnd; d = addDays(d, 1)) {
-    const g = games.filter((x) => x.g.game_date === d).length, e = evs.filter((x) => x.event_date === d).length;
+    const g = games.filter((x) => x.g.game_date === d).length, e = evs.filter((x) => x.event_date === d).length, c = ends.some((x) => x.end_date === d);
     cells.push(`<button class="cday${d.slice(0, 7) !== sel.slice(0, 7) ? ' out' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-go="#/calendar?d=${d}">
-      <span>${+d.slice(8)}</span><span class="cdots">${g ? '<i class="g"></i>' : ''}${e ? '<i class="e"></i>' : ''}</span></button>`);
+      <span>${+d.slice(8)}</span><span class="cdots">${g ? '<i class="g"></i>' : ''}${e ? '<i class="e"></i>' : ''}${c ? '<i class="c"></i>' : ''}</span></button>`);
   }
   const prev = new Date(first); prev.setMonth(prev.getMonth() - 1);
   const next = new Date(first); next.setMonth(next.getMonth() + 1);
@@ -4220,8 +4228,20 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
         ${p ? `<div class="ell" style="font-size:12px">👤 ${esc(p.name)}</div>` : ''}
         ${x.notes ? `<div class="muted" style="font-size:12px;white-space:pre-line">${esc(x.notes)}</div>` : ''}
         ${x.remind_min != null ? `<div class="muted" style="font-size:11px">🔔 ${x.start_time ? esc((REMIND.find((r) => r[0] === String(x.remind_min)) || [, x.remind_min + ' דק׳ לפני'])[1]) : 'בבוקר, 08:00'}</div>` : ''}</div></button>` }; }),
+    ...endsOn(sel).map(([t, cs]) => ({ t: '', html: `
+      <div class="row" style="align-items:flex-start;background:rgba(255,149,0,.07)">
+        <div class="ctime"><span style="font-size:18px">📄</span></div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">סיום ${cs.length > 1 ? cs.length + ' ' : ''}${CT[t] || 'חוזה'}</div>
+        <div style="font-size:13px;margin-top:2px;line-height:1.6">${cs.map((c) => { const p = playerById(c.player_id); return `<button style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(255,255,255,.25);text-underline-offset:3px" data-go="#/player/${p.id}/contracts">${esc(p.name)}</button>`; }).join(' · ')}</div>
+        <div class="muted" style="font-size:11.5px;margin-top:2px">${left(daysTo(sel))} · לחיצה על שם פותחת את החוזה</div></div></div>` })),
   ].sort((a, b) => (a.t || '').localeCompare(b.t || ''));
+  /* the next contract ends at a glance (grouped by day and type) */
+  const nextEnds = [];
+  for (const c of soon) { const k = c.end_date + c.contract_type, hit = nextEnds.find((x) => x.k === k); if (hit) hit.cs.push(c); else if (nextEnds.length < 3) nextEnds.push({ k, d: c.end_date, t: c.contract_type, cs: [c] }); }
   shell('יומן', `<div class="stack">
+    ${nextEnds.length ? `<div class="card" style="padding:10px 14px;display:flex;flex-direction:column;gap:6px;border-color:rgba(255,149,0,.35)">
+      <b style="font-size:13.5px">📄 החוזים הבאים שמסתיימים</b>
+      ${nextEnds.map((x) => `<button style="display:flex;justify-content:space-between;gap:8px;background:none;border:0;padding:2px 0;color:inherit;font:inherit;cursor:pointer;text-align:right" data-go="#/calendar?d=${x.d}"><span style="font-size:13px;min-width:0"><b>${esc(CT[x.t] || 'חוזה')}</b> · ${x.cs.map((c) => esc(playerById(c.player_id).name)).join(', ')}</span><span class="muted" style="font-size:12px;flex:none">${fmtDate(x.d)} · ${left(daysTo(x.d))}</span></button>`).join('')}</div>` : ''}
     <div class="calnav">
       <button class="icon" data-go="#/calendar?d=${isoDay(prev).slice(0, 7)}-01" aria-label="החודש הקודם">›</button>
       <div class="num" style="font-size:26px;flex:1;text-align:center">${MONTHS_HE[first.getMonth()]} ${first.getFullYear()}</div>
@@ -4231,7 +4251,7 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
       ${['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'].map((d) => `<div class="cdow">${d}</div>`).join('')}
       ${cells.join('')}
     </div>
-    <div style="display:flex;gap:14px;font-size:12px" class="muted"><span><i class="cleg g"></i> משחק מהלוח שלי</span><span><i class="cleg e"></i> סידור שלך</span>${sel !== today ? `<button data-go="#/calendar?d=${today}" style="margin-inline-start:auto;background:none;border:0;color:var(--lime);font-weight:700;font-size:12px">חזרה להיום</button>` : ''}</div>
+    <div style="display:flex;gap:14px;font-size:12px" class="muted"><span><i class="cleg g"></i> משחק מהלוח שלי</span><span><i class="cleg e"></i> סידור שלך</span>${ends.length ? '<span><i class="cleg c"></i> סיום חוזה</span>' : ''}${sel !== today ? `<button data-go="#/calendar?d=${today}" style="margin-inline-start:auto;background:none;border:0;color:var(--lime);font-weight:700;font-size:12px">חזרה להיום</button>` : ''}</div>
     <p class="sec" style="margin:0">יום ${dayName(sel)} · ${fmtDateFull(sel)}</p>
     ${items.length ? `<div class="card" style="overflow:hidden">${items.map((x) => x.html).join('')}</div>` : '<div class="card muted" style="padding:14px;font-size:14px">אין סידורים ביום הזה.</div>'}
     <button class="btn" data-act="calAdd" data-d="${sel}">＋ סידור חדש ביום הזה</button>
@@ -4771,6 +4791,28 @@ function newPasswordView(fromSettings = false) {
 
 // ---------------------------------------------------------------- boot
 let lastRenderPath = null;
+/* ⚖️ every time someone opens the regulations assistant or a training-compensation calculation: what it is and what binds */
+const LEGAL_COMMON = `<li>המידע אינו מהווה ייעוץ משפטי, חוות דעת מקצועית או תחליף להם, ואין להסתמך עליו כעל קביעה מחייבת.</li>
+  <li>ייתכנו בו טעויות, השמטות או אי־דיוקים, וכן אי־התאמה לנוסח העדכני של התקנונים או לנסיבות המיוחדות של המקרה.</li>
+  <li>כל החלטה או פעולה על סמך המידע – באחריות המשתמש בלבד. מומלץ לאמת כל עניין מול הנוסח הרשמי ולהיוועץ בעורך דין.</li>
+  <li>למפעילי האפליקציה לא תהיה אחריות לכל נזק, הפסד או הוצאה, ישירים או עקיפים, שייגרמו עקב הסתמכות על המידע.</li>`;
+const LEGAL = {
+  regs: { title: 'שאלות בתקנונים', body: `<p>התשובות במסך זה מופקות באופן אוטומטי, באמצעות מערכת בינה מלאכותית, על בסיס נוסחי התקנונים של ההתאחדות לכדורגל בישראל כפי שפורסמו באתרה, ונועדו לסייע ולהכווין בלבד.</p>
+    <ul>${LEGAL_COMMON}</ul>
+    <p class="lgbind">הנוסח המחייב הוא נוסח התקנונים הרשמי של ההתאחדות לכדורגל בישראל, כפי שהוא בתוקף במועד הרלוונטי. הפרשנות וההכרעה המחייבות נתונות למוסדות ההתאחדות המוסמכים, לרבות ועדותיה ובתי הדין שלה, ולערכאות המוסמכות.</p>` },
+  comp: { title: 'חישוב דמי השבחה', body: `<p>החישוב במסך זה הוא הערכה בלבד. הוא נערך באופן אוטומטי לפי התוספת לתקנון מעמד והעברות של שחקנים קטינים, סיווג המועדונים שפרסמה ההתאחדות ונתוני המשחקים באתרה, ועשוי שלא לשקף את כל נסיבות המקרה (למשל: הסכמים, השאלות, פטורים, הצמדה ועדכוני סכומים).</p>
+    <ul>${LEGAL_COMMON}</ul>
+    <p class="lgbind">הסכום המחייב הוא הסכום שייקבע לפי תקנון ההתאחדות בנוסחו הרשמי במועד הרלוונטי, ובהתאם להחלטת מוסדות ההתאחדות המוסמכים או הערכאות המוסמכות.</p>` },
+};
+function legalNotice(path) {
+  const k = /^\/regsbot/.test(path) ? 'regs' : /^\/comp\b|^\/player\/\d+\/comp$/.test(path) ? 'comp' : null;
+  if (!k || !LEGAL[k]) return;
+  const m = modal(`<div class="num" style="font-size:24px">⚖️ הבהרה משפטית</div>
+    <div class="muted" style="font-size:13px;margin-top:-6px">${LEGAL[k].title} · לתשומת לבך לפני השימוש</div>
+    <div class="legal">${LEGAL[k].body}</div>
+    <button class="btn" data-close>קראתי והבנתי</button>`);
+  m.classList.add('legal-bg');
+}
 async function render() {
   if (recoveryMode) return newPasswordView();
   const path = (location.hash || '#/').slice(1) || '/';
@@ -4781,6 +4823,7 @@ async function render() {
     if (m) {
       morphNext = same;
       try { await fn(m); } catch (e) { console.error(e); } finally { morphNext = false; }
+      if (!same) legalNotice(path);
       if (same && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); return;
     }
   }
