@@ -470,3 +470,9 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .ctr-row span:first-child{font-weight:600;font-size:13.5px}
 .ctr-row .muted{flex:1;font-size:12px}
 .ctr-go{color:var(--muted)}
+.csugg{display:flex;flex-direction:column;margin-top:6px;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:240px;overflow-y:auto}
+.csugg:empty{display:none!important}
+.csugg button{background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;text-align:right;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.csugg button:last-child{border-bottom:0}
+.csugg button:active{background:rgba(200,240,60,.12)}
+.csugg-ok{padding:9px 12px;font-size:13px;color:var(--lime);font-weight:700}

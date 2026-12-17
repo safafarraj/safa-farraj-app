@@ -7,8 +7,13 @@ Run: python -m scraper.league_lists   (env SUPABASE_SECRET_KEY, IL_PROXY)
 """
 from __future__ import annotations
 
+import html as H
+import os
+import re
+from datetime import date
+
 from . import ifa
-from .contact_leagues import league_teams, menu_leagues, senior_leagues
+from .contact_leagues import league_teams, menu_leagues, norm_age, senior_leagues
 from .db import DB
 from .sync import SEASON_ID
 
@@ -21,7 +26,24 @@ def log(*a):
     print(*a, flush=True)
 
 
-def leagues_of(menu: str, sid: int) -> list[tuple[str, str, int, str]]:
+REGIONAL_AGES = ("נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'")
+SKIP = ("נשים", "נערות", "ילדות", "ותיקים", "אולמות", "פיתוח")
+
+
+def regional_of(menu: str, sid: int, seen: set) -> list[tuple[str, str, int, str]]:
+    """The youth leagues below ארצית (regional) – they hold most of the clubs (e.g. בני דבוריה)."""
+    out = []
+    for lid, txt in re.findall(rf'href="/leagues/league/\?league_id=(\d+)&(?:amp;)?season_id={sid}"[^>]*>\s*(?:<span>)?([^<]+)<', menu):
+        name, lid = re.sub(r"\s+", " ", H.unescape(txt)).strip(), int(lid)
+        if lid in seen or any(x in name for x in SKIP):
+            continue
+        age = norm_age(name)
+        if age in REGIONAL_AGES:
+            seen.add(lid); out.append((age, "אזורית", lid, name))
+    return out
+
+
+def leagues_of(menu: str, sid: int, regional: bool = False) -> list[tuple[str, str, int, str]]:
     """[(age, level, league_id, name)]"""
     out, seen = [], set()
     for rank, lid, name in senior_leagues(menu, sid):
@@ -33,6 +55,8 @@ def leagues_of(menu: str, sid: int) -> list[tuple[str, str, int, str]]:
             for lid, name in m.get(age, {}).get(level, []):
                 if lid not in seen:
                     seen.add(lid); out.append((age, level, lid, name))
+    if regional:
+        out += regional_of(menu, sid, seen)
     return out
 
 
@@ -47,10 +71,17 @@ def table_of(c, lid: int, sid: int) -> list[dict]:
     return st
 
 
-def read_season(c, sid: int, tables: dict | None = None) -> list[dict]:
+def read_season(c, sid: int, tables: dict | None = None, regional: bool = False) -> list[dict]:
     menu = c.get(f"/leagues/league/?league_id=40&season_id={sid}")
     rows = []
-    for age, level, lid, name in leagues_of(menu, sid):
+    for age, level, lid, name in leagues_of(menu, sid, regional):
+        if level == "אזורית":  # regional leagues: their teams only (for the club search), no table
+            try:
+                teams = [t for t in dict.fromkeys(league_teams(c.get(f"/leagues/games/?league_id={lid}&season_id={sid}"))) if t]
+            except Exception as e:
+                log("  ", name, lid, "failed:", e); continue
+            rows += [{"season_id": sid, "age": age, "level": level, "league_id": lid, "league": name, "team": t} for t in teams]
+            continue
         try:
             teams = [t for t in dict.fromkeys(league_teams(c.get(f"/leagues/games/?league_id={lid}&season_id={sid}"))) if t]
         except Exception as e:
@@ -71,10 +102,14 @@ def main() -> None:
     for sid in sorted({have + 1, max(have, SEASON_ID)}, reverse=True):
         log("season", sid)
         tables: dict = {}
-        rows = read_season(c, sid, tables)
+        # the regional youth leagues (many pages) once a week, and whenever they are missing for the season
+        have_reg = bool(db.select("league_teams_extra", f"select=league_id&season_id=eq.{sid}&level=eq.אזורית&limit=1"))
+        regional = date.today().weekday() == 0 or not have_reg or os.environ.get("REGIONAL") == "1"
+        rows = read_season(c, sid, tables, regional)
         leagues = {r["league_id"] for r in rows}
         # a season counts once most of its leagues list their teams
-        if len(leagues) >= 10 and len(rows) >= 10 * len(leagues):
+        main = {r["league_id"] for r in rows if r["level"] != "אזורית"}
+        if len(main) >= 10 and len([r for r in rows if r["league_id"] in main]) >= 10 * len(main):
             for lid in leagues:  # teams that left a league are dropped; leagues that failed today keep yesterday's list
                 db.delete("league_teams_extra", f"season_id=eq.{sid}&league_id=eq.{lid}")
             db.upsert("league_teams_extra", rows, "season_id,league_id,team", returning=False)

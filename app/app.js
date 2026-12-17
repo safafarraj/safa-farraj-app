@@ -2628,19 +2628,28 @@ actions.editContact = async (el) => {
     ${c.id ? '<button class="btn2" data-del style="color:#E5484D">מחיקה</button>' : ''}`);
   const $ = (q) => m.querySelector(q), opt = (list, cur) => list.map((x) => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const ageS = $('[name=age_group]'), lvlS = $('#ct-lvl'), areaS = $('#ct-area'), clubS = $('#ct-club'), clubT = $('#ct-club-t');
+  /* club search: every club in the IFA lists (all ages), one name per club; matches appear while typing */
+  const sugg = document.createElement('div'); sugg.className = 'csugg'; sugg.style.display = 'none'; clubT.after(sugg);
+  const allClubs = (() => { const by = new Map(); LT.forEach((r) => { const k = clubKey(r.team); const c0 = by.get(k); if (!c0 || r.team.length < c0.length) by.set(k, r.team); }); return [...by.values()]; })();
+  const normQ = (t) => String(t || '').replace(/["'׳״`.\-]/g, '').replace(/\s+/g, ' ').trim();
+  const showSugg = () => {
+    if (ageS.value !== YOUTH_DEPT) return;
+    const q = normQ(clubT.value); if (q.length < 2) { sugg.innerHTML = ''; return; }
+    const hits = allClubs.filter((c0) => normQ(c0).includes(q)).sort((a, b) => normQ(a).indexOf(q) - normQ(b).indexOf(q) || a.length - b.length).slice(0, 25);
+    sugg.innerHTML = hits.length ? hits.map((c0) => `<button type="button" data-pick="${esc(c0)}">${esc(c0)}</button>`).join('') : '<div class="muted" style="padding:8px 10px;font-size:13px">לא נמצא מועדון בשם הזה. אפשר להשאיר את מה שהקלדת.</div>';
+  };
+  clubT.addEventListener('input', showSugg);
+  sugg.addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (!b) return; clubT.value = b.dataset.pick; cur.club = b.dataset.pick; sugg.innerHTML = `<div class="csugg-ok">✓ נבחר: ${esc(b.dataset.pick)}</div>`; });
   const cur = { level: c.league_auto === false ? c.league_level : AUTO, area: c.league_area || '', club: c.club || '' };
   /* same as in "דרושים": age group → league → area (צפון / דרום…) → the clubs of that league */
   const fillLeague = () => {
-    if (ageS.value === YOUTH_DEPT) {  /* no league: every club with youth teams, one name per club */
+    if (ageS.value === YOUTH_DEPT) {  /* no league: a search box over every club on the IFA site */
       lvlS.closest('label').style.display = 'none'; $('#ct-area-l').style.display = 'none';
-      const byKey = new Map();
-      LT.filter((r) => YOUTH_AGES.includes(r.age)).forEach((r) => { const k = clubKey(r.team); const cur = byKey.get(k); if (!cur || r.team.length < cur.length) byKey.set(k, r.team); });
-      const teams = [...byKey.values()].sort((x, y) => x.localeCompare(y, 'he')), known = teams.includes(cur.club);
-      clubS.disabled = false; clubS.style.display = teams.length ? '' : 'none';
-      clubS.innerHTML = `<option value="" ${cur.club ? '' : 'selected'}>בחירת מועדון…</option>` + opt(teams, cur.club) + `<option value="${OTHER}" ${cur.club && !known ? 'selected' : ''}>אחר (הקלדה)</option>`;
-      clubT.style.display = !teams.length || (cur.club && !known) ? '' : 'none';
+      clubS.style.display = 'none'; clubT.style.display = ''; clubT.placeholder = '🔍 מקלידים שם, למשל: דבוריה';
+      sugg.style.display = '';
       return;
     }
+    sugg.style.display = 'none'; clubT.placeholder = 'בוחרים שנתון למעלה, ואז המועדון מרשימה';
     lvlS.closest('label').style.display = '';
     const rows = LT.filter((r) => r.age === ageS.value);
     const lvls = [...new Set(rows.map((r) => r.level))].sort((x, y) => lvlIdx(x) - lvlIdx(y));
