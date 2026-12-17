@@ -2573,16 +2573,16 @@ function localPhone(ph) {
   return d;
 }
 const telNum = (ph) => String(ph || '').replace(/[^\d+]/g, '');
-function phoneModal(name, phone, sub, openingId) {
+function phoneModal(name, phone, sub, openingId, callOnly = false) {
   const md = modal(`<div style="text-align:center"><div style="font-size:18px;font-weight:800">${esc(name || '')}</div>${sub ? `<div class="muted" style="font-size:13px">${esc(sub)}</div>` : ''}
     <div class="num" dir="ltr" style="font-size:34px;margin:12px 0;color:var(--lime)">${esc(phone ? localPhone(phone) : '-')}</div></div>
-    ${phone ? `<div class="callbtns"><a href="tel:${telNum(phone)}" style="background:var(--lime);color:var(--bg)">📞 חיוג</a><a href="https://wa.me/${waNum(phone)}" target="_blank" rel="noopener" style="background:#25D366;color:#fff">💬 וואטסאפ</a></div>` : '<div class="muted" style="text-align:center">לא הוזן מספר</div>'}
+    ${phone ? `<div class="callbtns"><a href="tel:${telNum(phone)}" style="background:var(--lime);color:var(--bg)">📞 חיוג</a>${callOnly ? '' : `<a href="https://wa.me/${waNum(phone)}" target="_blank" rel="noopener" style="background:#25D366;color:#fff">💬 וואטסאפ</a>`}</div>` : '<div class="muted" style="text-align:center">לא הוזן מספר</div>'}
     ${openingId && phone ? `<button class="btn" data-sendprof style="margin-top:6px">📤 שליחת פרופיל שחקן</button>` : ''}
-    <button class="btn2" data-close style="margin-top:6px">סגירה</button>`);
+    <button class="btn2" data-close style="margin-top:6px">${callOnly ? 'ביטול' : 'סגירה'}</button>`);
   const sp = md.querySelector('[data-sendprof]');
   if (sp) sp.onclick = () => { md.remove(); actions.openSendProfile({ dataset: { id: openingId } }); };
 }
-actions.phone = (el) => phoneModal(el.dataset.name, el.dataset.phone, el.dataset.sub, el.dataset.opening);
+actions.phone = (el) => phoneModal(el.dataset.name, el.dataset.phone, el.dataset.sub, el.dataset.opening, el.dataset.call === '1');
 
 route(/^\/contacts$/, () => {
   const q = (S.ui.cq || '').trim();
@@ -2594,7 +2594,7 @@ route(/^\/contacts$/, () => {
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit;font-size:13px;line-height:1.45" data-act="editContact" data-id="${c.id}"><b style="font-size:14.5px">${esc(c.name)}</b>
         <div style="overflow-wrap:anywhere">${[c.club, c.role, (c.age_group || '') + (c.league_level ? `${c.age_group ? ' ' : ''}(${c.league_level}${c.league_area ? ' ' + c.league_area : ''})` : '')].filter(Boolean).map((x, i) => (i ? ' <span class="muted">·</span> ' : '') + esc(x)).join('')}</div>
       </button>
-      ${c.phone ? `<button class="cico" data-act="contactMsg" data-id="${c.id}" aria-label="הודעה">💬</button><a class="cico" href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}" aria-label="חיוג">📞</a>` : ''}<button class="cico cico-del" data-act="delContact" data-id="${c.id}" title="מחיקה" aria-label="מחיקה">🗑️</button>
+      ${c.phone ? `<button class="cico" data-act="contactMsg" data-id="${c.id}" aria-label="הודעה">💬</button><button class="cico" data-act="phone" data-call="1" data-name="${esc(c.name)}" data-phone="${esc(c.phone)}" data-sub="${esc([c.role, c.club].filter(Boolean).join(' · '))}" aria-label="חיוג">📞</button>` : ''}<button class="cico cico-del" data-act="delContact" data-id="${c.id}" title="מחיקה" aria-label="מחיקה">🗑️</button>
     </div>`).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">${q ? 'לא נמצאו אנשי קשר.' : 'עדיין אין אנשי קשר. לוחצים על "+ הוספה".'}</div>`}
     <div class="muted" style="font-size:12px">📞 חיוג · 💬 וואטסאפ · 🗑️ מחיקה · לחיצה על השורה: עריכה</div>
   </div>`, { tab: 'contacts' });
