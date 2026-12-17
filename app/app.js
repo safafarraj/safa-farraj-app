@@ -2612,7 +2612,9 @@ actions.editContact = async (el) => {
   const c = S.contacts.find((x) => x.id === +el.dataset.id) || {};
   const LT = await leagueTeams();
   const OTHER = '__other', AUTO = '';
-  const ages = [...new Set([...OPEN_ORDER, ...(c.age_group && !OPEN_ORDER.includes(c.age_group) ? [c.age_group] : [])])];
+  /* "מחלקת נוער": the whole youth department of a club (e.g. its youth director), not one age group */
+  const YOUTH_DEPT = 'מחלקת נוער', YOUTH_AGES = ['נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"];
+  const ages = [...new Set(['בוגרים', YOUTH_DEPT, ...OPEN_ORDER.filter((a) => a !== 'בוגרים'), ...(c.age_group && !OPEN_ORDER.includes(c.age_group) && c.age_group !== YOUTH_DEPT ? [c.age_group] : [])])];
   const m = modal(`<div class="num" style="font-size:28px">${c.id ? 'עריכת איש קשר' : 'איש קשר חדש'}</div>
     ${c.id ? '' : CONTACT_IMPORT_BTNS}
     <label class="lbl">שם<input class="field" name="name" value="${esc(c.name || '')}"></label>
@@ -2629,6 +2631,17 @@ actions.editContact = async (el) => {
   const cur = { level: c.league_auto === false ? c.league_level : AUTO, area: c.league_area || '', club: c.club || '' };
   /* same as in "דרושים": age group → league → area (צפון / דרום…) → the clubs of that league */
   const fillLeague = () => {
+    if (ageS.value === YOUTH_DEPT) {  /* no league: every club with youth teams, one name per club */
+      lvlS.closest('label').style.display = 'none'; $('#ct-area-l').style.display = 'none';
+      const byKey = new Map();
+      LT.filter((r) => YOUTH_AGES.includes(r.age)).forEach((r) => { const k = clubKey(r.team); const cur = byKey.get(k); if (!cur || r.team.length < cur.length) byKey.set(k, r.team); });
+      const teams = [...byKey.values()].sort((x, y) => x.localeCompare(y, 'he')), known = teams.includes(cur.club);
+      clubS.disabled = false; clubS.style.display = teams.length ? '' : 'none';
+      clubS.innerHTML = `<option value="" ${cur.club ? '' : 'selected'}>בחירת מועדון…</option>` + opt(teams, cur.club) + `<option value="${OTHER}" ${cur.club && !known ? 'selected' : ''}>אחר (הקלדה)</option>`;
+      clubT.style.display = !teams.length || (cur.club && !known) ? '' : 'none';
+      return;
+    }
+    lvlS.closest('label').style.display = '';
     const rows = LT.filter((r) => r.age === ageS.value);
     const lvls = [...new Set(rows.map((r) => r.level))].sort((x, y) => lvlIdx(x) - lvlIdx(y));
     const others = CONTACT_LEVELS.filter((l) => !lvls.includes(l));
@@ -2675,8 +2688,10 @@ actions.editContact = async (el) => {
     if (v.phone) v.phone = localPhone(v.phone);
     v.club = (clubS.style.display !== 'none' && !clubS.disabled && clubS.value && clubS.value !== OTHER ? clubS.value : clubT.value).trim() || null;
     v.league_level = lvlS.value || null; v.league_area = v.league_level && $('#ct-area-l').style.display !== 'none' ? (areaS.value || null) : null;
+    if (v.age_group === YOUTH_DEPT) { v.league_level = null; v.league_area = null; v.league_auto = false; v.league_name = null; }
     // empty = automatic: the server checks the IFA leagues for this club + age group within ~10 minutes
     if (v.league_level) { v.league_auto = false; v.league_name = null; }
+    else if (v.age_group === YOUTH_DEPT) { v.league_level = null; v.league_key = null; }
     else { v.league_auto = true; delete v.league_level; if (c.league_auto === false || v.club !== c.club || v.age_group !== c.age_group) { v.league_key = null; if (c.league_auto === false) v.league_level = null; } }
     const r = c.id ? await sb.from('network_contacts').update(v).eq('id', c.id) : await sb.from('network_contacts').insert(v);
     if (r.error) { alert('שמירה נכשלה'); return; }
