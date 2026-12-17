@@ -4199,6 +4199,9 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
   /* contract ends from the players' contracts: on their day, grouped by type (6 club contracts ending 30/06 = one line) */
   const { data: ctr } = await sb.from('contracts').select('id,player_id,contract_type,end_date').not('end_date', 'is', null);
   const CT = { agent: 'חוזה עם הסוכן', club: 'חוזה עם המועדון', loan: 'הסכם השאלה' };
+  const CT_PL = { agent: 'חוזים עם הסוכן', club: 'חוזים עם המועדון', loan: 'הסכמי השאלה' };
+  const CT_TAG = { agent: 'סוכן', club: 'מועדון', loan: 'השאלה' };
+  const ctTitle = (t, n) => n > 1 ? `סיום ${CT_PL[t]} · ${n} שחקנים` : `סיום ${CT[t]}`;
   const ends = (ctr || []).filter((c) => playerById(c.player_id)?.active !== false && playerById(c.player_id));
   const endsOn = (d) => { const by = {}; ends.filter((c) => c.end_date === d).forEach((c) => { (by[c.contract_type] = by[c.contract_type] || []).push(c); }); return Object.entries(by); };
   const soon = ends.filter((c) => c.end_date >= today).sort((a, b) => a.end_date.localeCompare(b.end_date));
@@ -4231,9 +4234,9 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
     ...endsOn(sel).map(([t, cs]) => ({ t: '', html: `
       <div class="row" style="align-items:flex-start;background:rgba(255,149,0,.07)">
         <div class="ctime"><span style="font-size:18px">📄</span></div>
-        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">סיום ${cs.length > 1 ? cs.length + ' ' : ''}${CT[t] || 'חוזה'}</div>
-        <div style="font-size:13px;margin-top:2px;line-height:1.6">${cs.map((c) => { const p = playerById(c.player_id); return `<button style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(255,255,255,.25);text-underline-offset:3px" data-go="#/player/${p.id}/contracts">${esc(p.name)}</button>`; }).join(' · ')}</div>
-        <div style="font-size:12.5px;margin-top:4px;line-height:1.5;color:#E8C27A">${CT_MEAN[t] || ''}</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">${ctTitle(t, cs.length)}</div>
+        <div class="ctr-list">${cs.map((c) => { const p = playerById(c.player_id); return `<button class="ctr-row" data-go="#/player/${p.id}/contracts"><span>${esc(p.name)}</span><span class="muted">${esc(p.team_name || '')}</span><span class="ctr-go">‹</span></button>`; }).join('')}</div>
+        <div style="font-size:12.5px;margin-top:4px;line-height:1.5;color:#E8C27A">${(CT_MEAN[t] || [])[cs.length > 1 ? 1 : 0] || ''}</div>
         <div class="muted" style="font-size:11.5px;margin-top:2px">${left(daysTo(sel))} · לחיצה על שם פותחת את החוזה</div></div></div>` })),
   ].sort((a, b) => (a.t || '').localeCompare(b.t || ''));
   const items = itemsFor(sel);
@@ -4245,9 +4248,12 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
   /* only contract ends here; games and entries show when the day is tapped */
   const mDays = [...new Set(mEnds.map((c) => c.end_date))].sort();
   const dayLine = (d) => {
-    const parts = [];
-    endsOn(d).forEach(([t, cs]) => parts.push(`📄 סיום ${cs.length > 1 ? cs.length + ' ' : ''}${CT[t]} <span class="muted">· ${cs.map((c) => esc(playerById(c.player_id).name)).join(', ')}</span>`));
-    return `<button class="msum-row" data-act="calDay" data-d="${d}"><span class="msum-d">${+d.slice(8)}/${+d.slice(5, 7)}<small>יום ${dayName(d)}</small></span><span class="msum-t">${parts.join('<br>')}</span><span class="msum-go">‹</span></button>`;
+    const rows = endsOn(d).flatMap(([t, cs]) => cs.map((c) => ({ t, p: playerById(c.player_id) }))).sort((a, b) => a.p.name.localeCompare(b.p.name, 'he'));
+    const row = (r) => `<button class="msum-p" data-go="#/player/${r.p.id}/contracts"><span class="msum-tag t-${r.t}">${CT_TAG[r.t]}</span><span class="msum-name">${esc(r.p.name)}</span><span class="msum-go">‹</span></button>`;
+    const SHOW = 4;
+    return `<div class="msum-day"><button class="msum-dh" data-act="calDay" data-d="${d}"><b>${+d.slice(8)}/${+d.slice(5, 7)}</b> · יום ${dayName(d)} <span class="muted">· ${rows.length === 1 ? 'חוזה אחד מסתיים' : rows.length + ' חוזים מסתיימים'} · ${left(daysTo(d))}</span></button>
+      ${rows.slice(0, SHOW).map(row).join('')}
+      ${rows.length > SHOW ? `<details><summary class="msum-more">ועוד ${rows.length - SHOW} ▾</summary>${rows.slice(SHOW).map(row).join('')}</details>` : ''}</div>`;
   };
   const isCur = sel.slice(0, 7) === today.slice(0, 7);
   const monthCard = `<div class="card msum">
@@ -4276,9 +4282,12 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
   </div>`, { tab: 'calendar' });
 });
 const CT_MEAN = {
-  agent: 'ההסכם שלך כסוכן עם השחקן מסתיים ביום הזה. כדי להמשיך לייצג אותו צריך לחתום איתו הסכם חדש לפני כן.',
-  club: 'החוזה של השחקן עם המועדון מסתיים ביום הזה. זה המועד לסגור חידוש או לתכנן מעבר למועדון אחר.',
-  loan: 'תקופת ההשאלה מסתיימת ביום הזה, והשחקן חוזר לקבוצה המשאילה – אלא אם יוסכם אחרת.',
+  agent: ['ההסכם שלך כסוכן עם השחקן מסתיים ביום הזה. כדי להמשיך לייצג אותו צריך לחתום איתו הסכם חדש לפני כן.',
+    'ההסכמים שלך כסוכן עם השחקנים האלה מסתיימים ביום הזה. כדי להמשיך לייצג אותם צריך לחתום איתם הסכמים חדשים לפני כן.'],
+  club: ['החוזה של השחקן עם המועדון מסתיים ביום הזה. זה המועד לסגור חידוש או לתכנן מעבר למועדון אחר.',
+    'החוזים של השחקנים האלה עם המועדונים מסתיימים ביום הזה. זה המועד לסגור חידושים או לתכנן מעברים למועדונים אחרים.'],
+  loan: ['תקופת ההשאלה מסתיימת ביום הזה, והשחקן חוזר לקבוצה המשאילה – אלא אם יוסכם אחרת.',
+    'תקופות ההשאלה מסתיימות ביום הזה, וכל שחקן חוזר לקבוצה שהשאילה אותו – אלא אם יוסכם אחרת.'],
 };
 /* a day in the calendar with something on it: a window with everything, written so it is clear what happens */
 actions.calDay = (el) => {

@@ -455,3 +455,18 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .legal-ok{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;border:1.5px solid var(--lime);background:rgba(200,240,60,.06);font-size:13.5px;line-height:1.6;font-weight:600;cursor:pointer}
 .legal-ok input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--lime)}
 .btn[disabled]{opacity:.4;cursor:not-allowed}
+.msum-day{border-top:1px solid var(--line);padding:8px 0 4px;display:flex;flex-direction:column;gap:2px}
+.msum-dh{background:none;border:0;padding:0 0 4px;color:inherit;font:inherit;font-size:13.5px;text-align:right;cursor:pointer}
+.msum-p{display:flex;align-items:center;gap:8px;background:none;border:0;padding:5px 0;color:inherit;font:inherit;text-align:right;cursor:pointer;width:100%}
+.msum-name{flex:1;min-width:0;font-size:14px;font-weight:600}
+.msum-tag{flex:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+.msum-tag.t-club{color:#E8C27A;border-color:rgba(232,194,122,.35)}
+.msum-tag.t-loan{color:#9DBFE3;border-color:rgba(157,191,227,.35)}
+.msum-tag.t-agent{color:#C6DA72;border-color:rgba(198,218,114,.35)}
+.msum-more{list-style:none;cursor:pointer;color:var(--muted);font-size:12.5px;padding:4px 0}
+.msum-more::-webkit-details-marker{display:none}
+.ctr-list{display:flex;flex-direction:column;margin-top:4px}
+.ctr-row{display:flex;align-items:center;gap:8px;background:none;border:0;border-top:1px solid rgba(255,255,255,.06);padding:6px 0;color:inherit;font:inherit;text-align:right;cursor:pointer;width:100%}
+.ctr-row span:first-child{font-weight:600;font-size:13.5px}
+.ctr-row .muted{flex:1;font-size:12px}
+.ctr-go{color:var(--muted)}
