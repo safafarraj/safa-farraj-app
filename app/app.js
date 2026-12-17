@@ -2594,7 +2594,7 @@ route(/^\/contacts$/, () => {
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit;font-size:13px;line-height:1.45" data-act="editContact" data-id="${c.id}"><b style="font-size:14.5px">${esc(c.name)}</b>
         <div style="overflow-wrap:anywhere">${[c.club, c.role, (c.age_group || '') + (c.league_level ? `${c.age_group ? ' ' : ''}(${c.league_level}${c.league_area ? ' ' + c.league_area : ''})` : '')].filter(Boolean).map((x, i) => (i ? ' <span class="muted">·</span> ' : '') + esc(x)).join('')}</div>
       </button>
-      ${c.phone ? `<button class="cico" data-act="contactMsg" data-id="${c.id}" aria-label="הודעה">💬</button><button class="cico" data-act="phone" data-name="${esc(c.name)}" data-phone="${esc(c.phone)}" data-sub="${esc([c.role, c.club].filter(Boolean).join(' · '))}" aria-label="חיוג">📞</button>` : ''}<button class="cico cico-del" data-act="delContact" data-id="${c.id}" title="מחיקה" aria-label="מחיקה">🗑️</button>
+      ${c.phone ? `<button class="cico" data-act="contactMsg" data-id="${c.id}" aria-label="הודעה">💬</button><a class="cico" href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}" aria-label="חיוג">📞</a>` : ''}<button class="cico cico-del" data-act="delContact" data-id="${c.id}" title="מחיקה" aria-label="מחיקה">🗑️</button>
     </div>`).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">${q ? 'לא נמצאו אנשי קשר.' : 'עדיין אין אנשי קשר. לוחצים על "+ הוספה".'}</div>`}
     <div class="muted" style="font-size:12px">📞 חיוג · 💬 וואטסאפ · 🗑️ מחיקה · לחיצה על השורה: עריכה</div>
   </div>`, { tab: 'contacts' });
