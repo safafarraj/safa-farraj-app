@@ -444,3 +444,14 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .legal p{margin:0}
 .legal ul{margin:0;padding-inline-start:18px;display:flex;flex-direction:column;gap:4px}
 .legal .lgbind{padding:10px 12px;border-radius:12px;background:rgba(233,207,106,.07);border:1px solid rgba(233,207,106,.25);font-weight:600}
+.msum{padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.msum-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;font-size:14.5px}
+.msum-h .muted{font-size:12px}
+.msum-row{display:flex;align-items:center;gap:10px;background:none;border:0;border-top:1px solid var(--line);padding:8px 0;color:inherit;font:inherit;text-align:right;cursor:pointer;width:100%}
+.msum-d{flex:none;width:52px;font-weight:800;font-size:15px;line-height:1.1;display:flex;flex-direction:column}
+.msum-d small{font-weight:500;font-size:11px;color:var(--muted)}
+.msum-t{flex:1;min-width:0;font-size:13px;line-height:1.55}
+.msum-go{flex:none;color:var(--muted);font-size:18px}
+.legal-ok{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;border:1.5px solid var(--lime);background:rgba(200,240,60,.06);font-size:13.5px;line-height:1.6;font-weight:600;cursor:pointer}
+.legal-ok input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--lime)}
+.btn[disabled]{opacity:.4;cursor:not-allowed}

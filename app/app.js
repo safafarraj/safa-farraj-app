@@ -4207,13 +4207,13 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
   const cells = [];
   for (let d = gridStart; d <= gridEnd; d = addDays(d, 1)) {
     const g = games.filter((x) => x.g.game_date === d).length, e = evs.filter((x) => x.event_date === d).length, c = ends.some((x) => x.end_date === d);
-    cells.push(`<button class="cday${d.slice(0, 7) !== sel.slice(0, 7) ? ' out' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" data-go="#/calendar?d=${d}">
+    cells.push(`<button class="cday${d.slice(0, 7) !== sel.slice(0, 7) ? ' out' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}" ${g || e || c ? `data-act="calDay" data-d="${d}"` : `data-go="#/calendar?d=${d}"`}>
       <span>${+d.slice(8)}</span><span class="cdots">${g ? '<i class="g"></i>' : ''}${e ? '<i class="e"></i>' : ''}${c ? '<i class="c"></i>' : ''}</span></button>`);
   }
   const prev = new Date(first); prev.setMonth(prev.getMonth() - 1);
   const next = new Date(first); next.setMonth(next.getMonth() + 1);
   // the selected day: games and entries by time (all-day / no time first)
-  const items = [
+  const itemsFor = (sel) => [
     ...games.filter((x) => x.g.game_date === sel).map((x) => ({ t: x.g.kickoff_time && x.g.kickoff_time.slice(0, 5) !== '00:00' ? hhmm(x.g.kickoff_time) : '', html: `
       <button class="row" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;align-items:flex-start" data-act="game" data-p="${x.ps[0] ? x.ps[0].id : ''}" data-g="${x.g.id}">
         <div class="ctime">${x.g.kickoff_time && x.g.kickoff_time.slice(0, 5) !== '00:00' ? hhmm(x.g.kickoff_time) : '<span class="muted" style="font-size:10px">שעה טרם נקבעה</span>'}</div>
@@ -4233,15 +4233,33 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
         <div class="ctime"><span style="font-size:18px">📄</span></div>
         <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">סיום ${cs.length > 1 ? cs.length + ' ' : ''}${CT[t] || 'חוזה'}</div>
         <div style="font-size:13px;margin-top:2px;line-height:1.6">${cs.map((c) => { const p = playerById(c.player_id); return `<button style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(255,255,255,.25);text-underline-offset:3px" data-go="#/player/${p.id}/contracts">${esc(p.name)}</button>`; }).join(' · ')}</div>
+        <div style="font-size:12.5px;margin-top:4px;line-height:1.5;color:#E8C27A">${CT_MEAN[t] || ''}</div>
         <div class="muted" style="font-size:11.5px;margin-top:2px">${left(daysTo(sel))} · לחיצה על שם פותחת את החוזה</div></div></div>` })),
   ].sort((a, b) => (a.t || '').localeCompare(b.t || ''));
-  /* the next contract ends at a glance (grouped by day and type) */
-  const nextEnds = [];
-  for (const c of soon) { const k = c.end_date + c.contract_type, hit = nextEnds.find((x) => x.k === k); if (hit) hit.cs.push(c); else if (nextEnds.length < 3) nextEnds.push({ k, d: c.end_date, t: c.contract_type, cs: [c] }); }
+  const items = itemsFor(sel);
+  /* the month at a glance: everything that happens in the shown month, day by day */
+  const mStart = sel.slice(0, 7) + '-01', mEnd = isoDay(last);
+  const mGames = games.filter((x) => x.g.game_date >= mStart && x.g.game_date <= mEnd);
+  const mEvs = evs.filter((x) => x.event_date >= mStart && x.event_date <= mEnd);
+  const mEnds = ends.filter((c) => c.end_date >= mStart && c.end_date <= mEnd);
+  const mDays = [...new Set([...mGames.map((x) => x.g.game_date), ...mEvs.map((x) => x.event_date), ...mEnds.map((c) => c.end_date)])].sort();
+  const dayLine = (d) => {
+    const parts = [];
+    const gs = mGames.filter((x) => x.g.game_date === d); if (gs.length) parts.push(`⚽ ${gs.length === 1 ? `${esc(gs[0].g.home_team)} – ${esc(gs[0].g.away_team)}` : gs.length + ' משחקים'}`);
+    const es = mEvs.filter((x) => x.event_date === d); if (es.length) parts.push(`🗓️ ${es.length === 1 ? esc(es[0].title) : es.length + ' סידורים'}`);
+    endsOn(d).forEach(([t, cs]) => parts.push(`📄 סיום ${cs.length > 1 ? cs.length + ' ' : ''}${CT[t]}`));
+    return `<button class="msum-row" data-act="calDay" data-d="${d}"><span class="msum-d">${+d.slice(8)}/${+d.slice(5, 7)}<small>יום ${dayName(d)}</small></span><span class="msum-t">${parts.join('<br>')}</span><span class="msum-go">‹</span></button>`;
+  };
+  const isCur = sel.slice(0, 7) === today.slice(0, 7);
+  const monthCard = `<div class="card msum">
+      <div class="msum-h"><b>📌 ${isCur ? 'מה קורה החודש' : 'מה קורה ב' + MONTHS_HE[first.getMonth()]}</b>
+        <span class="muted">${[mGames.length ? `${mGames.length} משחקים` : '', mEvs.length ? `${mEvs.length} סידורים` : '', mEnds.length ? `${mEnds.length} חוזים מסתיימים` : ''].filter(Boolean).join(' · ') || 'אין אירועים'}</span></div>
+      ${mDays.length ? mDays.map(dayLine).join('') : `<div class="muted" style="font-size:13px;padding:4px 0">אין בחודש הזה משחקים מהלוח שלך, סידורים או סיומי חוזים.${soon[0] ? ` הסיום הקרוב: ${CT[soon[0].contract_type]} של ${esc(playerById(soon[0].player_id).name)} ב־${fmtDate(soon[0].end_date)}.` : ''}</div>`}
+    </div>`;
+  S.ui.calItemsFor = itemsFor;
   shell('יומן', `<div class="stack">
-    ${nextEnds.length ? `<div class="card" style="padding:10px 14px;display:flex;flex-direction:column;gap:6px;border-color:rgba(255,149,0,.35)">
-      <b style="font-size:13.5px">📄 החוזים הבאים שמסתיימים</b>
-      ${nextEnds.map((x) => `<button style="display:flex;justify-content:space-between;gap:8px;background:none;border:0;padding:2px 0;color:inherit;font:inherit;cursor:pointer;text-align:right" data-go="#/calendar?d=${x.d}"><span style="font-size:13px;min-width:0"><b>${esc(CT[x.t] || 'חוזה')}</b> · ${x.cs.map((c) => esc(playerById(c.player_id).name)).join(', ')}</span><span class="muted" style="font-size:12px;flex:none">${fmtDate(x.d)} · ${left(daysTo(x.d))}</span></button>`).join('')}</div>` : ''}
+    ${monthCard}
+
     <div class="calnav">
       <button class="icon" data-go="#/calendar?d=${isoDay(prev).slice(0, 7)}-01" aria-label="החודש הקודם">›</button>
       <div class="num" style="font-size:26px;flex:1;text-align:center">${MONTHS_HE[first.getMonth()]} ${first.getFullYear()}</div>
@@ -4258,6 +4276,25 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
     <div class="muted" style="font-size:12px;line-height:1.5">משחקים שמסמנים ב"לוח משחקים ← הלוח שלי" מופיעים כאן אוטומטית, ויורדים מהיומן כשמסירים אותם מהלוח.</div>
   </div>`, { tab: 'calendar' });
 });
+const CT_MEAN = {
+  agent: 'ההסכם שלך כסוכן עם השחקן מסתיים ביום הזה. כדי להמשיך לייצג אותו צריך לחתום איתו הסכם חדש לפני כן.',
+  club: 'החוזה של השחקן עם המועדון מסתיים ביום הזה. זה המועד לסגור חידוש או לתכנן מעבר למועדון אחר.',
+  loan: 'תקופת ההשאלה מסתיימת ביום הזה, והשחקן חוזר לקבוצה המשאילה – אלא אם יוסכם אחרת.',
+};
+/* a day in the calendar with something on it: a window with everything, written so it is clear what happens */
+actions.calDay = (el) => {
+  const d = el.dataset.d; S.ui.calDay = d;
+  if (location.hash !== `#/calendar?d=${d}`) history.replaceState(null, '', `#/calendar?d=${d}`);
+  render();
+  const items = S.ui.calItemsFor ? S.ui.calItemsFor(d) : [];
+  if (!items.length) return;
+  const md = modal(`<div class="num" style="font-size:26px">יום ${dayName(d)} · ${fmtDateFull(d)}</div>
+    <div class="muted" style="font-size:13px;margin-top:-6px">${items.length === 1 ? 'אירוע אחד' : items.length + ' אירועים'} ביום הזה</div>
+    <div class="card" style="overflow:hidden">${items.map((x) => x.html).join('')}</div>
+    <button class="btn2" data-act="calAdd" data-d="${d}">＋ סידור חדש ביום הזה</button>
+    <button class="btn" data-close>סגירה</button>`);
+  md.addEventListener('click', (e) => { if (e.target.closest('[data-go],[data-act="game"],[data-act="calEdit"],[data-act="calAdd"]')) md.remove(); });
+};
 function calForm(ev, date) {
   const players = [...S.players].sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, 'he') : a.kind === 'mine' ? -1 : 1));
   const allDay = ev ? !ev.start_time : false;
@@ -4807,11 +4844,22 @@ const LEGAL = {
 function legalNotice(path) {
   const k = /^\/regsbot/.test(path) ? 'regs' : /^\/comp\b|^\/player\/\d+\/comp$/.test(path) ? 'comp' : null;
   if (!k || !LEGAL[k]) return;
-  const m = modal(`<div class="num" style="font-size:24px">⚖️ הבהרה משפטית</div>
-    <div class="muted" style="font-size:13px;margin-top:-6px">${LEGAL[k].title} · לתשומת לבך לפני השימוש</div>
+  document.querySelectorAll('.legal-bg').forEach((x) => x.remove());
+  /* no ✕ and no tap-outside: the only ways out are "I agree" (after ticking) or back */
+  const bg = document.createElement('div'); bg.className = 'modal-bg legal-bg';
+  bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
+    <div class="num" style="font-size:24px">⚖️ הבהרה משפטית</div>
+    <div class="muted" style="font-size:13px;margin-top:-6px">${LEGAL[k].title} · יש לקרוא ולאשר לפני השימוש</div>
     <div class="legal">${LEGAL[k].body}</div>
-    <button class="btn" data-close>קראתי והבנתי</button>`);
-  m.classList.add('legal-bg');
+    <label class="legal-ok"><input type="checkbox" data-ok>
+      <span>קראתי את ההבהרה המשפטית, הבנתי אותה ואני מסכים/ה לה – לרבות לכך שהמידע ${k === 'comp' ? 'והחישוב' : 'והתשובות'} אינם מחייבים, אינם מהווים ייעוץ משפטי, וההכרעה המחייבת היא לפי התקנונים הרשמיים של ההתאחדות לכדורגל בישראל ומוסדותיה המוסמכים.</span></label>
+    <button class="btn" data-agree disabled>אישור והמשך</button>
+    <button class="btn2" data-back>חזרה</button></div>`;
+  document.body.appendChild(bg);
+  const ok = bg.querySelector('[data-ok]'), agree = bg.querySelector('[data-agree]');
+  ok.onchange = () => { agree.disabled = !ok.checked; };
+  agree.onclick = () => { if (ok.checked) bg.remove(); };
+  bg.querySelector('[data-back]').onclick = () => { bg.remove(); if (history.length > 1) history.back(); else go('#/'); };
 }
 async function render() {
   if (recoveryMode) return newPasswordView();
