@@ -807,7 +807,7 @@ function compCalc(c) {
 }
 
 route(/^\/comp(?:\/(\d+))?$/, async (mm) => {
-  shell('מחשבון דמי השבחה', '<div class="spinner"></div>', { back: '#/' });
+  if (!morphNext) shell('מחשבון דמי השבחה', '<div class="spinner"></div>', { back: '#/' });
   if (!(await compGate())) return;
   if (!S.clubCats) { const { data } = await sb.from('club_categories').select('key,category'); S.clubCats = Object.fromEntries((data || []).map((x) => [x.key, x.category])); }
   await loadCatEstimates();
@@ -1429,7 +1429,7 @@ actions.game = (el) => {
 // ---------------------------------------------------------------- game screen (as on the IFA game page)
 const EV_ICON = { goal: '⚽', penalty_goal: '⚽(פ)', own_goal: '⚽(ע)', yellow: '🟨', second_yellow: '🟨🟥', red: '🟥', sub_in: '🔼', sub_out: '🔽' };
 async function gameScreen(q) {
-  shell('פרטי המשחק', '<div class="spinner"></div>', { back: true });
+  if (!morphNext) shell('פרטי המשחק', '<div class="spinner"></div>', { back: true });
   const { data: g } = await q;
   if (!g) return shell('פרטי המשחק', '<div class="card muted" style="padding:14px">המשחק לא נמצא.</div>', { back: true });
   const d = g.details || {};
@@ -1753,7 +1753,7 @@ function profileDefaults(p) {
 }
 route(/^\/share\/(\d+)$/, async (m) => {
   const p = playerById(m[1]); if (!p) return go('#/');
-  shell('פרופיל לשליחה', '<div class="spinner"></div>', { back: `#/player/${p.id}` });
+  if (!morphNext) shell('פרופיל לשליחה', '<div class="spinner"></div>', { back: `#/player/${p.id}` });
   const [{ data: prof }, { data: photos }, { data: clips }] = await Promise.all([
     sb.from('player_profiles').select('*').eq('player_id', p.id).maybeSingle(),
     sb.from('media').select('id,file_path,media_type').eq('player_id', p.id).eq('media_type', 'photo').order('created_at', { ascending: false }),
@@ -3895,7 +3895,7 @@ const scLeagueShort = (n) => (n || '').replace(/ליגת|ליגה|לנוער|נ�
 // scouting home: a search box and one tile per age group – every tap opens the next screen
 route(/^\/scout$/, async () => {
   const f = scoutState();
-  shell('סקאוטינג', '<div class="spinner"></div>', { back: '#/' });
+  if (!morphNext) shell('סקאוטינג', '<div class="spinner"></div>', { back: '#/' });
   const [{ data: lgs }, { count: marked }] = await Promise.all([sb.from('scout_leagues').select('league_id,age,level,last_scan'),
     sb.from('scout_notes').select('player_id', { count: 'exact', head: true })]);
   const last = (lgs || []).map((l) => l.last_scan).filter(Boolean).sort().pop();
@@ -3926,7 +3926,7 @@ async function scLeaguesOf(age) {
 const scRegion = (n) => scLeagueShort(n).replace(/^(על|לאומית|ארצית)\s*/, '') || 'כל הארץ';
 route(/^\/scout\/(\d)$/, async (m) => {
   const i = +m[1], age = SC_AGES[i];
-  shell(age, '<div class="spinner"></div>', { back: '#/scout' });
+  if (!morphNext) shell(age, '<div class="spinner"></div>', { back: '#/scout' });
   const ls = await scLeaguesOf(age);
   const levels = SC_LEVELS.filter(([v]) => ls.some((l) => l.level === v));
   if (levels.length === 1) return location.replace(`#/scout/${i}/${encodeURIComponent(levels[0][0])}`);
@@ -3940,7 +3940,7 @@ route(/^\/scout\/(\d)$/, async (m) => {
 route(/^\/scout\/(\d)\/([^/]+)$/, async (m) => {
   const i = +m[1], age = SC_AGES[i], level = decodeURIComponent(m[2]);
   if (level === 'all' || level === 'marked') return;
-  shell(age, '<div class="spinner"></div>', { back: `#/scout/${i}` });
+  if (!morphNext) shell(age, '<div class="spinner"></div>', { back: `#/scout/${i}` });
   const ls = (await scLeaguesOf(age)).filter((l) => l.level === level);
   if (ls.length === 1) return location.replace(`#/scout/${i}/l/${ls[0].league_id}`);
   const lname = (SC_LEVELS.find(([v]) => v === level) || [, level])[1];
@@ -3960,7 +3960,7 @@ route(/^\/scout\/(?:(\d)\/(l|lv)\/([^/]+)|(all|marked))$/, async (m) => {
   if (f.mode !== mode) { Object.assign(f, { mode, league: leagueId, show: 40 }); if (mode !== 'all') f.q = ''; }
   f.league = leagueId;
   const back = age ? (leagueId ? `#/scout/${i}/${encodeURIComponent((S.ui.scLv || {})[leagueId] || '')}` : levelOnly ? `#/scout/${i}/${encodeURIComponent(levelOnly)}` : `#/scout/${i}`) : '#/scout';
-  shell(age || (mode === 'marked' ? 'שסימנתי' : 'כל השנתונים'), '<div class="spinner"></div>', { back });
+  if (!morphNext) shell(age || (mode === 'marked' ? 'שסימנתי' : 'כל השנתונים'), '<div class="spinner"></div>', { back });
   const A = f.adv || {};
   const all0 = age ? await scoutRows(age) : (await Promise.all(SC_AGES.map(scoutRows))).flat();
   const all = levelOnly ? all0.filter((r) => r.level === levelOnly) : all0;
@@ -4151,7 +4151,7 @@ actions.scOpen = async (el) => {
 
 // ---------------------------------------------------------------- youth news (juniorleague.co.il)
 route(/^\/news$/, async () => {
-  shell('הודעות נוער', '<div class="spinner"></div>', { back: '#/alerts' });
+  if (!morphNext) shell('הודעות נוער', '<div class="spinner"></div>', { back: '#/alerts' });
   const { data } = await sb.from('youth_news').select('title,link,published_at,summary,relevant').order('published_at', { ascending: false }).limit(40);
   const items = data || [];
   shell('הודעות נוער', `<div class="stack" style="gap:8px">
@@ -4193,7 +4193,7 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
   const gridStart = addDays(isoDay(first), -first.getDay());
   const last = new Date(first); last.setMonth(last.getMonth() + 1); last.setDate(0);
   const gridEnd = addDays(isoDay(last), 6 - last.getDay());
-  shell('יומן', '<div class="spinner"></div>', { tab: 'calendar' });
+  if (!morphNext) shell('יומן', '<div class="spinner"></div>', { tab: 'calendar' });
   const evs = await agendaBetween(gridStart, gridEnd); S.ui.calEvents = evs;
   const games = boardGames(gridStart, gridEnd);
   /* contract ends from the players' contracts: on their day, grouped by type (6 club contracts ending 30/06 = one line) */
@@ -4433,7 +4433,7 @@ route(/^\/legal$/, () => {
 // "all of today's reports are ready" opens today's game reports
 route(/^\/reports(?:\?aud=(\w+))?$/, async (m) => {
   const aud = m[1] || 'mine';
-  shell('דוחות היום', '<div class="spinner"></div>', { back: true, src: true });
+  if (!morphNext) shell('דוחות היום', '<div class="spinner"></div>', { back: true, src: true });
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const { data } = await sb.from('notifications').select('*').eq('kind', 'report').eq('audience', aud).gte('created_at', start.toISOString()).order('created_at', { ascending: false });
   const el = document.querySelector('main'); if (!el || !location.hash.startsWith('#/reports')) return;
@@ -4484,7 +4484,7 @@ function shareCodeModal(title, name, email, code, days, isNew) {
 }
 route(/^\/agents$/, async () => {
   if (!S.me?.is_admin) { location.hash = '#/settings'; return; }
-  shell('ניהול סוכנים', '<div class="spinner"></div>', { back: true });
+  if (!morphNext) shell('ניהול סוכנים', '<div class="spinner"></div>', { back: true });
   let list = [];
   try { list = (await agentsCall({ action: 'list' }))?.agents || []; } catch (e) { return shell('ניהול סוכנים', `<div class="card" style="padding:14px">${esc(e.message)}</div>`, { back: true }); }
   if (!location.hash.startsWith('#/agents')) return;
@@ -4864,7 +4864,9 @@ async function render() {
   if (recoveryMode) return newPasswordView();
   const path = (location.hash || '#/').slice(1) || '/';
   /* the same screen drawn again (an edit, a toggle, a save): stay where you were on the page */
-  const same = path === lastRenderPath, y = window.scrollY; lastRenderPath = path;
+  /* the same screen (also with another ?option – a month, a tab): redraw in place */
+  const base = (x) => (x || '').split('?')[0];
+  const same = base(path) === base(lastRenderPath), y = window.scrollY; lastRenderPath = path;
   for (const [re, fn] of routes) {
     const m = path.match(re);
     if (m) {
