@@ -476,3 +476,5 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .csugg button:last-child{border-bottom:0}
 .csugg button:active{background:rgba(200,240,60,.12)}
 .csugg-ok{padding:9px 12px;font-size:13px;color:var(--lime);font-weight:700}
+.cico{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:none;display:grid;place-items:center;font-size:14px;text-decoration:none;color:inherit;cursor:pointer;padding:0}
+.cico-del{border:0;width:24px;font-size:13px;opacity:.75}
