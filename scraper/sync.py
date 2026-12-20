@@ -437,8 +437,10 @@ class Sync:
                     self.event_notification(p, e, vs, gid)
                 if status != "final":
                     self.lineup_notification(p, status_p, vs, g, gid)
-            if complete and fresh:
-                self.report_notification(p, g, p_team, status_p, mins, goals, gprow, gid)
+            # the report goes out with the result; until our team's substitutions are on the site it says so
+            # (and is corrected, marked 'עודכן', once they are)
+            if fresh and (complete or (status == "final" and g.has_lineups and g.home_score is not None)):
+                self.report_notification(p, g, p_team, status_p, mins, goals, gprow, gid, pending=not complete)
 
     def save_events(self, game_row_id: int, player_id: int, events: list) -> list[dict]:
         """Store the player's events and return only the truly new ones.
@@ -485,7 +487,7 @@ class Sync:
         self.notify("lineup", f"📋 הרכב פורסם · {p['name']}", f"{txt} · {vs} · {when}{g.venue}".strip(" ·"),
                     f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
 
-    def report_notification(self, p, g: ifa.GameDetails, team_id, status_p, mins, goals, gprow, gid) -> None:
+    def report_notification(self, p, g: ifa.GameDetails, team_id, status_p, mins, goals, gprow, gid, pending=False) -> None:
         home = g.home_team_id == team_id
         ours, theirs = (g.home_score, g.away_score) if home else (g.away_score, g.home_score)
         opp = g.away_team if home else g.home_team
@@ -505,11 +507,16 @@ class Sync:
                                f"{league} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role}{mins_txt}{extra} · ללא תוצאה (ליגת ילדים)",
                                f"report:{gid}:{p['id']}", f"/g/{gid}", {"result": None, "ifa_game_id": gid})
             return
+        mins_txt = f" · {mins} דק'"
+        if pending and status_p in ("bench", "starter") and not gprow.get("minute_out"):
+            # the site has the result but not the substitutions yet: neither 'לא שותף' nor full minutes is known
+            role = {"bench": "ספסל", "starter": "פתח בהרכב"}[status_p] + " · החילופים טרם עלו לאתר, הדוח יתעדכן"
+            mins_txt = ""
         res = "ניצחון" if ours > theirs else "הפסד" if ours < theirs else "תיקו"
         extra = f" · ⚽ {goals} שערים" if goals > 1 else (" · ⚽ שער" if goals == 1 else "")
         cards = (" · 🟨" if gprow["yellow_cards"] else "") + (" · 🟥" if gprow["red_cards"] else "")
         self.report_or_fix(p, f"📊 דוח משחק · {p['name']} · {res} {ours}:{theirs}{extra}",
-                           f"{league} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role} · {mins} דק'{extra}{cards}",
+                           f"{league} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role}{mins_txt}{extra}{cards}",
                            f"report:{gid}:{p['id']}", f"/g/{gid}",
                            {"result": res, "ours": ours, "theirs": theirs, "ifa_game_id": gid})
 

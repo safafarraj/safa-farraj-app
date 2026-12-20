@@ -387,8 +387,15 @@ function perspective(p, g) {
   return { home, opp: home ? g.away_team : g.home_team, ours, theirs, res };
 }
 
+// the site has the result but not the substitutions yet (they often come hours later): no 'לא שותף' / full minutes yet
+function subsPending(gp) {
+  const g = gp && (S.games || []).find((x) => x.id === gp.game_id);
+  return !!(g && g.status === 'final' && !g.details_complete && g.home_score != null && (gp.status === 'bench' || (gp.status === 'starter' && !gp.minute_out)));
+}
+const SUBS_PENDING = 'החילופים טרם עלו לאתר';
 function roleText(gp) {
   if (!gp) return '';
+  if (subsPending(gp)) return gp.status === 'bench' ? 'ספסל · טרם עודכן' : 'פתח בהרכב';
   if (gp.status === 'starter') return gp.minute_out ? `פתח · יצא ${gp.minute_out}'` : 'פתח בהרכב';
   if (gp.status === 'sub_in') return `נכנס ${gp.minute_in}'`;
   if (gp.status === 'bench') return 'בסגל, לא שותף';
@@ -411,7 +418,7 @@ function stats(p, sid) {
     L, rows, played, possible, noMinutes, unknown, pct: possible ? (100 * played) / possible : null,
     starts: rows.filter((r) => r.gp && (r.gp.status === 'starter' || r.gp.status === 'played')).length,
     subs: rows.filter((r) => r.gp && r.gp.status === 'sub_in').length,
-    unused: rows.filter((r) => !r.gp || r.gp.status === 'bench' || r.gp.status === 'not_in_squad').length,
+    unused: rows.filter((r) => !r.gp || (r.gp.status === 'bench' && !subsPending(r.gp)) || r.gp.status === 'not_in_squad').length,
     lineups: rows.filter((r) => r.gp).length,
     games: rows.length, goals: sum('goals'), assists: sum('assists'), yellow: sum('yellow_cards'), red: sum('red_cards'),
   };
@@ -1338,6 +1345,7 @@ function minutesDesc(gp, L) {
   if (!gp) return 'לא בסגל';
   const parts = [];
   if (gp.status === 'played') return 'שיחק (ללא נתוני דקות)';
+  if (subsPending(gp)) return (gp.status === 'bench' ? 'ספסל' : 'פתח בהרכב') + ' · ' + SUBS_PENDING;
   if (gp.status === 'starter') parts.push('פתח בהרכב');
   if (gp.status === 'sub_in') parts.push(`${ARROW_IN} נכנס ${gp.minute_in}'`);
   if (gp.minute_out) parts.push(`${ARROW_OUT} יצא ${gp.minute_out}'`);
@@ -1348,6 +1356,7 @@ function minutesDesc(gp, L) {
 }
 function minutesShort(gp) {
   if (!gp || gp.status === 'not_in_squad') return 'לא בסגל';
+  if (subsPending(gp)) return (gp.status === 'bench' ? 'ספסל' : 'הרכב') + ' · טרם עודכן';
   if (gp.status === 'bench') return 'ספסל';
   if (gp.status === 'played') return 'שיחק';
   const parts = [];
@@ -1360,7 +1369,7 @@ const LIST_KINDS = {
   goals: { title: 'משחקים עם שער', test: (gp) => gp && gp.goals > 0 },
   starts: { title: 'משחקים בהרכב הפותח', test: (gp) => gp && (gp.status === 'starter' || gp.status === 'played') },
   subs: { title: 'משחקים כמחליף', test: (gp) => gp && gp.status === 'sub_in' },
-  unused: { title: 'משחקים שלא שותף', test: (gp) => !gp || gp.status === 'bench' || gp.status === 'not_in_squad' },
+  unused: { title: 'משחקים שלא שותף', test: (gp) => !gp || (gp.status === 'bench' && !subsPending(gp)) || gp.status === 'not_in_squad' },
 };
 actions.gameList = async (el) => {
   const p = playerById(el.dataset.p); const kind = LIST_KINDS[el.dataset.kind]; const sid = curSid(p); const L = gameLength(p, sid);
@@ -1404,10 +1413,11 @@ actions.game = (el) => {
       <div class="row"><span class="muted">מועד</span><span>יום ${dayName(g.game_date)} ${fmtDate(g.game_date)} · ${g.kickoff_time ? g.kickoff_time.slice(0, 5) : 'שעה טרם נקבעה'}</span></div>
       <div class="row"><span class="muted">מגרש</span><span>${esc(g.venue || 'טרם נקבע')}</span></div>
       ${g.status === 'final' ? `<div class="row"><span class="muted">תוצאה</span>${g.home_score == null ? '<span class="muted">לא פורסמה תוצאה (ליגת ילדים)</span>' : `<span class="pill ${v.res}">${v.ours}:${v.theirs}</span>`}</div>` : ''}
-      ${gp ? `<div class="row"><span class="muted">הרכב</span><b>${gp.status === 'starter' ? 'פתח בהרכב' : gp.status === 'sub_in' ? 'נכנס כמחליף' : gp.status === 'bench' ? 'בסגל, לא שותף' : 'לא בסגל'}</b></div>
+      ${gp ? `<div class="row"><span class="muted">הרכב</span><b>${gp.status === 'starter' ? 'פתח בהרכב' : gp.status === 'sub_in' ? 'נכנס כמחליף' : gp.status === 'bench' ? (subsPending(gp) ? 'ספסל' : 'בסגל, לא שותף') : 'לא בסגל'}</b></div>
+        ${subsPending(gp) ? `<div class="row"><span class="muted">דקות משחק</span><b>${SUBS_PENDING}</b></div>` : ''}
         ${gp.status === 'sub_in' ? `<div class="row"><span class="muted">נכנס בדקה</span><b>${gp.minute_in ?? '-'}</b></div>` : ''}
         ${gp.minute_out ? `<div class="row"><span class="muted">יצא בחילוף בדקה</span><b>${gp.minute_out}</b></div>` : ''}
-        <div class="row"><span class="muted">דקות משחק</span><b>${gp.minutes}</b></div>
+        ${subsPending(gp) ? '' : `<div class="row"><span class="muted">דקות משחק</span><b>${gp.minutes}</b></div>`}
         <div class="row"><span class="muted">שערים / בישולים</span><b>${gp.goals || 0} / ${gp.assists || 0}</b></div>
         ${gp.yellow_cards || gp.red_cards ? `<div class="row"><span class="muted">כרטיסים</span><b>${gp.yellow_cards ? '🟨'.repeat(gp.yellow_cards) : ''}${gp.red_cards ? '🟥' : ''}</b></div>` : ''}` : ''}
     </div>
@@ -3860,7 +3870,7 @@ const POLICY = [
   ['📋 הרכב פורסם', 'אם בחצי השעה שלפני המשחק ההרכב עוד לא היה באתר ההתאחדות – התראה נוספת ברגע שהוא מתפרסם: בהרכב, על הספסל או לא בסגל.', 'lineup'],
   ['⚽ במהלך המשחק', 'שער, חילוף, כרטיס צהוב או אדום של אחד השחקנים – ברגע שהאירוע מופיע באתר ההתאחדות (האתר נבדק כל 10 דקות בזמן משחק).', 'event'],
   ['🏁 סיום משחק', 'שעתיים אחרי שעת הפתיחה של כל משחק: תזכורת שהמשחק הסתיים, עם השחקנים, שתי הקבוצות ושעת הפתיחה.', 'game_end'],
-  ['📊 דוח משחק', 'ברגע שכל פרטי המשחק עולים לאתר ההתאחדות: תוצאה (ניצחון בירוק, הפסד באדום), הרכב, דקות ושערים של השחקן.', 'report'],
+  ['📊 דוח משחק', 'ברגע שהתוצאה עולה לאתר ההתאחדות: תוצאה (ניצחון בירוק, הפסד באדום), הרכב, דקות ושערים של השחקן. לפעמים האתר מעלה את החילופים רק כמה שעות אחרי התוצאה – עד אז כתוב בדוח "החילופים טרם עלו לאתר", וכשהם עולים הדוח מתעדכן ונשלח שוב עם הכיתוב (עודכן).', 'report'],
   ['📈 כל הדוחות מוכנים', 'בימי שישי ושבת ב־20:00, אם באותו יום היו משחקים: כמה דוחות משחק מחכים לך, בנפרד לשחקנים שלי ולשחקנים במעקב.', 'reports_ready'],
   ['🗓️ סיכום שבועי', 'מיד אחרי שהמשחק האחרון של השבוע הסתיים וכל פרטיו באתר: לכל שחקן – תוצאה, דקות ושערים בכל משחק. אם לא היו משחקים – ביום ראשון ב־08:00. נשאר גלוי עד סוף המחזור הבא.', 'weekly_summary'],
   ['❌ ביטול, דחייה או שינוי שעה של משחק', 'מיד כשאתר ההתאחדות משנה משחק של שחקן שלך: שעה חדשה, תאריך חדש, "נדחה" / "בוטל", או משחק שירד מהלוח.', 'game_change'],
