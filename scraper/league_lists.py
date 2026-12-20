@@ -13,7 +13,7 @@ import re
 from datetime import date
 
 from . import ifa
-from .contact_leagues import league_teams, menu_leagues, norm_age, senior_leagues
+from .contact_leagues import league_team_ids, league_teams, menu_leagues, norm_age, senior_leagues
 from .db import DB
 from .sync import SEASON_ID
 
@@ -77,13 +77,13 @@ def read_season(c, sid: int, tables: dict | None = None, regional: bool = False)
     for age, level, lid, name in leagues_of(menu, sid, regional):
         if level == "אזורית":  # regional leagues: their teams only (for the club search), no table
             try:
-                teams = [t for t in dict.fromkeys(league_teams(c.get(f"/leagues/games/?league_id={lid}&season_id={sid}"))) if t]
+                teams = team_list(c, lid, sid)
             except Exception as e:
                 log("  ", name, lid, "failed:", e); continue
-            rows += [{"season_id": sid, "age": age, "level": level, "league_id": lid, "league": name, "team": t} for t in teams]
+            rows += [{"season_id": sid, "age": age, "level": level, "league_id": lid, "league": name, "team": t, "team_id": i} for t, i in teams.items()]
             continue
         try:
-            teams = [t for t in dict.fromkeys(league_teams(c.get(f"/leagues/games/?league_id={lid}&season_id={sid}"))) if t]
+            teams = team_list(c, lid, sid)
         except Exception as e:
             log("  ", name, lid, "failed:", e); continue
         if tables is not None and teams:
@@ -92,8 +92,17 @@ def read_season(c, sid: int, tables: dict | None = None, regional: bool = False)
             except Exception as e:
                 log("  table", lid, "failed:", e)
         log(f"  {age} · {name} ({lid}): {len(teams)} teams" + (f", table {len((tables or {}).get(lid) or [])}" if tables is not None else ""))
-        rows += [{"season_id": sid, "age": age, "level": level, "league_id": lid, "league": name, "team": t} for t in teams]
+        rows += [{"season_id": sid, "age": age, "level": level, "league_id": lid, "league": name, "team": t, "team_id": i} for t, i in teams.items()]
     return rows
+
+
+def team_list(c, lid: int, sid: int) -> dict:
+    """name -> IFA team id (the team page of that age group) for one league."""
+    out: dict = {}
+    for i, t in league_team_ids(c.get(f"/leagues/games/?league_id={lid}&season_id={sid}")):
+        if t and t not in out:
+            out[t] = i
+    return out
 
 
 def main() -> None:

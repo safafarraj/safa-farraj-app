@@ -478,3 +478,12 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .csugg-ok{padding:9px 12px;font-size:13px;color:var(--lime);font-weight:700}
 .cico{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:none;display:grid;place-items:center;font-size:14px;text-decoration:none;color:inherit;cursor:pointer;padding:0}
 .cico-del{border:0;width:24px;font-size:13px;opacity:.75}
+
+/* "הלוח שלי": what the yellow overlap marking means */
+.clashkey{padding:12px 14px;border-color:rgba(255,204,0,.5);background:rgba(255,204,0,.07);display:flex;flex-direction:column;gap:8px}
+.clashkey-h{font-weight:800;font-size:14.5px;color:#FFD84D}
+.clashkey-r{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.55}
+.clashkey-sw{flex:none;width:22px;height:18px;margin-top:2px;border-radius:4px;background:rgba(255,204,0,.14);box-shadow:inset -4px 0 0 #FFCC00}
+.clashkey-ic{flex:none;width:22px;text-align:center;font-weight:800;color:#FFD84D}
+.wsname{color:#FFD84D;font-weight:800}
+.hlnote{background:rgba(255,204,0,.12);border:1px solid rgba(255,204,0,.45);color:#FFE27A;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.55;font-weight:600}

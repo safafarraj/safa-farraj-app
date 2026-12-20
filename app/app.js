@@ -1922,10 +1922,11 @@ actions.shareSend = async () => {
   const token = await shareSave(); if (!token) return;
   const chosen = S.share.clips.filter((c) => S.share.sel.has(c.id)).length;
   if (chosen && !hlFresh()) {
-    const md = modal(`<div class="num" style="font-size:26px">🎬 מכין סרטון אחד</div>
+    const md = modal(`<div class="num" style="font-size:26px">🎬 הכנת הפרופיל בעיצומה</div>
       <div style="font-size:14px;line-height:1.6">כל ${chosen} הקטעים מתחברים לסרטון אחד: פתיח, השערים ברצף, הבישולים ואז הפעולות הטובות.<br>זה לוקח בערך 2–3 דקות. כשהסרטון מוכן, ייפתח כאן מסך השליחה.</div>
+      <div class="hlnote">💡 אפשר לסגור את החלון ואפילו את האפליקציה – ההכנה ממשיכה. כשהסרטון מוכן תקבל התראה "${esc(S.share.p.name)} · הפרופיל מוכן לשליחה", ולחיצה עליה פותחת את מסך השליחה.</div>
       <div class="spinner"></div><span class="muted" data-st style="font-size:12.5px;text-align:center">מתחיל…</span>
-      <button class="btn2" data-close>סגירה (הסרטון ימשיך להיווצר)</button>`);
+      <button class="btn2" data-close>סגירה (ההכנה ממשיכה, תקבל התראה)</button>`);
     const st = md.querySelector('[data-st]');
     if (!['queued', 'working'].includes(S.share.hl.highlights_status)) {
       const { data, error } = await sb.rpc('request_highlights', { pid: S.share.p.id });
@@ -2519,7 +2520,7 @@ function myScheduleView() {
     for (const p of ps) { const v = perspective(p, g), team = v.home ? g.home_team : g.away_team, key = [team, p.kind, p.age_group || ''].join('|');
       const e = lines.find((x) => x.key === key); if (e) e.ps.push(p); else lines.push({ key, team, kind: p.kind, age: p.age_group || '', ps: [p] }); }
     const label = (l) => `<b>${l.ps.map((p) => esc(p.name)).join(', ')}</b> <span style="font-weight:500">(${esc(l.team)}${l.age ? `, ${esc(l.age)}` : ''}, ${l.kind === 'tracked' ? 'מ' : 'ש'})</span>`;
-    return `<div class="row" style="align-items:center;flex-wrap:wrap${cl.length ? ';background:rgba(255,149,0,.08);box-shadow:inset -4px 0 0 #FF9500' : ''}">
+    return `<div class="row" style="align-items:center;flex-wrap:wrap${cl.length ? ';background:rgba(255,204,0,.09);box-shadow:inset -4px 0 0 #FFCC00' : ''}">
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-act="game" data-p="${p0 ? p0.id : ''}" data-g="${g.id}">
         <div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
@@ -2527,13 +2528,18 @@ function myScheduleView() {
         <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
       </button>
       <span class="addbtn on" data-act="myToggle" data-g="${ids.filter((i) => S.myGames.has(i)).join(',')}" role="button" aria-label="הסרה מהלוח שלי">✕</span>
-      ${cl.length ? `<div style="flex-basis:100%;font-size:12.5px;color:#FFB340;font-weight:700;padding-inline-start:62px">⚠️ חפיפה: ${cl.map((c) => `${esc(c.g.home_team)} – ${esc(c.g.away_team)} ב־${c.g.kickoff_time.slice(0, 5)} (${gapText(c.d)})`).join(' · ')}</div>` : ''}
+      ${cl.length ? `<div style="flex-basis:100%;font-size:12.5px;color:#FFD84D;font-weight:700;padding-inline-start:62px">⚠️ חופף ל: ${cl.map((c) => `${esc(c.g.home_team)} – ${esc(c.g.away_team)} ב־${c.g.kickoff_time.slice(0, 5)} (${gapText(c.d)})`).join(' · ')}</div>` : ''}
     </div>`;
   }).join('');
   const nClash = clashes.size;
   shell('לוח משחקים', `<div class="stack">
     ${scheduleSeg('my')}
-    ${nClash ? `<div class="card" style="padding:10px 14px;font-size:13.5px;border-color:rgba(255,149,0,.45);background:rgba(255,149,0,.07)">⚠️ יש בלוח שלך ${nClash} משחקים שחופפים זה לזה (אותה שעה או עד שעה ורבע הפרש). הם מסומנים בכתום.</div>` : ''}
+    ${nClash ? `<div class="card clashkey">
+      <div class="clashkey-h">⚠️ ${nClash} משחקים בלוח שלך חופפים זה לזה</div>
+      <div class="clashkey-r"><span class="clashkey-sw"></span><span><b>מה זה הסימון הצהוב?</b> משחק שמסומן בפס צהוב חופף למשחק אחר באותו יום: שעת הפתיחה שלהם זהה, או שיש ביניהם עד שעה ורבע.</span></div>
+      <div class="clashkey-r"><span class="clashkey-ic">↓</span><span>מתחת לכל משחק כזה כתוב לאיזה משחק הוא חופף ומה ההפרש (לדוגמה "הפרש שעה").</span></div>
+      <div class="clashkey-r"><span class="clashkey-ic">✓</span><span>אי אפשר להגיע לשניהם: כדאי לבחור אחד ולהסיר את השני מהלוח ב־✕.</span></div>
+    </div>` : ''}
     ${rows ? `<div class="card" style="overflow:hidden">${rows}</div>` : '<div class="card muted" style="padding:14px;font-size:14px;line-height:1.6">עדיין לא בחרת משחקים. בלשוניות "שחקנים שלי" ו"שחקנים במעקב" לוחצים על + ליד משחק כדי להוסיף אותו לכאן.</div>'}
     <div class="muted" style="font-size:12px">משחקים שעברו יורדים מהרשימה אוטומטית</div>
     <div style="font-size:13px;font-weight:700;color:#FFD400">ש = שחקן שלי · מ = שחקן במעקב</div>
@@ -2786,20 +2792,32 @@ const openPosText = (o) => OPEN_POS.every((x) => (o.positions || []).includes(x)
 const openFits = (o, p) => p.kind === 'mine' && p.active !== false && (!o.age_group || p.age_group === o.age_group)
   && (() => { const want = posCodes(openPositions(o).join('/')); if (!want.length) return true; const has = posCodes(p.position); return !has.length || has.some((c) => want.includes(c)); })();
 /* the club's place in its league table (daily from the IFA site) */
-function openRank(o) {
-  const LT = S.leagueTeams || [], T = S.leagueTables || {};
+function openLT(o) {
+  const LT = S.leagueTeams || [];
   const k = clubKey(o.club), same = (t) => { const x = clubKey(t); return x === k || x.startsWith(k + ' ') || k.startsWith(x + ' '); };
   /* a club typed short ("מכבי הרצליה") still finds its IFA team ("מכבי הרצליה ליאור אסולין") in that age group / league */
-  const lt = LT.find((r) => r.team === o.club && r.age === o.age_group) || LT.find((r) => r.age === o.age_group && (!o.league_level || r.level === o.league_level) && same(r.team));
+  const lt = (o.league_id && LT.find((r) => r.league_id === o.league_id && (r.team === o.club || same(r.team))))
+    || LT.find((r) => r.team === o.club && r.age === o.age_group) || LT.find((r) => r.age === o.age_group && (!o.league_level || r.level === o.league_level) && same(r.team));
+  return { lt, same };
+}
+function openRank(o) {
+  const T = S.leagueTables || {}, { lt, same } = openLT(o);
   const lid = o.league_id || lt?.league_id;
   const st = lid && T[lid]; if (!st?.length) return null;
   const row = st.find((r) => r.team === o.club) || st.find((r) => r.team === lt?.team) || st.find((r) => same(r.team));
   return row ? { ...row, of: st.length } : null;
 }
+/* the club's page on the IFA site for that age group (each age group is its own team there) and this season */
+function openTeamUrl(o, rk) {
+  const { lt } = openLT(o);
+  const tid = lt?.team_id || rk?.team_id; if (!tid) return '';
+  const sid = lt?.season_id || S.leagueTableSeason?.[o.league_id || lt?.league_id] || 28;
+  return `https://www.football.org.il/team-details/?team_id=${tid}&season_id=${sid}`;
+}
 async function loadOpenExtras() {
   if (S._openExtras) return; S._openExtras = true;
   await leagueTeams();
-  try { const { data } = await sb.from('league_tables').select('league_id,season_id,standings').order('season_id'); S.leagueTables = Object.fromEntries((data || []).map((r) => [r.league_id, r.standings])); } catch { /* offline */ }
+  try { const { data } = await sb.from('league_tables').select('league_id,season_id,standings').order('season_id'); S.leagueTables = Object.fromEntries((data || []).map((r) => [r.league_id, r.standings])); S.leagueTableSeason = Object.fromEntries((data || []).map((r) => [r.league_id, r.season_id])); } catch { /* offline */ }
   if (location.hash.startsWith('#/openings')) render();
 }
 /* the opening's positions as units for status: one unit for "כל התפקידים" */
@@ -2819,7 +2837,9 @@ function openRow(o) {
     ? `<button class="chip" style="font-size:12px;padding:3px 8px;white-space:nowrap" data-act="opStatus" data-id="${o.id}">סטטוס ▾</button>`
     : `<button class="chip" style="font-size:12px;padding:3px 8px;white-space:nowrap" data-act="opStatus" data-id="${o.id}">${OPEN_STATUS[unitStatus(o, units[0])]}</button>`;
   return `<tr style="${OPEN_ACTIVE.includes(o.status || 'open') ? '' : 'opacity:.7'}">
-    <td style="min-width:96px"><div style="display:flex;align-items:center;gap:5px">${openCrest(o.club)}<b style="font-size:13.5px;overflow-wrap:anywhere">${esc(o.club)}</b></div>
+    <td style="min-width:96px"><div style="display:flex;align-items:center;gap:5px">${openCrest(o.club)}${(() => { const u = openTeamUrl(o, rk); return u
+      ? `<a href="${esc(u)}" target="_blank" rel="noopener" title="דף הקבוצה באתר ההתאחדות" style="font-size:13.5px;font-weight:800;color:inherit;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:rgba(200,240,60,.55);text-underline-offset:3px">${esc(o.club)} <span style="font-size:11px;color:var(--lime);text-decoration:none">↗</span></a>`
+      : `<b style="font-size:13.5px;overflow-wrap:anywhere">${esc(o.club)}</b>`; })()}</div>
       <div class="muted" style="font-size:11.5px;line-height:1.45;margin-top:2px">${[o.league_area, rk ? `מקום ${rk.pos}/${rk.of}` : '', `נוסף ${fmtDM(o.created_at)}`].filter(Boolean).map(esc).join(' · ')}</div></td>
     <td style="font-size:13px">${esc(openPosText(o) || '-')}${o.notes ? `<div class="muted" style="font-size:11.5px;line-height:1.4;margin-top:2px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">📝 ${esc(o.notes)}</div>` : ''}</td>
     <td style="font-size:13px">${o.contact_name || o.contact_phone ? `<button class="lnk" style="font-size:13px" data-act="phone" data-name="${esc(o.contact_name || '')}" data-phone="${esc(o.contact_phone || '')}" data-sub="${esc(o.club)}" data-opening="${o.id}">${esc(o.contact_name || o.contact_phone)}</button>` : '-'}</td>
@@ -2847,7 +2867,7 @@ route(/^\/openings$/, () => {
     <button class="btn" data-act="editOpening" data-age="${esc(age)}" data-lvl="${esc(lvl)}">+ הוספת דרוש · ${esc(lvlLabel(lvl))} ${esc(age)}</button>
     ${active.length ? openTable(active) : `<div class="card muted" style="padding:14px;font-size:14px">אין כרגע דרושים פתוחים ב${esc(lvlLabel(lvl))} ${esc(age)}.</div>`}
     ${archived.length ? `<details><summary class="muted" style="padding:6px 2px;cursor:pointer;font-size:13.5px">🗂️ ארכיון: נחתם / לא רלוונטי · ${archived.length}</summary><div style="margin-top:8px">${openTable(archived)}</div></details>` : ''}
-    <div class="muted" style="font-size:12px;line-height:1.6">לחיצה על איש הקשר: חיוג, וואטסאפ או שליחת פרופיל · 🎯 השחקנים שלך שמתאימים · 📤 למי נשלח ומתי · סטטוס: לכל תפקיד בנפרד · ✏️ עריכה · 🗑️ מחיקה</div>
+    <div class="muted" style="font-size:12px;line-height:1.6">לחיצה על שם המועדון ↗: דף הקבוצה באתר ההתאחדות (בשנתון של הדרוש) · לחיצה על איש הקשר: חיוג, וואטסאפ או שליחת פרופיל · 🎯 השחקנים שלך שמתאימים · 📤 למי נשלח ומתי · סטטוס: לכל תפקיד בנפרד · ✏️ עריכה · 🗑️ מחיקה</div>
   </div>`, { tab: 'openings' });
 });
 actions.opStatus = (el) => {
@@ -3819,7 +3839,7 @@ route(/^\/windows$/, async () => {
 function digestBody(n) {
   if (!['day_eve', 'day_morning', 'weekly_summary'].includes(n.kind) || !n.body) return '';
   const gs = (n.payload?.game_ids || []).map((id) => S.games.find((g) => g.id === id)).filter(Boolean);
-  if (!gs.length) return '';
+  if (!gs.length && n.kind !== 'weekly_summary') return '';
   const used = ((digestBody.used = digestBody.used || {})[n.id] = []);
   const tr = (x) => String(x || '').trim();
   const link = (g) => { used.push(g.id); return ` <span class="gchip" data-go="#/game/${g.id}" style="display:inline-block;padding:1px 8px;margin:0 2px;font-size:12px;vertical-align:1px">לדף המשחק ›</span>`; };
@@ -3834,7 +3854,16 @@ function digestBody(n) {
     const m = line.match(/מול (.+?)(?: \(|:|,)/); const opp = m && tr(m[1]);
     const cands = opp ? gs.filter((x) => tr(x.home_team) === opp || tr(x.away_team) === opp) : [];
     const g = cands.find((x) => !used.includes(x.id)) || cands[0];
-    return arrows(esc(line)) + (g ? link(g) : '');
+    // the players' names in yellow, so they stand out from the game details
+    const cut = line.indexOf(' · '), noGame = cut < 0 && line.indexOf(': ');
+    let html;
+    if (cut > 0) {
+      html = line.slice(0, cut).split(', ').map((t) => { const i = t.indexOf(' ('); return i > 0 ? `<span class="wsname">${esc(t.slice(0, i))}</span>${arrows(esc(t.slice(i)))}` : `<span class="wsname">${esc(t)}</span>`; }).join(', ')
+        + arrows(esc(line.slice(cut)));
+    } else if (noGame > 0) {
+      html = `<span class="wsname">${esc(line.slice(0, noGame))}</span>${esc(line.slice(noGame))}`;
+    } else html = arrows(esc(line));
+    return html + (g ? link(g) : '');
   }).join('\n');
 }
 function alertCard(n) {
@@ -3872,6 +3901,7 @@ const POLICY = [
   ['🏁 סיום משחק', 'שעתיים אחרי שעת הפתיחה של כל משחק: תזכורת שהמשחק הסתיים, עם השחקנים, שתי הקבוצות ושעת הפתיחה.', 'game_end'],
   ['📊 דוח משחק', 'ברגע שהתוצאה עולה לאתר ההתאחדות: תוצאה (ניצחון בירוק, הפסד באדום), הרכב, דקות ושערים של השחקן. לפעמים האתר מעלה את החילופים רק כמה שעות אחרי התוצאה – עד אז כתוב בדוח "החילופים טרם עלו לאתר", וכשהם עולים הדוח מתעדכן ונשלח שוב עם הכיתוב (עודכן).', 'report'],
   ['📈 כל הדוחות מוכנים', 'בימי שישי ושבת ב־20:00, אם באותו יום היו משחקים: כמה דוחות משחק מחכים לך, בנפרד לשחקנים שלי ולשחקנים במעקב.', 'reports_ready'],
+  ['🎬 הפרופיל מוכן לשליחה', 'כשסרטון ההיילייטס של "פרופיל לשליחה" מוכן – גם אם סגרת את האפליקציה בזמן ההכנה. לחיצה על ההתראה פותחת את מסך השליחה.', 'profile_ready'],
   ['🗓️ סיכום שבועי', 'מיד אחרי שהמשחק האחרון של השבוע הסתיים וכל פרטיו באתר: לכל שחקן – תוצאה, דקות ושערים בכל משחק. אם לא היו משחקים – ביום ראשון ב־08:00. נשאר גלוי עד סוף המחזור הבא.', 'weekly_summary'],
   ['❌ ביטול, דחייה או שינוי שעה של משחק', 'מיד כשאתר ההתאחדות משנה משחק של שחקן שלך: שעה חדשה, תאריך חדש, "נדחה" / "בוטל", או משחק שירד מהלוח.', 'game_change'],
   ['📢 הודעות על ביטולים (ג\'וניורליג)', 'פרסומים של אתר ג\'וניורליג (כדורגל נוער ומטה) על ביטול או דחיית משחקים, מזג אוויר ושינויים בלוח – תוך 10 דקות מהפרסום.', 'youth_news'],

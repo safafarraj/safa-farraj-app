@@ -138,7 +138,7 @@ def intro_image(path: str, prof: dict, player: dict, photo: bytes | None) -> Non
 def main(pid: int) -> None:
     db = DB()
     prof = (db.select("player_profiles", f"player_id=eq.{pid}&select=*") or [None])[0]
-    player = db.select("players", f"id=eq.{pid}&select=id,name,birth_date,birth_month_year")[0]
+    player = db.select("players", f"id=eq.{pid}&select=id,name,birth_date,birth_month_year,agent_id,kind")[0]
     if not prof:
         raise SystemExit("no profile")
     db.update("player_profiles", f"player_id=eq.{pid}", {"highlights_status": "working", "highlights_error": None})
@@ -222,9 +222,25 @@ def main(pid: int) -> None:
             "highlights_status": "ready", "highlights_path": name, "highlights_clips": ok, "highlights_built_ids": built_ids,
             "highlights_updated_at": datetime.now(timezone.utc).isoformat()})
         print(f"done: {ok} clips, {size / 1e6:.1f} MB")
+        tell(db, player, "🎬 " + player["name"] + " · הפרופיל מוכן לשליחה",
+             "סרטון ההיילייטס מוכן – לחיצה פותחת את מסך השליחה", "ready")
     except Exception as e:
         db.update("player_profiles", f"player_id=eq.{pid}", {"highlights_status": "error", "highlights_error": str(e)[:300]})
+        tell(db, player, "⚠️ " + player["name"] + " · הכנת הפרופיל נכשלה", str(e)[:200] + " · אפשר לנסות שוב ממסך הפרופיל", "error")
         raise
+
+
+def tell(db, player: dict, title: str, body: str, what: str) -> None:
+    """The agent is told when the video is ready (or failed), also when he closed the app while it was being made.
+    scheduled_for = now: the push-send function sends it within a minute."""
+    try:
+        now = datetime.now(timezone.utc).isoformat()
+        db.insert_ignore("notifications", {
+            "kind": "profile_ready", "title": title, "body": body, "url": f"/share/{player['id']}",
+            "dedupe_key": f"profile:{player['id']}:{what}:{now}", "player_id": player["id"], "agent_id": player.get("agent_id"),
+            "audience": player.get("kind") or "mine", "scheduled_for": now, "payload": {"status": what}}, "agent_id,dedupe_key")
+    except Exception as e:  # the video itself is what matters
+        print("notify failed:", e)
 
 
 if __name__ == "__main__":

@@ -120,6 +120,14 @@ def menu_leagues(page_html: str, season_id: int) -> dict[str, dict[str, list[tup
     return out
 
 
+def league_team_ids(games_html: str) -> list[tuple[int, str]]:
+    """(IFA team id, name) of every team in a league: the id is that age group's own team page on the site."""
+    m = re.search(r'id="[^"]*ddlTeams"[^>]*>(.*?)</select>', games_html, re.S)
+    if not m:
+        return []
+    return [(int(v), H.unescape(t).strip()) for v, t in re.findall(r'<option[^>]*value="(\d+)"[^>]*>([^<]*)</option>', m.group(1)) if int(v) > 0]
+
+
 def league_teams(games_html: str) -> list[str]:
     m = re.search(r'id="[^"]*ddlTeams"[^>]*>(.*?)</select>', games_html, re.S)
     if not m:
