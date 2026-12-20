@@ -159,7 +159,14 @@ class Alerts:
     # while the streak goes on, the same alert is updated to the number of games in a row (and pushed again).
     def two_missed(self) -> None:
         for p in self.players:
-            rows = self.db.select("game_players", f"player_id=eq.{p['id']}&select=status,minutes,games!inner(id,game_date,status,site_note)&games.status=eq.final")
+            rows = self.db.select("game_players", f"player_id=eq.{p['id']}&select=status,minutes,games!inner(id,game_date,status,site_note,details_complete)&games.status=eq.final")
+            # a false alert from before the site's late substitutions: the game where the "streak" began shows he played
+            played = {r["games"]["id"] for r in rows if r["status"] in ("starter", "sub_in", "played") and (r.get("minutes") or r["status"] == "played")}
+            for n in self.db.select("notifications", f"agent_id=eq.{p['agent_id']}&dedupe_key=like.dnp:{p['id']}:*&select=id,dedupe_key"):
+                if int(n["dedupe_key"].rsplit(":", 1)[1]) in played:
+                    self.db.delete("notifications", f"id=eq.{n['id']}")
+            # only games whose details are complete (the site may add the substitutions hours after the score)
+            rows = [r for r in rows if r["games"].get("details_complete")]
             rows = [r for r in rows if not not_played(r["games"])]  # a cancelled game is not a game he missed
             rows = [r for r in rows if game_after_added(p, r["games"]["game_date"])]  # only games since the agent added him
             rows = sorted(rows, key=lambda r: r["games"]["game_date"], reverse=True)

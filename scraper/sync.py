@@ -331,7 +331,19 @@ class Sync:
             played_out = self.now >= end
             complete = played_out and (has_moves or self.now >= end + timedelta(hours=12))
         else:
-            complete = bool(played_out and g.has_lineups)
+            # the site often publishes the score first and the substitutions hours later (19/12: score at 13:46,
+            # subs at 19:50). A report written before that says "לא שותף" / full minutes wrongly. So the game is
+            # complete only once our team's substitutions are in, or 12 hours after kick-off (a game without subs).
+            ko_dt = (datetime.combine(g.game_date, datetime.strptime(g.kickoff, "%H:%M").time(), self.now.tzinfo)
+                     if g.kickoff else datetime.combine(g.game_date, datetime.max.time(), self.now.tzinfo))
+            late = self.now >= ko_dt + timedelta(hours=12)
+            our_side = "home" if team_id == g.home_team_id else "guest" if team_id == g.away_team_id else None
+            if our_side is None and team_players:
+                nm = (team_players[0].get("team_name") or "").strip()
+                our_side = "home" if nm and nm == (g.home_team or "").strip() else "guest" if nm and nm == (g.away_team or "").strip() else None
+            side_moves = {x.side for x in g.players if any(k in ("sub_in", "sub_out") for k, _ in x.events)}
+            subs_in = (our_side in side_moves) if our_side else has_moves
+            complete = bool(played_out and g.has_lineups and (subs_in or late))
         status = "final" if played_out else ("live" if g.home_score is not None else "scheduled")
         # (line-ups may have been entered before the game) hours after kick-off there is not a single goal, card or
         # substitution, and the score is the 0:0 the site shows before a game starts: the game most likely did not
@@ -489,17 +501,32 @@ class Sync:
         if ours is None:  # children league: the site publishes no result
             extra = f" · ⚽ {goals} שערים" if goals > 1 else (" · ⚽ שער" if goals == 1 else "")
             mins_txt = "" if status_p in ("played", "not_in_squad", "bench") else f" · {mins} דק'"
-            self.notify("report", f"📊 דוח משחק · {p['name']}{extra}",
-                        f"{league} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role}{mins_txt}{extra} · ללא תוצאה (ליגת ילדים)",
-                        f"report:{gid}:{p['id']}", p, f"/g/{gid}", {"result": None, "ifa_game_id": gid})
+            self.report_or_fix(p, f"📊 דוח משחק · {p['name']}{extra}",
+                               f"{league} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role}{mins_txt}{extra} · ללא תוצאה (ליגת ילדים)",
+                               f"report:{gid}:{p['id']}", f"/g/{gid}", {"result": None, "ifa_game_id": gid})
             return
         res = "ניצחון" if ours > theirs else "הפסד" if ours < theirs else "תיקו"
         extra = f" · ⚽ {goals} שערים" if goals > 1 else (" · ⚽ שער" if goals == 1 else "")
         cards = (" · 🟨" if gprow["yellow_cards"] else "") + (" · 🟥" if gprow["red_cards"] else "")
-        self.notify("report", f"📊 דוח משחק · {p['name']} · {res} {ours}:{theirs}{extra}",
-                    f"{league} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role} · {mins} דק'{extra}{cards}",
-                    f"report:{gid}:{p['id']}", p, f"/g/{gid}",
-                    {"result": res, "ours": ours, "theirs": theirs, "ifa_game_id": gid})
+        self.report_or_fix(p, f"📊 דוח משחק · {p['name']} · {res} {ours}:{theirs}{extra}",
+                           f"{league} · {team} נגד {opp} ({'בית' if home else 'חוץ'}, {g.venue}) · {role} · {mins} דק'{extra}{cards}",
+                           f"report:{gid}:{p['id']}", f"/g/{gid}",
+                           {"result": res, "ours": ours, "theirs": theirs, "ifa_game_id": gid})
+
+    def report_or_fix(self, p, title, body, key, url, payload) -> None:
+        """A game report; if one went out already and the site changed the facts since (late substitutions, a
+        corrected minute), the same alert is corrected and sent again, marked as updated."""
+        if not self.initialized:
+            return
+        old = self.db.select("notifications", f"agent_id=eq.{p['agent_id']}&dedupe_key=eq.{key}&select=id,body")
+        if not old:
+            self.notify("report", title, body, key, p, url, payload)
+            return
+        if old[0]["body"] != body:
+            self.db.update("notifications", f"id=eq.{old[0]['id']}", {
+                "title": title.replace("📊 דוח משחק", "📊 דוח משחק (עודכן)", 1), "body": body, "payload": payload,
+                "read_at": None, "sent_at": None, "created_at": datetime.utcnow().isoformat() + "+00:00"})
+            self.new_notifications += 1
 
     def check_coach(self, team_id: int, coach: str, g: ifa.GameDetails, status: str) -> None:
         if not coach or status == "scheduled" or "*" in coach:  # the site hides some names as *****
