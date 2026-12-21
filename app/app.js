@@ -2562,7 +2562,11 @@ function clashNotice(force, newId) {
     <div class="cbox-list">${pairs.map((p) => `<div class="cpair"><div class="cpair-h">${dl(p.a)} · ${gapText(p.d)}</div>${gl(p.a)}${gl(p.b)}</div>`).join('')}</div>
     <div class="cbox-p muted">בלוח הם מסומנים בפס צהוב. כדאי להשאיר אחד ולהסיר את השני ב־✕.</div>
     ${force || newId ? '' : '<label class="cbox-mute"><input type="checkbox" data-mute> לא להציג שוב על המשחקים האלה</label>'}
-    ${onBoard ? '<button class="btn" data-close>הבנתי</button>' : '<div class="cbox-btns"><button class="btn" data-goboard>ללוח שלי</button><button class="btn2" data-close>הבנתי</button></div>'}`);
+    ${newId ? '<div class="cbox-btns"><button class="btn" data-goboard>ללוח שלי</button><button class="btn2" data-undo>בטל בחירה</button></div>'
+      : onBoard ? '<button class="btn" data-close>הבנתי</button>' : '<div class="cbox-btns"><button class="btn" data-goboard>ללוח שלי</button><button class="btn2" data-close>הבנתי</button></div>'}`);
+  /* "בטל בחירה": the game just picked comes off the board again */
+  const un = md.querySelector('[data-undo]');
+  if (un) un.onclick = async () => { md.remove(); S.myGames.delete(newId); render(); await sb.from('my_games').delete().eq('game_id', newId); toast('הבחירה בוטלה – המשחק הוסר מהלוח שלך'); };
   md.classList.add('mcenter');
   const mute = () => { if (md.querySelector('[data-mute]')?.checked) { try { localStorage.setItem('sf-clash-ok', key); } catch { /* private mode */ } } };
   md.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', mute));
