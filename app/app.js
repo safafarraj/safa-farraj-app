@@ -378,17 +378,15 @@ const hasMinutesCommit = (p) => (S.contractsAll || []).some((c) => c.player_id =
 /* a player who plays an age group up all the time (his team is older) or in most of his games this season:
    a yellow note beside him, so no agent misses it */
 function upInfo(p) {
+  /* he is placed in his own (lower) age group but in his last games he also plays an age group up */
   const mine = p.age_group, i = AGE_ORDER.indexOf(mine); if (i < 0) return null;
-  const team = ageOfText(p.league_name);
-  if (team && AGE_ORDER.indexOf(team) >= 0 && AGE_ORDER.indexOf(team) < i) return { age: team, text: `משחק בקביעות בשנתון מעל: בקבוצת ${team} (לפי שנת הלידה הוא ${mine})` };
   const apps = (S.gp || []).filter((x) => x.player_id === p.id && (x.minutes > 0 || x.status === 'played'))
-    .map((x) => (S.games || []).find((g) => g.id === x.game_id)).filter((g) => g && g.season_id === p.current_season_id);
+    .map((x) => (S.games || []).find((g) => g.id === x.game_id)).filter((g) => g && g.season_id === p.current_season_id)
+    .sort((a, b) => (b.game_date || '').localeCompare(a.game_date || '')).slice(0, 6);
   const up = apps.map((g) => ageOfText(g.competition_name)).filter((a) => a && AGE_ORDER.indexOf(a) >= 0 && AGE_ORDER.indexOf(a) < i);
-  if (apps.length >= 3 && up.length * 2 >= apps.length) {
-    const top = Object.entries(up.reduce((m, a) => ((m[a] = (m[a] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1])[0][0];
-    return { age: top, text: `משחק ברוב המשחקים בשנתון מעל: ${up.length} מתוך ${apps.length} משחקים ב${top} (לפי שנת הלידה הוא ${mine})` };
-  }
-  return null;
+  if (up.length < 2) return null;
+  const top = Object.entries(up.reduce((m, a) => ((m[a] = (m[a] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1])[0][0];
+  return { age: top, text: `משחק ${up.length * 5 >= apps.length * 2 ? 'בקביעות' : 'לפעמים'} גם בשנתון מעל (${top}): ${up.length} מתוך ${apps.length} המשחקים האחרונים` };
 }
 const upNote = (p, small) => { const u = upInfo(p); return u ? `<span class="upnote${small ? ' sm' : ''}">⬆️ ${esc(u.text)}</span>` : ''; };
 const playedUp = (p, g) => { const a = ageOfText(g.competition_name), mine = p.age_group || ageOfText(p.league_name);

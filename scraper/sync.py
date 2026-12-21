@@ -41,6 +41,37 @@ def birth_year(p: dict):
     return int(b) if b.isdigit() else None
 
 
+AGES = ["בוגרים", "נוער", "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'", "ילדים טרום א'"]
+
+
+def recent_apps(db, ids: list) -> dict:
+    """player id -> age groups of the games he actually played this season, newest first."""
+    out: dict = {}
+    if not ids:
+        return out
+    rows = db.select("game_players", f"player_id=in.({','.join(map(str, ids))})&select=player_id,minutes,status,"
+                                     f"games!inner(competition_name,game_date,season_id)&games.season_id=eq.{SEASON_ID}")
+    for r in sorted(rows, key=lambda r: r["games"]["game_date"] or "", reverse=True):
+        if (r.get("minutes") or 0) > 0 or r.get("status") == "played":
+            a = age_group(r["games"].get("competition_name") or "")
+            if a:
+                out.setdefault(r["player_id"], []).append(a)
+    return out
+
+
+def placed_age(p: dict, apps: list, today: date | None = None):
+    """Where the player belongs now. By year of birth – unless at least two thirds of his last 6 games were an age group
+    up (he plays there regularly): then that one. If he plays both, the lower one (by birth); the app notes the other."""
+    born = age_by_birth(birth_year(p), today)
+    if not born:
+        return age_group(p.get("league_name") or "")
+    last = apps[:6]
+    up = [a for a in last if a in AGES and AGES.index(a) < AGES.index(born)]
+    if len(last) >= 3 and len(up) * 3 >= len(last) * 2:
+        return max(set(up), key=up.count)
+    return born
+
+
 def age_group(league: str):
     lg = (league or "").replace("ילד.טר.", "ילדים טרום ").replace("ילד.", "ילדים ").replace("נער.", "נערים ")
     for key in ("נערים א", "נערים ב", "נערים ג", "ילדים טרום א", "ילדים א", "ילדים ב", "ילדים ג", "נוער", "בוגרים"):
@@ -58,9 +89,10 @@ class Sync:
         self.now = ifa.now_il()
         self.initialized = bool(self.db.get_state("initialized", False))
         self.players = active_players(self.db)
-        # the age group follows the year of birth (and moves up by itself when a new season starts in July)
+        # the age group: where he plays now (see placed_age); it moves up by itself when a new season starts in July
+        apps = recent_apps(self.db, [p["id"] for p in self.players])
         for p in self.players:
-            want = age_by_birth(birth_year(p), self.now.date())
+            want = placed_age(p, apps.get(p["id"], []), self.now.date())
             if want and want != p.get("age_group"):
                 self.db.update("players", f"id=eq.{p['id']}", {"age_group": want})
                 p["age_group"] = want
@@ -167,8 +199,8 @@ class Sync:
                                  "ifa_league_id": league_id}, "ifa_team_id,season_id", returning=False)
         lg = prof.league_name or ""
         # by year of birth (the player page's league may be an older age group he played in once)
-        out["age_group"] = age_by_birth(birth_year({"birth_date": getattr(prof, "birth_date", None), "birth_month_year": getattr(prof, "birth_month_year", None)})
-                                        or birth_year(p)) or age_group(lg)
+        out["age_group"] = placed_age({**p, "league_name": lg, "birth_month_year": getattr(prof, "birth_month_year", None) or p.get("birth_month_year")},
+                                      recent_apps(self.db, [p["id"]]).get(p["id"], [])) or age_group(lg)
         return out
 
     # ------------------------------------------------------------------
