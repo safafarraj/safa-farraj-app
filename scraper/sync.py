@@ -26,6 +26,21 @@ def log(msg: str) -> None:
     print(f"[{ifa.now_il():%H:%M:%S}] {msg}", flush=True)
 
 
+def age_by_birth(birth_year: int | None, today: date | None = None):
+    """The IFA age group by year of birth, for the season under way (it starts in July): age = season start year - birth year."""
+    if not birth_year:
+        return None
+    t = today or date.today()
+    a = (t.year if t.month >= 7 else t.year - 1) - birth_year
+    return {11: "ילדים ג'", 12: "ילדים ב'", 13: "ילדים א'", 14: "נערים ג'", 15: "נערים ב'", 16: "נערים א'", 17: "נוער", 18: "נוער"}.get(a) \
+        or ("בוגרים" if a >= 19 else "ילדים טרום א'" if a == 10 else None)
+
+
+def birth_year(p: dict):
+    b = str(p.get("birth_date") or "")[:4] or str(p.get("birth_month_year") or "")[-4:]
+    return int(b) if b.isdigit() else None
+
+
 def age_group(league: str):
     lg = (league or "").replace("ילד.טר.", "ילדים טרום ").replace("ילד.", "ילדים ").replace("נער.", "נערים ")
     for key in ("נערים א", "נערים ב", "נערים ג", "ילדים טרום א", "ילדים א", "ילדים ב", "ילדים ג", "נוער", "בוגרים"):
@@ -43,6 +58,12 @@ class Sync:
         self.now = ifa.now_il()
         self.initialized = bool(self.db.get_state("initialized", False))
         self.players = active_players(self.db)
+        # the age group follows the year of birth (and moves up by itself when a new season starts in July)
+        for p in self.players:
+            want = age_by_birth(birth_year(p), self.now.date())
+            if want and want != p.get("age_group"):
+                self.db.update("players", f"id=eq.{p['id']}", {"age_group": want})
+                p["age_group"] = want
         self.leagues = {l["ifa_league_id"]: l for l in self.db.select("leagues", f"season_id=eq.{SEASON_ID}&select=*")}
         self.teams = {t["ifa_team_id"]: t for t in self.db.select("teams", f"season_id=eq.{SEASON_ID}&select=*")}
         self.new_notifications = 0
@@ -145,7 +166,9 @@ class Sync:
         self.db.upsert("teams", {"ifa_team_id": team_id, "season_id": SEASON_ID, "name": prof.team_name,
                                  "ifa_league_id": league_id}, "ifa_team_id,season_id", returning=False)
         lg = prof.league_name or ""
-        out["age_group"] = age_group(lg)
+        # by year of birth (the player page's league may be an older age group he played in once)
+        out["age_group"] = age_by_birth(birth_year({"birth_date": getattr(prof, "birth_date", None), "birth_month_year": getattr(prof, "birth_month_year", None)})
+                                        or birth_year(p)) or age_group(lg)
         return out
 
     # ------------------------------------------------------------------

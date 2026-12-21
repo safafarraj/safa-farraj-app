@@ -375,6 +375,22 @@ const AGE_ORDER = ['בוגרים', 'נוער', "נערים א'", "נערים ב'
 const ageOfText = (t) => { t = String(t || '').replace(/[׳’]/g, "'"); return AGE_ORDER.find((a) => t.includes(a)) || (/נוער/.test(t) ? 'נוער' : null); };
 // a player with a minutes commitment in a current contract (the contracts in his page)
 const hasMinutesCommit = (p) => (S.contractsAll || []).some((c) => c.player_id === p.id && c.minutes_commitment_pct != null && +c.minutes_commitment_pct > 0 && (!c.end_date || c.end_date >= todayIso()));
+/* a player who plays an age group up all the time (his team is older) or in most of his games this season:
+   a yellow note beside him, so no agent misses it */
+function upInfo(p) {
+  const mine = p.age_group, i = AGE_ORDER.indexOf(mine); if (i < 0) return null;
+  const team = ageOfText(p.league_name);
+  if (team && AGE_ORDER.indexOf(team) >= 0 && AGE_ORDER.indexOf(team) < i) return { age: team, text: `משחק בקביעות בשנתון מעל: בקבוצת ${team} (לפי שנת הלידה הוא ${mine})` };
+  const apps = (S.gp || []).filter((x) => x.player_id === p.id && (x.minutes > 0 || x.status === 'played'))
+    .map((x) => (S.games || []).find((g) => g.id === x.game_id)).filter((g) => g && g.season_id === p.current_season_id);
+  const up = apps.map((g) => ageOfText(g.competition_name)).filter((a) => a && AGE_ORDER.indexOf(a) >= 0 && AGE_ORDER.indexOf(a) < i);
+  if (apps.length >= 3 && up.length * 2 >= apps.length) {
+    const top = Object.entries(up.reduce((m, a) => ((m[a] = (m[a] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1])[0][0];
+    return { age: top, text: `משחק ברוב המשחקים בשנתון מעל: ${up.length} מתוך ${apps.length} משחקים ב${top} (לפי שנת הלידה הוא ${mine})` };
+  }
+  return null;
+}
+const upNote = (p, small) => { const u = upInfo(p); return u ? `<span class="upnote${small ? ' sm' : ''}">⬆️ ${esc(u.text)}</span>` : ''; };
 const playedUp = (p, g) => { const a = ageOfText(g.competition_name), mine = p.age_group || ageOfText(p.league_name);
   return !!(playedFor(p, g) && a && mine && AGE_ORDER.indexOf(a) < AGE_ORDER.indexOf(mine)) && a; };
 function perspective(p, g) {
@@ -973,7 +989,8 @@ function playerCard(p) {
       <span style="font-size:17px;font-weight:800" class="ell">${esc(p.name)}</span>
       <span class="muted ell" style="font-size:13px">${esc(p.team_name || '')}</span>
       <span class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</span>
-      ${posLine(p) ? `<span class="ell" style="font-size:12px;color:var(--lime)">${esc(posLine(p))}</span>` : ''}</span>
+      ${posLine(p) ? `<span class="ell" style="font-size:12px;color:var(--lime)">${esc(posLine(p))}</span>` : ''}
+      ${upNote(p, true)}</span>
     <span style="display:flex;align-items:center;gap:8px;flex-shrink:0">
       <span class="num" style="font-size:44px;color:var(--lime)">${esc(p.shirt_number || '')}</span>
       ${teamCrest(p, 46, 3)}</span>
@@ -987,6 +1004,7 @@ route(/^\/tracked$/, () => {
       <button data-act="quick" data-id="${p.id}" style="border:0;padding:0;background:none"><img class="photo" src="${photoSrc(p.photo_url)}" alt="פרטים מהירים" style="width:100%;height:130px;border-radius:14px"></button>
       <div style="font-weight:800;overflow-wrap:anywhere">${esc(p.name)}</div><div class="muted" style="font-size:12px;overflow-wrap:anywhere">${esc(p.team_name || '')} · ${esc(p.league_name || '')}</div>
       ${posLine(p) ? `<div style="font-size:12px;color:var(--lime);overflow-wrap:anywhere">${esc(posLine(p))}</div>` : ''}
+      ${upNote(p, true)}
       <button class="btn2" data-go="#/player/${p.id}/info" style="height:38px;font-size:13px">פרטי השחקן</button>
       <button class="btn2" data-act="toMine" data-id="${p.id}" style="height:38px;font-size:13px;border-color:var(--lime);color:var(--lime)">⬆️ לשחקנים שלי</button>
       <button data-act="untrack" data-id="${p.id}" style="border:0;background:none;color:#FF7A7A;font-size:12.5px;padding:4px 0;cursor:pointer">🗑️ הסרה מהמעקב</button></div>`).join('')}</div>`
@@ -1114,6 +1132,7 @@ route(/^\/player\/(\d+)(?:\/(\w+))?$/, async (m) => {
         <div class="ell" style="font-size:14px;font-weight:600">${esc(p.team_name || '')}</div>
         <div class="muted ell" style="font-size:12px">${esc(p.league_name || '')}</div></div>
     </div>
+    ${upNote(p)}
     <button class="htile" data-go="#/share/${p.id}" style="padding:10px 14px"><span class="htile-ic" style="width:38px;height:38px">📤</span><span style="flex:1;min-width:0"><b>פרופיל לשליחה</b><span class="htile-sub muted">הודעת וואטסאפ מוכנה למועדונים, עם היילייטס</span></span><span class="htile-go">←</span></button>
     ${p.kind === 'tracked' ? `<button class="btn2" data-act="toMine" data-id="${p.id}" style="border-color:var(--lime);color:var(--lime)">⬆️ העברה לשחקנים שלי</button>
       <button class="btn2" data-act="untrack" data-id="${p.id}" style="border-color:rgba(255,90,90,.55);color:#FF7A7A">🗑️ הסרה מהשחקנים במעקב</button>` : ''}
