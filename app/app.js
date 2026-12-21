@@ -2548,23 +2548,25 @@ function myClashPairs() {
   for (const [id, list] of cl) for (const c of list) if (id < c.g.id) pairs.push({ a: mine.find((g) => g.id === id), b: c.g, d: c.d });
   return pairs.sort((x, y) => (x.a.game_date + kickMin(x.a)).localeCompare(y.a.game_date + kickMin(y.a)));
 }
-function clashNotice(force) {
-  const pairs = myClashPairs(); if (!pairs.length) return;
+function clashNotice(force, newId) {
+  /* newId: a game just added that clashes – only its pairs, once, right then */
+  const pairs = myClashPairs().filter((p) => !newId || p.a.id === newId || p.b.id === newId); if (!pairs.length) return;
+  const onBoard = /aud=my/.test(location.hash);
   const key = pairs.map((p) => p.a.id + '-' + p.b.id).join(','); let seen = '';
   try { seen = localStorage.getItem('sf-clash-ok') || ''; } catch { /* private mode */ }
-  if (!force && seen === key) return;
+  if (!force && !newId && seen === key) return;
   const dl = (g) => `${new Date(g.game_date + 'T12:00').toLocaleDateString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric' })}`;
   const gl = (g) => `<div class="cpair-g"><b dir="ltr">${(g.kickoff_time || '').slice(0, 5)}</b> ${esc(g.home_team)} – ${esc(g.away_team)}</div>`;
   const md = modal(`<div class="cbox-t">⚠️ לתשומת ליבך</div>
-    <div class="cbox-p">יש בלוח שלך משחקים חופפים (עד שעה ורבע הפרש), קשה להגיע לשניהם:</div>
+    <div class="cbox-p">${newId ? 'המשחק שבחרת חופף למשחק שכבר שריינת בלוח שלך (עד שעה ורבע הפרש), קשה להגיע לשניהם:' : 'יש בלוח שלך משחקים חופפים (עד שעה ורבע הפרש), קשה להגיע לשניהם:'}</div>
     <div class="cbox-list">${pairs.map((p) => `<div class="cpair"><div class="cpair-h">${dl(p.a)} · ${gapText(p.d)}</div>${gl(p.a)}${gl(p.b)}</div>`).join('')}</div>
     <div class="cbox-p muted">בלוח הם מסומנים בפס צהוב. כדאי להשאיר אחד ולהסיר את השני ב־✕.</div>
-    ${force ? '' : '<label class="cbox-mute"><input type="checkbox" data-mute> לא להציג שוב על המשחקים האלה</label>'}
-    <div class="cbox-btns"><button class="btn" data-goboard>ללוח שלי</button><button class="btn2" data-close>הבנתי</button></div>`);
+    ${force || newId ? '' : '<label class="cbox-mute"><input type="checkbox" data-mute> לא להציג שוב על המשחקים האלה</label>'}
+    ${onBoard ? '<button class="btn" data-close>הבנתי</button>' : '<div class="cbox-btns"><button class="btn" data-goboard>ללוח שלי</button><button class="btn2" data-close>הבנתי</button></div>'}`);
   md.classList.add('mcenter');
   const mute = () => { if (md.querySelector('[data-mute]')?.checked) { try { localStorage.setItem('sf-clash-ok', key); } catch { /* private mode */ } } };
   md.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', mute));
-  md.querySelector('[data-goboard]').onclick = () => { mute(); md.remove(); go('#/schedule?aud=my'); };
+  const gb = md.querySelector('[data-goboard]'); if (gb) gb.onclick = () => { mute(); md.remove(); go('#/schedule?aud=my'); };
 }
 actions.clashInfo = () => clashNotice(true);
 /* games of "הלוח שלי" on the same day whose kickoffs are 75 minutes apart or less: you can't be at both */
@@ -2592,8 +2594,7 @@ actions.myToggle = async (el) => {
   else {
     S.myGames.add(id); await sb.from('my_games').insert({ game_id: id, game_date: g.game_date, home_team: g.home_team, away_team: g.away_team });
     const mine = S.games.filter((x) => S.myGames.has(x.id) && x.game_date === g.game_date);
-    const c = (myClashes(mine).get(id) || [])[0];
-    if (c) toast(`⚠️ חופף ל־${c.g.home_team} – ${c.g.away_team} ב־${c.g.kickoff_time.slice(0, 5)} (${gapText(c.d)})`);
+    if ((myClashes(mine).get(id) || []).length) clashNotice(true, id);
   }
   render();
 };
@@ -5003,14 +5004,14 @@ async function render() {
   /* the same screen drawn again (an edit, a toggle, a save): stay where you were on the page */
   /* the same screen (also with another ?option – a month, a tab): redraw in place */
   const base = (x) => (x || '').split('?')[0];
-  const same = base(path) === base(lastRenderPath), y = window.scrollY; lastRenderPath = path;
+  const same = base(path) === base(lastRenderPath), y = window.scrollY, prevPath = lastRenderPath; lastRenderPath = path;
   for (const [re, fn] of routes) {
     const m = path.match(re);
     if (m) {
       morphNext = same;
       try { await fn(m); } catch (e) { console.error(e); } finally { morphNext = false; }
       if (!same) legalNotice(path);
-      if (!same && base(path) === '/schedule') clashNotice(false);
+      if (path !== prevPath && base(path) === '/schedule' && /aud=my/.test(path)) clashNotice(false);   // on entering "הלוח שלי"
       if (same && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); return;
     }
   }
