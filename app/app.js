@@ -954,9 +954,16 @@ actions.group = (el) => { S.ui.group = el.dataset.g; render(); };
 // "סלים עדוי (נערים ב')": the name with the player's age group, as in the day alerts
 const nameAge = (p) => `${esc(p.name)}${p.age_group ? ` <span style="font-weight:600;opacity:.75">(${esc(p.age_group)})</span>` : ''}`;
 // several players of the same age group: the age group once, after their names ("סלים עדוי, פואד סאלח (נערים ב')")
-const namesAge = (list) => { const groups = [];
-  for (const p of list) { const g = groups.find((x) => x.age === (p.age_group || '')); if (g) g.ps.push(p); else groups.push({ age: p.age_group || '', ps: [p] }); }
-  return groups.map((g) => g.ps.map((p) => esc(p.name)).join(', ') + (g.age ? ` <span style="font-weight:600;opacity:.75">(${esc(g.age)})</span>` : '')).join(', '); };
+/* players of the same team always side by side: one group per team (and age group), names then (age) once.
+   With game: the team is the side they play on; when our players are on both sides, the team is named too. */
+const namesAge = (list, game) => { const groups = [];
+  for (const p of list.filter((x, i) => list.findIndex((y) => y.id === x.id) === i)) {   // a game stored under both teams lists a player twice
+    const team = game ? (perspective(p, game).home ? game.home_team : game.away_team) : (p.team_name || ''), age = p.age_group || '';
+    const g = groups.find((x) => x.team === team && x.age === age); if (g) g.ps.push(p); else groups.push({ team, age, ps: [p] });
+  }
+  const sides = new Set(groups.map((g) => g.team)).size > 1 && !!game;
+  return groups.map((g) => { const tag = [sides && g.team, g.age].filter(Boolean).map(esc).join(', ');
+    return g.ps.map((p) => esc(p.name)).join(', ') + (tag ? ` <span style="font-weight:600;opacity:.75">(${tag})</span>` : ''); }).join(sides ? '<br>' : ' · '); };
 const posLine = (p) => [p.position, p.strong_foot && `רגל ${p.strong_foot}`].filter(Boolean).join(' · ');
 const EDIT_BTN = (p, style = '') => `<button class="pedit" data-act="editInfo" data-id="${p.id}" aria-label="עריכת פרטים" style="${style}">✏️</button>`;
 function playerCard(p) {
@@ -2484,7 +2491,7 @@ function todayScheduleView() {
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-go="#/game/${g.id}">
         <div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
-        <div class="schpl">${namesAge(gps)}</div>
+        <div class="schpl">${namesAge(gps, g)}</div>
         <div class="muted ell" style="font-size:11px">${esc(g.competition_name || (g.competition === 'cup' ? 'גביע' : 'ליגה'))} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
         ${badge[st] || ''}${g.site_note && st !== 'off' ? `<div style="font-size:11px;color:#F5C542">${esc(g.site_note)}</div>` : ''}
       </button>
@@ -2519,6 +2526,7 @@ function myScheduleView() {
     const lines = [];
     for (const p of ps) { const v = perspective(p, g), team = v.home ? g.home_team : g.away_team, key = [team, p.kind, p.age_group || ''].join('|');
       const e = lines.find((x) => x.key === key); if (e) e.ps.push(p); else lines.push({ key, team, kind: p.kind, age: p.age_group || '', ps: [p] }); }
+    lines.sort((a, b) => (a.team + a.age).localeCompare(b.team + b.age, 'he') || (a.kind === 'mine' ? -1 : 1));
     const label = (l) => `<b>${l.ps.map((p) => esc(p.name)).join(', ')}</b> <span style="font-weight:500">(${esc(l.team)}${l.age ? `, ${esc(l.age)}` : ''}, ${l.kind === 'tracked' ? 'מ' : 'ש'})</span>`;
     return `<div class="row" style="align-items:center;flex-wrap:wrap${cl.length ? ';background:rgba(255,204,0,.09);box-shadow:inset -4px 0 0 #FFCC00' : ''}">
       ${dateCol(g)}
@@ -3149,7 +3157,7 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
   const byGame = [];
   for (const x of weekend) { const e = byGame.find((y) => y.g.id === x.g.id || sameGame(y.g, x.g)); if (e) e.ps.push(x.p); else byGame.push({ g: x.g, ps: [x.p] }); }
   const row = ({ g, ps: gps }) => { const p = gps[0]; const v = perspective(p, g); const fin = g.status === 'final' && g.home_score != null;
-    const names = namesAge(gps);
+    const names = namesAge(gps, g);
     return `<button class="row" data-act="game" data-p="${p.id}" data-g="${g.id}" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0">
       ${dateCol(g)}
       <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
@@ -4354,7 +4362,7 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
       <button class="row" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;align-items:flex-start" data-act="game" data-p="${x.ps[0] ? x.ps[0].id : ''}" data-g="${x.g.id}">
         <div class="ctime">${x.g.kickoff_time && x.g.kickoff_time.slice(0, 5) !== '00:00' ? hhmm(x.g.kickoff_time) : '<span class="muted" style="font-size:10px">שעה טרם נקבעה</span>'}</div>
         <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">⚽ ${esc(x.g.home_team)} – ${esc(x.g.away_team)}</div>
-        <div class="ell" style="font-size:12px;margin-top:2px">${namesAge(x.ps)}</div>
+        <div style="font-size:12px;margin-top:2px">${namesAge(x.ps, x.g)}</div>
         <div class="muted ell" style="font-size:11px">${x.g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(x.g.venue || 'מגרש טרם נקבע')}</div></div></button>` })),
     ...evs.filter((x) => x.event_date === sel).map((x) => { const p = x.player_id && playerById(x.player_id); return { t: hhmm(x.start_time), html: `
       <button class="row" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;align-items:flex-start" data-act="calEdit" data-id="${x.id}">
