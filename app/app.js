@@ -2534,17 +2534,39 @@ function myScheduleView() {
   const nClash = clashes.size;
   shell('לוח משחקים', `<div class="stack">
     ${scheduleSeg('my')}
-    ${nClash ? `<div class="card clashkey">
-      <div class="clashkey-h">⚠️ ${nClash} משחקים בלוח שלך חופפים זה לזה</div>
-      <div class="clashkey-r"><span class="clashkey-sw"></span><span><b>מה זה הסימון הצהוב?</b> משחק שמסומן בפס צהוב חופף למשחק אחר באותו יום: שעת הפתיחה שלהם זהה, או שיש ביניהם עד שעה ורבע.</span></div>
-      <div class="clashkey-r"><span class="clashkey-ic">↓</span><span>מתחת לכל משחק כזה כתוב לאיזה משחק הוא חופף ומה ההפרש (לדוגמה "הפרש שעה").</span></div>
-      <div class="clashkey-r"><span class="clashkey-ic">✓</span><span>אי אפשר להגיע לשניהם: כדאי לבחור אחד ולהסיר את השני מהלוח ב־✕.</span></div>
-    </div>` : ''}
+    ${nClash ? `<button class="clashline" data-act="clashInfo">⚠️ ${nClash} משחקים חופפים בלוח שלך (בפס צהוב) · <u>מה זה?</u></button>` : ''}
     ${rows ? `<div class="card" style="overflow:hidden">${rows}</div>` : '<div class="card muted" style="padding:14px;font-size:14px;line-height:1.6">עדיין לא בחרת משחקים. בלשוניות "שחקנים שלי" ו"שחקנים במעקב" לוחצים על + ליד משחק כדי להוסיף אותו לכאן.</div>'}
     <div class="muted" style="font-size:12px">משחקים שעברו יורדים מהרשימה אוטומטית</div>
     <div style="font-size:13px;font-weight:700;color:#FFD400">ש = שחקן שלי · מ = שחקן במעקב</div>
   </div>`, { tab: 'schedule', src: true });
 }
+/* "לתשומת ליבך": the games of "הלוח שלי" that clash, in a window – on entering לוח משחקים, and from the line above the board */
+function myClashPairs() {
+  const today = new Date().toISOString().slice(0, 10);
+  const mine = (S.games || []).filter((g) => S.myGames?.has(g.id) && g.game_date >= today && g.status !== 'final');
+  const cl = myClashes(mine), pairs = [];
+  for (const [id, list] of cl) for (const c of list) if (id < c.g.id) pairs.push({ a: mine.find((g) => g.id === id), b: c.g, d: c.d });
+  return pairs.sort((x, y) => (x.a.game_date + kickMin(x.a)).localeCompare(y.a.game_date + kickMin(y.a)));
+}
+function clashNotice(force) {
+  const pairs = myClashPairs(); if (!pairs.length) return;
+  const key = pairs.map((p) => p.a.id + '-' + p.b.id).join(','); let seen = '';
+  try { seen = localStorage.getItem('sf-clash-ok') || ''; } catch { /* private mode */ }
+  if (!force && seen === key) return;
+  const dl = (g) => `${new Date(g.game_date + 'T12:00').toLocaleDateString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric' })}`;
+  const gl = (g) => `<div class="cpair-g"><b dir="ltr">${(g.kickoff_time || '').slice(0, 5)}</b> ${esc(g.home_team)} – ${esc(g.away_team)}</div>`;
+  const md = modal(`<div class="num" style="font-size:22px">⚠️ לתשומת ליבך</div>
+    <div style="font-size:14px;line-height:1.6">בלוח שלך יש משחקים שחופפים זה לזה: באותה שעה, או עד שעה ורבע הפרש. קשה להגיע לשניהם.</div>
+    ${pairs.map((p) => `<div class="cpair"><div class="cpair-h">${dl(p.a)} · ${gapText(p.d)}</div>${gl(p.a)}${gl(p.b)}</div>`).join('')}
+    <div class="muted" style="font-size:13px;line-height:1.55">בלוח הם מסומנים בפס צהוב. כדאי לבחור משחק אחד ולהסיר את השני ב־✕.</div>
+    ${force ? '' : '<label class="legal-ok" style="font-size:13px"><input type="checkbox" data-mute> לא להציג שוב על המשחקים האלה</label>'}
+    <button class="btn" data-goboard>לצפייה בלוח שלי</button>
+    <button class="btn2" data-close>הבנתי</button>`);
+  const mute = () => { if (md.querySelector('[data-mute]')?.checked) { try { localStorage.setItem('sf-clash-ok', key); } catch { /* private mode */ } } };
+  md.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', mute));
+  md.querySelector('[data-goboard]').onclick = () => { mute(); md.remove(); go('#/schedule?aud=my'); };
+}
+actions.clashInfo = () => clashNotice(true);
 /* games of "הלוח שלי" on the same day whose kickoffs are 75 minutes apart or less: you can't be at both */
 const CLASH_MIN = 75;
 /* "הפרש 45 דקות" / "הפרש שעה" / "הפרש שעה ורבע" / "באותה שעה" */
@@ -2867,9 +2889,24 @@ route(/^\/openings$/, () => {
     <button class="btn" data-act="editOpening" data-age="${esc(age)}" data-lvl="${esc(lvl)}">+ הוספת דרוש · ${esc(lvlLabel(lvl))} ${esc(age)}</button>
     ${active.length ? openTable(active) : `<div class="card muted" style="padding:14px;font-size:14px">אין כרגע דרושים פתוחים ב${esc(lvlLabel(lvl))} ${esc(age)}.</div>`}
     ${archived.length ? `<details><summary class="muted" style="padding:6px 2px;cursor:pointer;font-size:13.5px">🗂️ ארכיון: נחתם / לא רלוונטי · ${archived.length}</summary><div style="margin-top:8px">${openTable(archived)}</div></details>` : ''}
-    <div class="muted" style="font-size:12px;line-height:1.6">לחיצה על שם המועדון ↗: דף הקבוצה באתר ההתאחדות (בשנתון של הדרוש) · לחיצה על איש הקשר: חיוג, וואטסאפ או שליחת פרופיל · 🎯 השחקנים שלך שמתאימים · 📤 למי נשלח ומתי · סטטוס: לכל תפקיד בנפרד · ✏️ עריכה · 🗑️ מחיקה</div>
+    <button class="helpbtn" data-act="openHelp">ℹ️ איך עובדים עם הדרושים?</button>
   </div>`, { tab: 'openings' });
 });
+/* what every part of an opening's row does: icon, then one plain sentence */
+actions.openHelp = () => {
+  const row = (ic, t, d) => `<div class="guide-r"><span class="guide-ic">${ic}</span><div><b>${t}</b><div class="guide-d">${d}</div></div></div>`;
+  modal(`<div class="num" style="font-size:22px">ℹ️ איך עובדים עם הדרושים</div>
+    <div class="guide">
+      ${row('➕', 'הוספת דרוש', 'בוחרים שכבת גיל וליגה למעלה ולוחצים "+ הוספת דרוש". את הקבוצה בוחרים מהרשימה, בלי להקליד.')}
+      ${row('↗', 'שם המועדון', 'פותח את דף הקבוצה באתר ההתאחדות, בשנתון של הדרוש.')}
+      ${row('👤', 'איש הקשר', 'לחיצה על השם: חיוג, וואטסאפ או שליחת פרופיל של שחקן.')}
+      ${row('🎯', 'שחקנים מתאימים', 'השחקנים שלך מאותה שכבת גיל שמתאימים לתפקיד. המספר ליד הסמל אומר כמה.')}
+      ${row('🟢', 'סטטוס', 'לכל תפקיד בנפרד: פתוח, נשלח, בשיחות, נחתם. בפנים רואים לאילו שחקנים שלחת ומתי, ואפשר לסמן שחקן ששלחת מחוץ לאפליקציה.')}
+      ${row('✏️', 'עריכה', 'שינוי פרטי הדרוש: תפקידים, איש קשר, הערות.')}
+      ${row('🗑️', 'מחיקה', 'מוחקת את הדרוש. דרוש שנחתם או שכבר לא רלוונטי עובר לארכיון למטה.')}
+    </div>
+    <button class="btn" data-close>הבנתי</button>`);
+};
 actions.opStatus = (el) => {
   const o = S.openings.find((x) => x.id === +el.dataset.id); if (!o) return;
   const units = openUnits(o), cur = Object.fromEntries(units.map((u) => [u, unitStatus(o, u)]));
@@ -4973,6 +5010,7 @@ async function render() {
       morphNext = same;
       try { await fn(m); } catch (e) { console.error(e); } finally { morphNext = false; }
       if (!same) legalNotice(path);
+      if (!same && base(path) === '/schedule') clashNotice(false);
       if (same && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); return;
     }
   }

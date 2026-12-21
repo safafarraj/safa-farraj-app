@@ -479,11 +479,14 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .cico{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:none;display:grid;place-items:center;font-size:14px;text-decoration:none;color:inherit;cursor:pointer;padding:0}
 .cico-del{border:0;width:24px;font-size:13px;opacity:.75}
 
-/* "הלוח שלי": what the yellow overlap marking means */
-.clashkey{padding:12px 14px;border-color:rgba(255,204,0,.5);background:rgba(255,204,0,.07);display:flex;flex-direction:column;gap:8px}
-.clashkey-h{font-weight:800;font-size:14.5px;color:#FFD84D}
-.clashkey-r{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.55}
-.clashkey-sw{flex:none;width:22px;height:18px;margin-top:2px;border-radius:4px;background:rgba(255,204,0,.14);box-shadow:inset -4px 0 0 #FFCC00}
-.clashkey-ic{flex:none;width:22px;text-align:center;font-weight:800;color:#FFD84D}
 .wsname{color:#FFD84D;font-weight:800}
 .hlnote{background:rgba(255,204,0,.12);border:1px solid rgba(255,204,0,.45);color:#FFE27A;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.55;font-weight:600}
+.clashline{width:100%;text-align:right;background:rgba(255,204,0,.09);border:1px solid rgba(255,204,0,.45);color:#FFD84D;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:700}
+.cpair{border:1px solid rgba(255,204,0,.4);background:rgba(255,204,0,.07);border-radius:12px;padding:9px 12px;display:flex;flex-direction:column;gap:4px;box-shadow:inset -4px 0 0 #FFCC00}
+.cpair-h{font-size:12.5px;font-weight:800;color:#FFD84D}
+.cpair-g{font-size:13.5px;line-height:1.45}
+.helpbtn{align-self:center;background:none;border:1px solid var(--line,rgba(255,255,255,.15));color:var(--txt,#fff);border-radius:999px;padding:8px 16px;font-size:13.5px;font-weight:700}
+.guide{display:flex;flex-direction:column;gap:10px}
+.guide-r{display:flex;gap:12px;align-items:flex-start}
+.guide-ic{flex:none;width:30px;height:30px;border-radius:9px;background:rgba(200,240,60,.12);display:grid;place-items:center;font-size:15px;color:var(--lime);font-weight:800}
+.guide-d{font-size:13px;line-height:1.5;opacity:.85}
