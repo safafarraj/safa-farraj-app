@@ -60,16 +60,18 @@ def recent_apps(db, ids: list) -> dict:
 
 
 def placed_age(p: dict, apps: list, today: date | None = None):
-    """Where the player belongs now. By year of birth – unless at least two thirds of his last 6 games were an age group
-    up (he plays there regularly): then that one. If he plays both, the lower one (by birth); the app notes the other."""
+    """Where the player is placed: his own age group (by year of birth) as long as he plays in it this season, or
+    started the season in it. Only a player who this season played only in an older age group is placed there.
+    (The schedule marks his games with an older age group in yellow.)"""
     born = age_by_birth(birth_year(p), today)
     if not born:
         return age_group(p.get("league_name") or "")
-    last = apps[:6]
-    up = [a for a in last if a in AGES and AGES.index(a) < AGES.index(born)]
-    if len(last) >= 3 and len(up) * 3 >= len(last) * 2:
-        return max(set(up), key=up.count)
-    return born
+    if not apps:
+        return born
+    if any(a in AGES and AGES.index(a) >= AGES.index(born) for a in apps):
+        return born
+    up = [a for a in apps if a in AGES]
+    return max(set(up), key=up.count) if up else born
 
 
 def age_group(league: str):

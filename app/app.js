@@ -386,7 +386,7 @@ function upInfo(p) {
   const up = apps.map((g) => ageOfText(g.competition_name)).filter((a) => a && AGE_ORDER.indexOf(a) >= 0 && AGE_ORDER.indexOf(a) < i);
   if (up.length < 2) return null;
   const top = Object.entries(up.reduce((m, a) => ((m[a] = (m[a] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1])[0][0];
-  return { age: top, text: `משחק ${up.length * 5 >= apps.length * 2 ? 'בקביעות' : 'לפעמים'} גם בשנתון מעל (${top}): ${up.length} מתוך ${apps.length} המשחקים האחרונים` };
+  return { age: top, text: `משחק ${up.length * 5 >= apps.length * 2 ? 'בקביעות' : 'לפעמים'} גם עם שנתון מעל (${top}): ${up.length} מתוך ${apps.length} המשחקים האחרונים` };
 }
 const upNote = (p, small) => { const u = upInfo(p); return u ? `<span class="upnote${small ? ' sm' : ''}">⬆️ ${esc(u.text)}</span>` : ''; };
 const playedUp = (p, g) => { const a = ageOfText(g.competition_name), mine = p.age_group || ageOfText(p.league_name);
@@ -977,7 +977,15 @@ const namesAge = (list, game) => { const groups = [];
   }
   const sides = new Set(groups.map((g) => g.team)).size > 1 && !!game;
   return groups.map((g) => { const tag = [sides && g.team, g.age].filter(Boolean).map(esc).join(', ');
-    return g.ps.map((p) => esc(p.name)).join(', ') + (tag ? ` <span style="font-weight:600;opacity:.75">(${tag})</span>` : ''); }).join(sides ? '<br>' : ' · '); };
+    const up = game && upGame(g.ps[0], game);
+    return g.ps.map((p) => esc(p.name)).join(', ') + (tag ? ` <span style="font-weight:600;opacity:.75">(${tag})</span>` : '')
+      + (up ? ` <span class="uptag">⬆️ משחק עם שנתון מעל (${esc(up)})</span>` : ''); }).join(sides ? '<br>' : ' · '); };
+/* the game is of an older age group than the player's own (he plays with the year above) -> that age group */
+function upGame(p, g) {
+  const mine = p && p.age_group, i = AGE_ORDER.indexOf(mine); if (i < 0) return '';
+  const a = ageOfText(g.competition_name) || (perspective(p, g) && ageOfText(p.league_name));
+  return a && AGE_ORDER.indexOf(a) >= 0 && AGE_ORDER.indexOf(a) < i ? a : '';
+}
 const posLine = (p) => [p.position, p.strong_foot && `רגל ${p.strong_foot}`].filter(Boolean).join(' · ');
 const EDIT_BTN = (p, style = '') => `<button class="pedit" data-act="editInfo" data-id="${p.id}" aria-label="עריכת פרטים" style="${style}">✏️</button>`;
 function playerCard(p) {
@@ -2544,7 +2552,8 @@ function myScheduleView() {
     for (const p of ps) { const v = perspective(p, g), team = v.home ? g.home_team : g.away_team, key = [team, p.kind, p.age_group || ''].join('|');
       const e = lines.find((x) => x.key === key); if (e) e.ps.push(p); else lines.push({ key, team, kind: p.kind, age: p.age_group || '', ps: [p] }); }
     lines.sort((a, b) => (a.team + a.age).localeCompare(b.team + b.age, 'he') || (a.kind === 'mine' ? -1 : 1));
-    const label = (l) => `<b>${l.ps.map((p) => esc(p.name)).join(', ')}</b> <span style="font-weight:500">(${esc(l.team)}${l.age ? `, ${esc(l.age)}` : ''}, ${l.kind === 'tracked' ? 'מ' : 'ש'})</span>`;
+    const label = (l) => { const up = upGame(l.ps[0], g);
+      return `<b>${l.ps.map((p) => esc(p.name)).join(', ')}</b> <span style="font-weight:500">(${esc(l.team)}${l.age ? `, ${esc(l.age)}` : ''}, ${l.kind === 'tracked' ? 'מ' : 'ש'})</span>${up ? ` <span class="uptag">⬆️ משחק עם שנתון מעל (${esc(up)})</span>` : ''}`; };
     return `<div class="row" style="align-items:center;flex-wrap:wrap${cl.length ? ';background:rgba(255,204,0,.09);box-shadow:inset -4px 0 0 #FFCC00' : ''}">
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-act="game" data-p="${p0 ? p0.id : ''}" data-g="${g.id}">
