@@ -978,8 +978,11 @@ const namesAge = (list, game) => { const groups = [];
   const sides = new Set(groups.map((g) => g.team)).size > 1 && !!game;
   return groups.map((g) => { const tag = [sides && g.team, g.age].filter(Boolean).map(esc).join(', ');
     const up = game && upGame(g.ps[0], game);
-    return g.ps.map((p) => esc(p.name)).join(', ') + (tag ? ` <span style="font-weight:600;opacity:.75">(${tag})</span>` : '')
-      + (up ? ` <span class="uptag">⬆️ משחק עם שנתון מעל (${esc(up)})</span>` : ''); }).join(sides ? '<br>' : ' · '); };
+    const one = g.ps.length === 1, also = (p) => (!up && game ? alsoUpTag(p) : '');
+    return g.ps.map((p) => esc(p.name) + (one ? '' : also(p))).join(', ') + (tag ? ` <span style="font-weight:600;opacity:.75">(${tag})</span>` : '')
+      + (one ? also(g.ps[0]) : '') + (up ? ` <span class="uptag">⬆️ משחק עם שנתון מעל (${esc(up)})</span>` : ''); }).join(sides ? '<br>' : ' · '); };
+/* in the schedule, beside a player who also plays with the year above (in his recent games), on every game of his */
+const alsoUpTag = (p) => { const u = upInfo(p); return u ? ` <span class="uptag">⬆️ משחק גם עם שנתון מעל (${esc(u.age)})</span>` : ''; };
 /* the game is of an older age group than the player's own (he plays with the year above) -> that age group */
 function upGame(p, g) {
   const mine = p && p.age_group, i = AGE_ORDER.indexOf(mine); if (i < 0) return '';
@@ -2553,7 +2556,7 @@ function myScheduleView() {
       const e = lines.find((x) => x.key === key); if (e) e.ps.push(p); else lines.push({ key, team, kind: p.kind, age: p.age_group || '', ps: [p] }); }
     lines.sort((a, b) => (a.team + a.age).localeCompare(b.team + b.age, 'he') || (a.kind === 'mine' ? -1 : 1));
     const label = (l) => { const up = upGame(l.ps[0], g);
-      return `<b>${l.ps.map((p) => esc(p.name)).join(', ')}</b> <span style="font-weight:500">(${esc(l.team)}${l.age ? `, ${esc(l.age)}` : ''}, ${l.kind === 'tracked' ? 'מ' : 'ש'})</span>${up ? ` <span class="uptag">⬆️ משחק עם שנתון מעל (${esc(up)})</span>` : ''}`; };
+      return `<b>${l.ps.map((p) => esc(p.name) + (up ? '' : alsoUpTag(p))).join(', ')}</b> <span style="font-weight:500">(${esc(l.team)}${l.age ? `, ${esc(l.age)}` : ''}, ${l.kind === 'tracked' ? 'מ' : 'ש'})</span>${up ? ` <span class="uptag">⬆️ משחק עם שנתון מעל (${esc(up)})</span>` : ''}`; };
     return `<div class="row" style="align-items:center;flex-wrap:wrap${cl.length ? ';background:rgba(255,204,0,.09);box-shadow:inset -4px 0 0 #FFCC00' : ''}">
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-act="game" data-p="${p0 ? p0.id : ''}" data-g="${g.id}">
