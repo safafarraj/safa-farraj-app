@@ -482,11 +482,21 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 .wsname{color:#FFD84D;font-weight:800}
 .hlnote{background:rgba(255,204,0,.12);border:1px solid rgba(255,204,0,.45);color:#FFE27A;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.55;font-weight:600}
 .clashline{width:100%;text-align:right;background:rgba(255,204,0,.09);border:1px solid rgba(255,204,0,.45);color:#FFD84D;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:700}
-.cpair{border:1px solid rgba(255,204,0,.4);background:rgba(255,204,0,.07);border-radius:12px;padding:9px 12px;display:flex;flex-direction:column;gap:4px;box-shadow:inset -4px 0 0 #FFCC00}
-.cpair-h{font-size:12.5px;font-weight:800;color:#FFD84D}
-.cpair-g{font-size:13.5px;line-height:1.45}
-.helpbtn{align-self:center;background:none;border:1px solid var(--line,rgba(255,255,255,.15));color:var(--txt,#fff);border-radius:999px;padding:8px 16px;font-size:13.5px;font-weight:700}
 .guide{display:flex;flex-direction:column;gap:10px}
 .guide-r{display:flex;gap:12px;align-items:flex-start}
 .guide-ic{flex:none;width:30px;height:30px;border-radius:9px;background:rgba(200,240,60,.12);display:grid;place-items:center;font-size:15px;color:var(--lime);font-weight:800}
 .guide-d{font-size:13px;line-height:1.5;opacity:.85}
+/* דרושים: the key, always in reach next to the assistant */
+.helpfix{position:fixed;left:86px;bottom:calc(86px + var(--safe-bottom));z-index:7;height:44px;padding:0 16px;border-radius:999px;border:1px solid rgba(200,240,60,.55);background:var(--surface);color:var(--lime);font-size:14px;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+/* a small window in the middle of the screen ("לתשומת ליבך") */
+.modal-bg.mcenter{align-items:center;padding:24px}
+.mcenter .modal{border-radius:18px;max-width:340px;max-height:80vh;padding:16px 16px 14px;gap:9px;border-color:rgba(255,204,0,.45)}
+.cbox-t{font-size:17px;font-weight:800;color:#FFD84D;padding-inline-end:34px}
+.cbox-p{font-size:13px;line-height:1.5}
+.cbox-list{display:flex;flex-direction:column;gap:6px}
+.cpair{border-radius:10px;padding:7px 10px;background:rgba(255,204,0,.08);box-shadow:inset -3px 0 0 #FFCC00;display:flex;flex-direction:column;gap:2px}
+.cpair-h{font-size:12px;font-weight:800;color:#FFD84D}
+.cpair-g{font-size:12.5px;line-height:1.4}
+.cbox-mute{display:flex;gap:8px;align-items:center;font-size:12.5px;opacity:.85}
+.cbox-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cbox-btns .btn,.cbox-btns .btn2{padding:10px;font-size:14px;margin:0}

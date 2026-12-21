@@ -2555,13 +2555,13 @@ function clashNotice(force) {
   if (!force && seen === key) return;
   const dl = (g) => `${new Date(g.game_date + 'T12:00').toLocaleDateString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric' })}`;
   const gl = (g) => `<div class="cpair-g"><b dir="ltr">${(g.kickoff_time || '').slice(0, 5)}</b> ${esc(g.home_team)} – ${esc(g.away_team)}</div>`;
-  const md = modal(`<div class="num" style="font-size:22px">⚠️ לתשומת ליבך</div>
-    <div style="font-size:14px;line-height:1.6">בלוח שלך יש משחקים שחופפים זה לזה: באותה שעה, או עד שעה ורבע הפרש. קשה להגיע לשניהם.</div>
-    ${pairs.map((p) => `<div class="cpair"><div class="cpair-h">${dl(p.a)} · ${gapText(p.d)}</div>${gl(p.a)}${gl(p.b)}</div>`).join('')}
-    <div class="muted" style="font-size:13px;line-height:1.55">בלוח הם מסומנים בפס צהוב. כדאי לבחור משחק אחד ולהסיר את השני ב־✕.</div>
-    ${force ? '' : '<label class="legal-ok" style="font-size:13px"><input type="checkbox" data-mute> לא להציג שוב על המשחקים האלה</label>'}
-    <button class="btn" data-goboard>לצפייה בלוח שלי</button>
-    <button class="btn2" data-close>הבנתי</button>`);
+  const md = modal(`<div class="cbox-t">⚠️ לתשומת ליבך</div>
+    <div class="cbox-p">יש בלוח שלך משחקים חופפים (עד שעה ורבע הפרש), קשה להגיע לשניהם:</div>
+    <div class="cbox-list">${pairs.map((p) => `<div class="cpair"><div class="cpair-h">${dl(p.a)} · ${gapText(p.d)}</div>${gl(p.a)}${gl(p.b)}</div>`).join('')}</div>
+    <div class="cbox-p muted">בלוח הם מסומנים בפס צהוב. כדאי להשאיר אחד ולהסיר את השני ב־✕.</div>
+    ${force ? '' : '<label class="cbox-mute"><input type="checkbox" data-mute> לא להציג שוב על המשחקים האלה</label>'}
+    <div class="cbox-btns"><button class="btn" data-goboard>ללוח שלי</button><button class="btn2" data-close>הבנתי</button></div>`);
+  md.classList.add('mcenter');
   const mute = () => { if (md.querySelector('[data-mute]')?.checked) { try { localStorage.setItem('sf-clash-ok', key); } catch { /* private mode */ } } };
   md.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', mute));
   md.querySelector('[data-goboard]').onclick = () => { mute(); md.remove(); go('#/schedule?aud=my'); };
@@ -2889,7 +2889,7 @@ route(/^\/openings$/, () => {
     <button class="btn" data-act="editOpening" data-age="${esc(age)}" data-lvl="${esc(lvl)}">+ הוספת דרוש · ${esc(lvlLabel(lvl))} ${esc(age)}</button>
     ${active.length ? openTable(active) : `<div class="card muted" style="padding:14px;font-size:14px">אין כרגע דרושים פתוחים ב${esc(lvlLabel(lvl))} ${esc(age)}.</div>`}
     ${archived.length ? `<details><summary class="muted" style="padding:6px 2px;cursor:pointer;font-size:13.5px">🗂️ ארכיון: נחתם / לא רלוונטי · ${archived.length}</summary><div style="margin-top:8px">${openTable(archived)}</div></details>` : ''}
-    <button class="helpbtn" data-act="openHelp">ℹ️ איך עובדים עם הדרושים?</button>
+    <button class="helpfix" data-act="openHelp" aria-label="מקרא: מה כל סימן בדרושים">ℹ️ מקרא</button>
   </div>`, { tab: 'openings' });
 });
 /* what every part of an opening's row does: icon, then one plain sentence */
