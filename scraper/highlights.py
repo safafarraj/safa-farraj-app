@@ -54,6 +54,26 @@ def probe_size(path: str) -> tuple[int, int]:
         return 0, 0
 
 
+def probe_dur(path: str) -> float:
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", path], capture_output=True, text=True)
+    try:
+        return max(0.0, float(r.stdout.strip()))
+    except ValueError:
+        return 0.0
+
+
+# storage takes a file of up to 50MB (Supabase's limit, free plan): the video is made to fit, whatever the clips
+LIMIT = 50 * 1024 * 1024
+BUDGET = 46 * 1024 * 1024   # room for the mp4 container and the encoder overshooting a little
+
+
+def kbps_for(seconds: float, budget: int = BUDGET) -> int:
+    """The video bitrate that keeps that many seconds inside the budget: at most 2500k (sharp on a phone), at least 450k."""
+    if seconds <= 0:
+        return 2500
+    return int(max(450, min(2500, budget * 8 / seconds / 1000 * 0.93)))
+
+
 def ff(*args: str) -> None:
     r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], capture_output=True, text=True)
     if r.returncode:
@@ -186,8 +206,12 @@ def main(pid: int) -> None:
         fc = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,eq=brightness=-0.10[bg];"
               f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos[fg];"
               f"[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={FPS},format=yuv420p,setsar=1[v]")
-        # sharp on a phone, light enough to open fast from a WhatsApp link (≈2.5 Mbit/s at most)
-        enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-maxrate", "2500k", "-bufsize", "5000k", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an"]
+        # sharp on a phone, light enough to open fast from a WhatsApp link (≈2.5 Mbit/s at most) – and, with many or long
+        # clips, a lower ceiling so the whole video stays under the 50MB storage limit
+        total = 3.6 + sum(probe_dur(src) for _, src, _, _ in srcs) + 1.4 * len({group_of(c.get("action_type")) for c, *_ in srcs})
+        kb = kbps_for(total)
+        print(f"length {total:.0f}s -> up to {kb}k")
+        enc = ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-maxrate", f"{kb}k", "-bufsize", f"{kb * 2}k", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an"]
         ff("-loop", "1", "-t", "3.6", "-i", intro_png, "-vf", f"fps={FPS},format=yuv420p,fade=t=in:st=0:d=0.4,fade=t=out:st=3.2:d=0.4", *enc, parts[0])
         ok = 0
         current = None
@@ -214,8 +238,19 @@ def main(pid: int) -> None:
         final = os.path.join(tmp, "highlights.mp4")
         ff("-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", "-movflags", "+faststart", final)
         size = os.path.getsize(final)
-        if size > 50 * 1024 * 1024:
-            raise RuntimeError("הסרטון גדול מ-50MB – כדאי להעלות פחות או קצרים יותר")
+        # still too big (the encoder overshot): squeeze the joined video to a bitrate that fits, up to 3 times
+        for attempt in range(3):
+            if size <= LIMIT:
+                break
+            dur = probe_dur(final) or total
+            kb = kbps_for(dur, int(BUDGET * (0.9 - 0.12 * attempt)))
+            print(f"{size / 1e6:.1f} MB is over the limit -> again at {kb}k")
+            small = os.path.join(tmp, f"small{attempt}.mp4")
+            ff("-i", final, "-c:v", "libx264", "-preset", "medium", "-b:v", f"{kb}k", "-maxrate", f"{kb}k", "-bufsize", f"{kb * 2}k",
+               "-profile:v", "high", "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", small)
+            final, size = small, os.path.getsize(small)
+        if size > LIMIT:
+            raise RuntimeError("הסרטון ארוך מדי גם אחרי הקטנה – כדאי לבחור פחות קטעים")
         name = f"{prof['token']}.mp4"
         db.upload("highlights", name, open(final, "rb").read(), "video/mp4")
         db.update("player_profiles", f"player_id=eq.{pid}", {
