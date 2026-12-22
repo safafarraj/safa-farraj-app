@@ -90,10 +90,10 @@ def main():
     found = 0
     for i, item in enumerate(queue):
         base, names = item["base"], item["names"]
-        if any(known.get(c) for c in item["cands"]):
+        if any(known.get(c) for c in item["cands"]) or item.get("skip"):
             continue
         for c in dict.fromkeys([item["cands"][0], item["cands"][-1]]):
-            if c in known:          # searched before, nothing
+            if c in known and not os.environ.get("RETRY"):   # searched before, nothing
                 continue
             try:
                 hit = find(c, base)

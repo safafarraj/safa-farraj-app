@@ -11,6 +11,10 @@ on:
         description: "also search 'X (כדורגל)'"
         required: false
         default: ""
+      retry:
+        description: "search again where nothing was found"
+        required: false
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -26,6 +30,7 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           QUEUE: ${{ inputs.queue }}
           THOROUGH: ${{ inputs.thorough }}
+          RETRY: ${{ inputs.retry }}
         run: |
           [[ "$QUEUE" =~ ^scraper/data/[a-z_]+\.json$ ]] || exit 1
           python -m scraper.crests_bulk
