@@ -16,6 +16,7 @@ const ABBR: Record<string, string> = {
   'ק"ש': "קרית שמונה", 'ב"ש': "באר שבע", 'ת"א': "תל אביב", 'פ"ת': "פתח תקווה", 'ר"ג': "רמת גן",
   'ראשל"צ': "ראשון לציון", 'ק"ג': "קרית גת", 'ק"א': "קרית אתא", 'ק"ב': "קרית ביאליק", 'ק"מ': "קרית מוצקין",
   'ק"י': "קרית ים", 'נ"צ': "נס ציונה", 'מ"א': "מעלה אדומים", 'כ"ס': "כפר סבא", 'ה"ש': "הוד השרון", 'ר"ה': "רמת השרון",
+  "י-ם": "ירושלים", 'י"ם': "ירושלים",
 };
 // club names as the agent types them -> a clean name
 export function cleanClub(s: string): string {
@@ -67,6 +68,10 @@ async function infoboxImage(title: string): Promise<{ url: string; title: string
 async function findCrest(club: string): Promise<{ url: string; title: string } | null> {
   const name = cleanClub(club);
   const core = coreWords(club);
+  // a club named "הפועל X" / "בני X" / "מכבי X" is only that page: same prefix right before the same word, in that order
+  // ("בני רעננה" is not "הפועל רעננה", "הפועל חיפה רובי" is not "הפועל רובי שפירא חיפה")
+  const words = norm(name).split(" ");
+  const lead = PREFIX.has(words[0]) && words[1] ? `${words[0]} ${words[1]}` : "";
   const seen = new Set<string>();
   for (const q of [`${name} כדורגל`, name]) {
     const s = await wiki({ action: "query", list: "search", srsearch: q, srlimit: "6", srnamespace: "0" });
@@ -76,6 +81,7 @@ async function findCrest(club: string): Promise<{ url: string; title: string } |
       seen.add(t);
       const nt = norm(t);
       if (!core.every((w) => nt.includes(w))) continue;
+      if (lead && !(" " + nt + " ").includes(" " + lead + " ")) continue;
       const img = await infoboxImage(t);
       if (img) return img;
     }

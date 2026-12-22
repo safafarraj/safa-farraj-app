@@ -181,7 +181,7 @@ function clubGroups(list) {
     .map(([k, cs]) => [k, cs.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'))]);
 }
 // same normalisation as the club-crest server function
-const CLUB_ABBR = { 'ק"ש': 'קרית שמונה', 'ב"ש': 'באר שבע', 'ת"א': 'תל אביב', 'פ"ת': 'פתח תקווה', 'ר"ג': 'רמת גן', 'ראשל"צ': 'ראשון לציון', 'ק"ג': 'קרית גת', 'ק"א': 'קרית אתא', 'ק"ב': 'קרית ביאליק', 'ק"מ': 'קרית מוצקין', 'ק"י': 'קרית ים', 'נ"צ': 'נס ציונה', 'מ"א': 'מעלה אדומים', 'כ"ס': 'כפר סבא', 'ה"ש': 'הוד השרון', 'ר"ה': 'רמת השרון' };
+const CLUB_ABBR = { 'ק"ש': 'קרית שמונה', 'ב"ש': 'באר שבע', 'ת"א': 'תל אביב', 'פ"ת': 'פתח תקווה', 'ר"ג': 'רמת גן', 'ראשל"צ': 'ראשון לציון', 'ק"ג': 'קרית גת', 'ק"א': 'קרית אתא', 'ק"ב': 'קרית ביאליק', 'ק"מ': 'קרית מוצקין', 'ק"י': 'קרית ים', 'נ"צ': 'נס ציונה', 'מ"א': 'מעלה אדומים', 'כ"ס': 'כפר סבא', 'ה"ש': 'הוד השרון', 'ר"ה': 'רמת השרון', 'י-ם': 'ירושלים', 'י"ם': 'ירושלים' };
 function clubKey(s) {
   s = (s || '').replace(/[״“”]/g, '"').replace(/[׳’]/g, "'").replace(/\s+/g, ' ').trim();
   s = s.replace(/"?צו פיוס"?/g, ' ');
@@ -190,7 +190,7 @@ function clubKey(s) {
   s = s.replace(/(^|\s)(מ\.ס\.|מ\.כ\.|מ\.כדורגל|מועדון ספורט|מועדון כדורגל|F\.?C\.?)(?=\s|$)/g, ' ');
   return s.replace(/קריית/g, 'קרית').replace(/\s+/g, ' ').trim().replace(/["'.\-–]/g, '').replace(/\s+/g, ' ').trim();
 }
-const hasStaticCrest = (club) => CLUB_CRESTS.some(([re]) => re.test(club || ''));
+const hasStaticCrest = (club) => CLUB_CRESTS.some(([re]) => re.test(club || '') || re.test(clubKey(club)));
 // look a club's crest up on the internet (once per club); returns true when something new was found
 async function ensureCrest(club) {
   if (!club || hasStaticCrest(club)) return false;
@@ -213,7 +213,7 @@ async function ensureAllCrests() {
 // a team's crest: the saved crest of that team, otherwise its club's crest by name (static or found on Wikipedia).
 // IFA team names carry extras ("מכבי הרצליה ליאור אסולין", "הפועל חיפה 1 ניר") – the club is the start of the name.
 function clubCrestUrl(name) {
-  const hit = CLUB_CRESTS.find(([re]) => re.test(name || ''));
+  const hit = CLUB_CRESTS.find(([re]) => re.test(name || '') || re.test(clubKey(name)));
   if (hit) return crestUrl(hit[1]);
   const k = clubKey(name), web = S.clubCrests || {};
   if (web[k]) return web[k];
