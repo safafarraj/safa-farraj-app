@@ -83,6 +83,10 @@ async function findCrest(club: string): Promise<{ url: string; title: string } |
       const nt = norm(t);
       if (!core.every((w) => nt.includes(w))) continue;
       if (lead && !(" " + nt + " ").includes(" " + lead + " ")) continue;
+      // the page's club name (no "(כדורגל)", no "מועדון ספורט") must be the start of this club's name
+      const tk = keyOf(t.replace(/\([^)]*\)/g, " ").replace(/(^|\s)(מועדון ספורט|מועדון כדורגל)(?=\s|$)/g, " "));
+      const ck = keyOf(club);
+      if (!tk || !(ck === tk || ck.startsWith(tk + " "))) continue;
       const img = await infoboxImage(t);
       if (img) return img;
     }
