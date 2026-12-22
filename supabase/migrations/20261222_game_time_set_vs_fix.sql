@@ -24,8 +24,7 @@ begin
     elsif new.status <> 'scheduled' then
       return null;
     elsif old.kickoff_time is null and new.kickoff_time is not null and new.game_date is not null then
-      what := 'set'; why := 'נקבע ליום ' || days[extract(dow from new.game_date)::int + 1] || ' ' || to_char(new.game_date, 'DD/MM')
-        || ' בשעה ' || to_char(new.kickoff_time, 'HH24:MI');
+      what := 'set'; why := 'נקבעה ' || to_char(new.game_date, 'DD/MM') || ' ' || to_char(new.kickoff_time, 'HH24:MI');   -- (not shown: the title says it)
     elsif old.kickoff_time is not null and new.kickoff_time is null then
       what := 'date'; why := 'השעה שנקבעה (' || to_char(old.kickoff_time, 'HH24:MI') || ') הוסרה באתר ההתאחדות – תיקבע שעה חדשה';
     elsif old.kickoff_time is not null and (new.kickoff_time is distinct from old.kickoff_time or new.game_date is distinct from old.game_date) then
@@ -53,8 +52,9 @@ begin
     values (r.agent_id, 'game_change', r.aud, r.pid,
       case what when 'cancel' then '❌ ביטול / דחיית משחק' when 'unclear' then '⚠️ ייתכן שהמשחק לא התקיים'
         when 'set' then '⏰ נקבעה שעת משחק' else '📅 שינוי מועד משחק' end,
-      g.home_team || ' – ' || g.away_team || coalesce(' (' || age || ')', '') || ' · ' || to_char(case when what in ('set', 'date') then g.game_date else o.game_date end, 'DD/MM')
-        || coalesce(' · ' || to_char(g.kickoff_time, 'HH24:MI'), '') || E'\n' || why || E'\n' || r.names,
+      g.home_team || ' – ' || g.away_team || coalesce(' (' || age || ')', '') || E'\n'
+        || (select 'יום ' || days[extract(dow from d)::int + 1] || ' ' || to_char(d, 'DD/MM') from (select case when what in ('set', 'date') then g.game_date else o.game_date end d) x)
+        || coalesce(' · שעה ' || to_char(g.kickoff_time, 'HH24:MI'), '') || case when what = 'set' then '' else E'\n' || why end || E'\n' || r.names,
       '/game/' || g.id, 'game_change:' || coalesce(g.ifa_game_id::text, g.id::text) || ':' || r.aud || ':' || what || ':' || md5(why),
       now(), jsonb_build_object('game', g.id, 'what', what))
     on conflict (agent_id, dedupe_key) do nothing;
