@@ -659,7 +659,10 @@ class Sync:
         # from an hour before kick-off until the game is over: every run (every 5 minutes) read the team's schedule
         # page too – a cancellation / postponement / new time often shows only there ("מבוטלת"), not on the game page
         window_teams = self.teams_in_game_window()
-        if self.full or self._older_than("last_schedule", timedelta(hours=1 if game_day else 6)):
+        # every team's schedule (where kick-off times are set and changed): every half hour from Wednesday to Saturday,
+        # when the weekend's times are set; every two hours on the other days (a little under, so a run is never skipped)
+        busy = self.now.weekday() in (2, 3, 4, 5)   # Wed, Thu, Fri, Sat (Israel time)
+        if self.full or self._older_than("last_schedule", timedelta(minutes=25 if busy else 115)):
             teams = {(p["ifa_team_id"], p.get("ifa_league_id")) for p in self.players if p.get("ifa_team_id")}
             for team_id, league_id in teams:
                 self.sync_team(team_id, league_id)
