@@ -15,12 +15,16 @@ on:
         description: "search again where nothing was found"
         required: false
         default: ""
+      part:
+        description: "k/n: one of n parallel parts"
+        required: false
+        default: ""
 permissions:
   contents: read
 jobs:
   crests:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,6 +35,7 @@ jobs:
           QUEUE: ${{ inputs.queue }}
           THOROUGH: ${{ inputs.thorough }}
           RETRY: ${{ inputs.retry }}
+          PART: ${{ inputs.part }}
         run: |
           [[ "$QUEUE" =~ ^scraper/data/[a-z_]+\.json$ ]] || exit 1
           python -m scraper.crests_bulk

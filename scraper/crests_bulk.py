@@ -86,6 +86,10 @@ def find(cand: str, base: str):
 def main():
     db = DB()
     queue = json.load(open(os.environ.get("QUEUE") or "scraper/data/crest_queue.json", encoding="utf-8"))
+    part = os.environ.get("PART") or ""            # "k/n": only every n-th club, from the k-th (parallel runs)
+    if re.fullmatch(r"\d+/\d+", part):
+        k, n = map(int, part.split("/"))
+        queue = queue[k::n]
     known = {r["key"]: r.get("image_url") for r in db.select("club_crests", "select=key,image_url")}
     found = 0
     for i, item in enumerate(queue):
