@@ -8,6 +8,7 @@ never to "הפועל עירוני עראבה". A candidate searched with no resu
 Usage: python -m scraper.crests_bulk
 """
 import json
+import os
 import re
 import time
 
@@ -62,25 +63,29 @@ def infobox_image(title: str):
 
 def find(cand: str, base: str):
     seen = set()
-    for q in (f"{cand} כדורגל",):
+    for q in ((f"{cand} (כדורגל)", f"{cand} כדורגל") if os.environ.get("THOROUGH") else (f"{cand} כדורגל",)):
         for hit in (wiki(action="query", list="search", srsearch=q, srlimit="6", srnamespace="0").get("query") or {}).get("search", []):
             t = hit["title"]
             if t in seen:
                 continue
             seen.add(t)
+            # a page of another sport / the women's team ("(כדוריד)", "(כדורגל חופים)", "(כדורגל נשים)") is not the club
+            par = re.findall(r"\(([^)]*)\)", t)
+            if any(x.strip() != "כדורגל" for x in par):
+                continue
             tk = title_key(t)
-            # the page's club name must be the start of this club's name, whole words
-            if not tk or not (base == tk or base.startswith(tk + " ")) or len(tk.split()) < min(2, len(base.split())):
+            # the page's club name must be the start of the name searched, whole words
+            if not tk or not (cand == tk or cand.startswith(tk + " ")) or len(tk.split()) < min(2, len(base.split())):
                 continue
             img = infobox_image(t)
             if img:
-                return img
+                return img[0], img[1], tk
     return None
 
 
 def main():
     db = DB()
-    queue = json.load(open("scraper/data/crest_queue.json", encoding="utf-8"))
+    queue = json.load(open(os.environ.get("QUEUE") or "scraper/data/crest_queue.json", encoding="utf-8"))
     known = {r["key"]: r.get("image_url") for r in db.select("club_crests", "select=key,image_url")}
     found = 0
     for i, item in enumerate(queue):
@@ -94,8 +99,10 @@ def main():
                 hit = find(c, base)
             except Exception as e:
                 print("error", c, e); time.sleep(3); continue
-            row = {"key": c, "club": names[0][:80], "image_url": hit[0] if hit else None, "page_title": hit[1] if hit else None}
+            # found: stored under the club's own name as the page has it ("מכבי נתניה"), so every team of it gets it
+            row = {"key": hit[2] if hit else c, "club": names[0][:80], "image_url": hit[0] if hit else None, "page_title": hit[1] if hit else None}
             db.upsert("club_crests", row, "key", returning=False)
+            known[row["key"]] = row["image_url"]
             known[c] = row["image_url"]
             if hit:
                 found += 1

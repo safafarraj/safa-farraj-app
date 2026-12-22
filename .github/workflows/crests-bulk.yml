@@ -2,6 +2,15 @@ name: Crests bulk
 # one-off: crests from Hebrew Wikipedia for every club in the pick lists that has none (scraper/data/crest_queue.json)
 on:
   workflow_dispatch:
+    inputs:
+      queue:
+        description: "queue file"
+        required: false
+        default: "scraper/data/crest_queue.json"
+      thorough:
+        description: "also search 'X (כדורגל)'"
+        required: false
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -15,4 +24,8 @@ jobs:
       - run: pip install -q -r scraper/requirements.txt
       - env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: python -m scraper.crests_bulk
+          QUEUE: ${{ inputs.queue }}
+          THOROUGH: ${{ inputs.thorough }}
+        run: |
+          [[ "$QUEUE" =~ ^scraper/data/[a-z_]+\.json$ ]] || exit 1
+          python -m scraper.crests_bulk
