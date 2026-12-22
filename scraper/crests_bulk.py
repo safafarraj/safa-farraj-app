@@ -62,7 +62,7 @@ def infobox_image(title: str):
 
 def find(cand: str, base: str):
     seen = set()
-    for q in (f"{cand} כדורגל", cand):
+    for q in (f"{cand} כדורגל",):
         for hit in (wiki(action="query", list="search", srsearch=q, srlimit="6", srnamespace="0").get("query") or {}).get("search", []):
             t = hit["title"]
             if t in seen:
@@ -75,7 +75,6 @@ def find(cand: str, base: str):
             img = infobox_image(t)
             if img:
                 return img
-            time.sleep(0.2)
     return None
 
 
@@ -88,7 +87,7 @@ def main():
         base, names = item["base"], item["names"]
         if any(known.get(c) for c in item["cands"]):
             continue
-        for c in item["cands"]:
+        for c in dict.fromkeys([item["cands"][0], item["cands"][-1]]):
             if c in known:          # searched before, nothing
                 continue
             try:
@@ -102,7 +101,6 @@ def main():
                 found += 1
                 print(f"FOUND {base} -> {hit[1]}")
                 break
-            time.sleep(0.3)
         if i % 50 == 0:
             print(f"... {i}/{len(queue)} · found {found}")
     print(f"done · found {found} of {len(queue)}")
