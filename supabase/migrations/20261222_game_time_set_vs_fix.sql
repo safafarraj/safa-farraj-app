@@ -5,7 +5,7 @@
 --   still no time, only the placeholder date moved      -> no alert
 create or replace function public.notify_game_change() returns trigger
 language plpgsql security definer set search_path to 'public' as $function$
-declare g games; o games; what text; why text; today date := (now() at time zone 'Asia/Jerusalem')::date; r record;
+declare g games; o games; what text; why text; today date := (now() at time zone 'Asia/Jerusalem')::date; r record; age text;
   days text[] := array['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 begin
   if tg_op = 'DELETE' then g := old; o := old; else g := new; o := old; end if;
@@ -42,13 +42,18 @@ begin
     update notifications n set sent_at = now(), scheduled_for = now() + interval '50 years'
      where n.sent_at is null and n.kind in ('pregame', 'game_end') and n.payload->'game_ids' @> to_jsonb(array[g.id]);
   end if;
+  -- the age group of the game (נערים ב', ילדים א'...), beside the teams: from the game, the team's league list, or the player's league
+  age := coalesce(substring(g.competition_name from '(נוער|נערים [אבג]''|ילדים [אבג]''|ילדים טרום א'')'),
+    (select e.age from league_teams_extra e where e.team_id = any(g.team_ids) order by e.season_id desc limit 1),
+    (select substring(p.league_name from '(נוער|נערים [אבג]''|ילדים [אבג]''|ילדים טרום א'')') from players p
+      where p.active and p.ifa_team_id = any(g.team_ids) and p.league_name is not null limit 1));
   for r in select p.agent_id, p.kind aud, string_agg(p.name, ', ' order by p.name) names, min(p.id) pid
            from players p where p.active and p.ifa_team_id = any(g.team_ids) group by p.agent_id, p.kind loop
     insert into notifications (agent_id, kind, audience, player_id, title, body, url, dedupe_key, scheduled_for, payload)
     values (r.agent_id, 'game_change', r.aud, r.pid,
       case what when 'cancel' then '❌ ביטול / דחיית משחק' when 'unclear' then '⚠️ ייתכן שהמשחק לא התקיים'
         when 'set' then '⏰ נקבעה שעת משחק' else '📅 שינוי מועד משחק' end,
-      g.home_team || ' – ' || g.away_team || ' · ' || to_char(case when what in ('set', 'date') then g.game_date else o.game_date end, 'DD/MM')
+      g.home_team || ' – ' || g.away_team || coalesce(' (' || age || ')', '') || ' · ' || to_char(case when what in ('set', 'date') then g.game_date else o.game_date end, 'DD/MM')
         || coalesce(' · ' || to_char(g.kickoff_time, 'HH24:MI'), '') || E'\n' || why || E'\n' || r.names,
       '/game/' || g.id, 'game_change:' || coalesce(g.ifa_game_id::text, g.id::text) || ':' || r.aud || ':' || what || ':' || md5(why),
       now(), jsonb_build_object('game', g.id, 'what', what))
