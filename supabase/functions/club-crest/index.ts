@@ -80,6 +80,8 @@ async function findCrest(club: string): Promise<{ url: string; title: string } |
       const t: string = hit.title;
       if (seen.has(t)) continue;
       seen.add(t);
+      // a page of another sport / the women's team ("(כדוריד)", "(כדורגל חופים)", "(כדורגל נשים)") is not the club
+      if ((t.match(/\(([^)]*)\)/g) || []).some((x) => x !== "(כדורגל)")) continue;
       const nt = norm(t);
       if (!core.every((w) => nt.includes(w))) continue;
       if (lead && !(" " + nt + " ").includes(" " + lead + " ")) continue;
