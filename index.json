@@ -1,0 +1,934 @@
+[
+{
+"src": "enwiki",
+"title": "Association football",
+"he": "כדורגל",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Football_in_Bloomington%2C_Indiana%2C_1995.jpg/250px-Football_in_Bloomington%2C_Indiana%2C_1995.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Football_in_Bloomington,_Indiana,_1995.jpg",
+"file": "img/0.jpg"
+},
+{
+"src": "enwiki",
+"title": "Acre, Israel",
+"he": "עכו",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Acre_-_Akko_6_-_the_fishing_port_%286658890981%29.jpg/250px-Acre_-_Akko_6_-_the_fishing_port_%286658890981%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Acre_-_Akko_6_-_the_fishing_port_(6658890981).jpg",
+"file": "img/1.jpg"
+},
+{
+"src": "enwiki",
+"title": "Ashdod",
+"he": "אשדוד",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/%D7%A4%D7%90%D7%A8%D7%A7_%D7%95%D7%90%D7%92%D7%9D_%D7%94%D7%9E%D7%A8%D7%99%D7%A0%D7%94_%D7%9C%D7%A7%D7%A8%D7%90%D7%AA_%D7%A1%D7%95%D7%A3_%D7%A2%D7%91%D7%95%D7%93%D7%95%D7%AA_%D7%94%D7%91%D7%A0%D7%99%D7%99%D7%94%2C_%D7%9E%D7%A8%D7%A5_2024.jpg_03.jpg/250px-%D7%A4%D7%90%D7%A8%D7%A7_%D7%95%D7%90%D7%92%D7%9D_%D7%94%D7%9E%D7%A8%D7%99%D7%A0%D7%94_%D7%9C%D7%A7%D7%A8%D7%90%D7%AA_%D7%A1%D7%95%D7%A3_%D7%A2%D7%91%D7%95%D7%93%D7%95%D7%AA_%D7%94%D7%91%D7%A0%D7%99%D7%99%D7%94%2C_%D7%9E%D7%A8%D7%A5_2024.jpg_03.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "פארק_ואגם_המרינה_לקראת_סוף_עבודות_הבנייה,_מרץ_2024.jpg_03.jpg",
+"file": "img/2.jpg"
+},
+{
+"src": "enwiki",
+"title": "Beersheba",
+"he": "באר שבע",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8f/Beersheba_City_Hall_6.jpg/250px-Beersheba_City_Hall_6.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Beersheba_City_Hall_6.jpg",
+"file": "img/3.jpg"
+},
+{
+"src": "enwiki",
+"title": "Bnei Sakhnin F.C.",
+"he": "בני סכנין",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/6/63/Bnei_Sakhnin_FC.svg/250px-Bnei_Sakhnin_FC.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Bnei_Sakhnin_FC.svg",
+"file": "img/4.png"
+},
+{
+"src": "enwiki",
+"title": "Beitar Jerusalem F.C.",
+"he": "בית\"ר ירושלים",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/b/bd/Beitar_Jerusalem_F.C._logo.svg/250px-Beitar_Jerusalem_F.C._logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Beitar_Jerusalem_F.C._logo.svg",
+"file": "img/5.png"
+},
+{
+"src": "enwiki",
+"title": "Beitar Nes Tubruk F.C.",
+"he": "בית\"ר טוברוק",
+"img": "https://upload.wikimedia.org/wikipedia/en/b/bb/Beitar_Nes_Tubruk_F.C..png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Beitar_Nes_Tubruk_F.C..png",
+"file": "img/6.png"
+},
+{
+"src": "enwiki",
+"title": "Beitar Tel Aviv F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/9d/Beitar_Tel_Aviv_FC.jpg/250px-Beitar_Tel_Aviv_FC.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Beitar_Tel_Aviv_FC.jpg",
+"file": "img/7.jpg"
+},
+{
+"src": "enwiki",
+"title": "Beitar Tel Aviv Holon F.C.",
+"he": "בית\"ר תל אביב חולון",
+"img": "https://upload.wikimedia.org/wikipedia/en/7/72/Beitar_Tel_Aviv_Bat_Yam_F.C.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Beitar_Tel_Aviv_Bat_Yam_F.C.jpg",
+"file": "img/8.jpg"
+},
+{
+"src": "enwiki",
+"title": "Beitar Avraham Be'er Sheva F.C.",
+"he": "מועדון ספורט באר שבע",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/Betiar_beer_sheva.png/250px-Betiar_beer_sheva.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Betiar_beer_sheva.png",
+"file": "img/9.png"
+},
+{
+"src": "enwiki",
+"title": "Agudat Sport Nordia Jerusalem",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Betar_Nordia_Jerusalem.png/250px-Betar_Nordia_Jerusalem.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Betar_Nordia_Jerusalem.png",
+"file": "img/10.png"
+},
+{
+"src": "enwiki",
+"title": "Beitar Giv'at Ze'ev F.C.",
+"he": "",
+"img": "https://upload.wikimedia.org/wikipedia/en/4/47/Beitar_givat_zeev_logo.PNG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Beitar_givat_zeev_logo.PNG",
+"file": "img/11.png"
+},
+{
+"src": "enwiki",
+"title": "Beitar Kiryat Gat F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/0/02/Beitar_Kiryat_Gat.jpg/250px-Beitar_Kiryat_Gat.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Beitar_Kiryat_Gat.jpg",
+"file": "img/12.jpg"
+},
+{
+"src": "enwiki",
+"title": "Bnei Yehuda Tel Aviv F.C.",
+"he": "בני יהודה תל אביב",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/f/f5/Bnei_Jehuda_Tel_Aviv_FC.svg/250px-Bnei_Jehuda_Tel_Aviv_FC.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Bnei_Jehuda_Tel_Aviv_FC.svg",
+"file": "img/13.png"
+},
+{
+"src": "enwiki",
+"title": "F.C. Ashdod",
+"he": "מועדון ספורט אשדוד",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/7/72/FC_Ashdod.svg/250px-FC_Ashdod.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "FC_Ashdod.svg",
+"file": "img/14.png"
+},
+{
+"src": "enwiki",
+"title": "Beitar Avraham Be'er Sheva F.C.",
+"he": "מועדון ספורט באר שבע",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/Betiar_beer_sheva.png/250px-Betiar_beer_sheva.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Betiar_beer_sheva.png",
+"file": "img/15.png"
+},
+{
+"src": "enwiki",
+"title": "F.C. Hapoel Lod Beni Regev",
+"he": "מ.ס. הפועל לוד בני רגב",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/e/e9/Hapoel_crest.svg/250px-Hapoel_crest.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_crest.svg",
+"file": "img/16.png"
+},
+{
+"src": "enwiki",
+"title": "F.C. Kafr Qasim",
+"he": "מועדון ספורט כפר קאסם",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/4/45/Fc-kafr-qasim.svg/250px-Fc-kafr-qasim.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Fc-kafr-qasim.svg",
+"file": "img/17.png"
+},
+{
+"src": "enwiki",
+"title": "F.C. Ironi Or Yehuda",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Naaman_stadium.jpg/250px-Naaman_stadium.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Naaman_stadium.jpg",
+"file": "img/18.jpg"
+},
+{
+"src": "enwiki",
+"title": "Haifa",
+"he": "חיפה",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/The_Hanging_Gardens_of_Haifa%2C_Israel_%2850099173503%29_%28cropped%29.jpg/250px-The_Hanging_Gardens_of_Haifa%2C_Israel_%2850099173503%29_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "The_Hanging_Gardens_of_Haifa,_Israel_(50099173503)_(cropped).jpg",
+"file": "img/19.jpg"
+},
+{
+"src": "enwiki",
+"title": "Hadera",
+"he": "חדרה",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/WikiAir_IL-13-10_A031.jpg/250px-WikiAir_IL-13-10_A031.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "WikiAir_IL-13-10_A031.jpg",
+"file": "img/20.jpg"
+},
+{
+"src": "enwiki",
+"title": "Football in Israel",
+"he": "כדורגל בישראל",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/87/Teddy_Stadium%2C_Jerusalem_%28cropped%29.jpg/250px-Teddy_Stadium%2C_Jerusalem_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Teddy_Stadium,_Jerusalem_(cropped).jpg",
+"file": "img/21.jpg"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Be'er Sheva F.C.",
+"he": "הפועל באר שבע",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/8/85/Logo-hapoel-positive.svg/250px-Logo-hapoel-positive.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Logo-hapoel-positive.svg",
+"file": "img/22.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Bnei Lod F.C.",
+"he": "הפועל בני לוד",
+"img": "https://upload.wikimedia.org/wikipedia/en/1/11/Hapoel_bnei_lod.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Hapoel_bnei_lod.png",
+"file": "img/23.png"
+},
+{
+"src": "enwiki",
+"title": "Hakoah Amidar Ramat Gan F.C.",
+"he": "הכח עמידר רמת גן",
+"img": "https://upload.wikimedia.org/wikipedia/en/3/3f/Hakoah_Maccabi_AmidarRamat_Gan_FC.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Hakoah_Maccabi_AmidarRamat_Gan_FC.png",
+"file": "img/24.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Acre F.C.",
+"he": "הפועל עכו",
+"img": "https://upload.wikimedia.org/wikipedia/commons/d/d9/Acrefc.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Acrefc.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Ashdod F.C.",
+"he": "",
+"img": "https://upload.wikimedia.org/wikipedia/en/5/57/Hapoel_Ashdod_F.C._logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Hapoel_Ashdod_F.C._logo.png"
+},
+{
+"src": "enwiki",
+"title": "Haifa derby",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Haifa-WM01_-_Kiryat_Eliezer_Stadium_during_a_local_derby.jpg/250px-Haifa-WM01_-_Kiryat_Eliezer_Stadium_during_a_local_derby.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Haifa-WM01_-_Kiryat_Eliezer_Stadium_during_a_local_derby.jpg",
+"file": "img/27.jpg"
+},
+{
+"src": "enwiki",
+"title": "Gadna Tel Aviv Yehuda F.C.",
+"he": "",
+"img": "https://upload.wikimedia.org/wikipedia/en/1/1b/Gadna_Tel_Aviv_Yehuda_F.C._%28logo%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Gadna_Tel_Aviv_Yehuda_F.C._(logo).jpg"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Afula F.C.",
+"he": "",
+"img": "https://upload.wikimedia.org/wikipedia/en/0/01/Hapoel_Afula_F.C.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Hapoel_Afula_F.C.png",
+"file": "img/29.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Haifa F.C.",
+"he": "הפועל חיפה (כדורגל)",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/5/5c/Hapoel_Haifa_F.C.svg/250px-Hapoel_Haifa_F.C.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_Haifa_F.C.svg",
+"file": "img/30.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Kfar Saba F.C.",
+"he": "הפועל כפר סבא",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/a/a9/Hapoel_kfar-saba_fc.svg/250px-Hapoel_kfar-saba_fc.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_kfar-saba_fc.svg",
+"file": "img/31.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Ironi Ashkelon F.C.",
+"he": "הפועל עירוני אשקלון",
+"img": "https://upload.wikimedia.org/wikipedia/en/e/e8/Hapoel_Ashkelon_FC.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Hapoel_Ashkelon_FC.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Jerusalem F.C.",
+"he": "הפועל ירושלים (כדורגל)",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/8/84/Hapoel_Jerusalem_F.C._logo.svg/250px-Hapoel_Jerusalem_F.C._logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_Jerusalem_F.C._logo.svg",
+"file": "img/33.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Ironi Kiryat Shmona F.C.",
+"he": "עירוני קריית שמונה",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/a/a0/Hapoel_Ironi_Kiryat_Shmona_F.C._logo.svg/250px-Hapoel_Ironi_Kiryat_Shmona_F.C._logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_Ironi_Kiryat_Shmona_F.C._logo.svg",
+"file": "img/34.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Katamon Jerusalem F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/4/48/Hapoel_Katamon_FC.png/250px-Hapoel_Katamon_FC.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_Katamon_FC.png",
+"file": "img/35.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Hadera F.C.",
+"he": "הפועל חדרה",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/3/3b/Hapoel_hadera.svg/250px-Hapoel_hadera.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_hadera.svg",
+"file": "img/36.png"
+},
+{
+"src": "enwiki",
+"title": "Kfar HaHoresh",
+"he": "כפר החורש",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/%D7%9B%D7%A4%D7%A8_%D7%94%D7%97%D7%95%D7%A8%D7%A9_-_%D7%9E%D7%A8%D7%90%D7%94_%D7%9B%D7%9C%D7%9C%D7%99.-JNF045445.jpeg/250px-%D7%9B%D7%A4%D7%A8_%D7%94%D7%97%D7%95%D7%A8%D7%A9_-_%D7%9E%D7%A8%D7%90%D7%94_%D7%9B%D7%9C%D7%9C%D7%99.-JNF045445.jpeg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "כפר_החורש_-_מראה_כללי.-JNF045445.jpeg",
+"file": "img/37.jpg"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Bnei Tamra F.C.",
+"he": "",
+"img": "https://upload.wikimedia.org/wikipedia/en/f/fb/Hapoel11.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Hapoel11.jpg",
+"file": "img/38.jpg"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Kiryat Ata F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8f/PikiWiki_Israel_32502_Sports_in_Israel.jpg/250px-PikiWiki_Israel_32502_Sports_in_Israel.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "PikiWiki_Israel_32502_Sports_in_Israel.jpg",
+"file": "img/39.jpg"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Tel Aviv F.C.",
+"he": "הפועל תל אביב (כדורגל)",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/5/55/Hapoel_Tel_Aviv_F.C._logo.svg/250px-Hapoel_Tel_Aviv_F.C._logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_Tel_Aviv_F.C._logo.svg",
+"file": "img/40.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Petah Tikva F.C.",
+"he": "הפועל פתח תקווה (כדורגל)",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/1/1f/Hapoelpt.svg/250px-Hapoelpt.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoelpt.svg",
+"file": "img/41.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Marmorek F.C.",
+"he": "הפועל מרמורק",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Hapoel_Marmurek_Haim_Logo.png/250px-Hapoel_Marmurek_Haim_Logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_Marmurek_Haim_Logo.png",
+"file": "img/42.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Ra'anana A.F.C.",
+"he": "הפועל רעננה",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/3/3f/HapoelRaanana.png/250px-HapoelRaanana.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "HapoelRaanana.png",
+"file": "img/43.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Rishon LeZion F.C.",
+"he": "הפועל ראשון לציון (כדורגל)",
+"img": "https://upload.wikimedia.org/wikipedia/en/c/c1/Ironi_Rishom_LeZion.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Ironi_Rishom_LeZion.png",
+"file": "img/44.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Ramat Gan Givatayim F.C.",
+"he": "הפועל רמת-גן (כדורגל)",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/91/Hapoel_ramat-gan.svg/250px-Hapoel_ramat-gan.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_ramat-gan.svg",
+"file": "img/45.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Nir Ramat HaSharon F.C.",
+"he": "הפועל ניר רמת השרון",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/b/bf/RamatHaSharonLogo.png/250px-RamatHaSharonLogo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "RamatHaSharonLogo.png",
+"file": "img/46.png"
+},
+{
+"src": "enwiki",
+"title": "F.C. Hapoel Lod Beni Regev",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/e/e9/Hapoel_crest.svg/250px-Hapoel_crest.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_crest.svg",
+"file": "img/47.png"
+},
+{
+"src": "enwiki",
+"title": "Hapoel Nof HaGalil F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/8/8f/Hapoel_Nof_HaGalil_F.C.png/250px-Hapoel_Nof_HaGalil_F.C.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Hapoel_Nof_HaGalil_F.C.png",
+"file": "img/48.png"
+},
+{
+"src": "enwiki",
+"title": "Herzliya",
+"he": "הרצליה",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/%D7%A6%D7%99%D7%9C%D7%95%D7%9D_%D7%9E%D7%94%D7%90%D7%95%D7%99%D7%A8_%D7%A9%D7%9C_%D7%94%D7%A8%D7%A6%D7%9C%D7%99%D7%94_23.jpg/250px-%D7%A6%D7%99%D7%9C%D7%95%D7%9D_%D7%9E%D7%94%D7%90%D7%95%D7%99%D7%A8_%D7%A9%D7%9C_%D7%94%D7%A8%D7%A6%D7%9C%D7%99%D7%94_23.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "צילום_מהאויר_של_הרצליה_23.jpg",
+"file": "img/49.jpg"
+},
+{
+"src": "enwiki",
+"title": "Israel national football team",
+"he": "נבחרת ישראל בכדורגל",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Flag_of_Israel.svg/250px-Flag_of_Israel.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Flag_of_Israel.svg",
+"file": "img/50.png"
+},
+{
+"src": "enwiki",
+"title": "Israel Football Association",
+"he": "ההתאחדות לכדורגל בישראל",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/5/5a/Israel_Football_Association_logo.svg/250px-Israel_Football_Association_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Israel_Football_Association_logo.svg",
+"file": "img/51.png"
+},
+{
+"src": "enwiki",
+"title": "Israeli Premier League",
+"he": "ליגת העל בכדורגל",
+"img": "https://upload.wikimedia.org/wikipedia/en/1/17/Winnerleague.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Winnerleague.png",
+"file": "img/52.png"
+},
+{
+"src": "enwiki",
+"title": "Israel State Cup",
+"he": "גביע המדינה בכדורגל",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/6/64/IsraelStatecup.png/250px-IsraelStatecup.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "IsraelStatecup.png",
+"file": "img/53.png"
+},
+{
+"src": "enwiki",
+"title": "Israel national under-21 football team",
+"he": "נבחרת ישראל בכדורגל עד גיל 21",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Israel_line-up_against_Norway.jpg/250px-Israel_line-up_against_Norway.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Israel_line-up_against_Norway.jpg",
+"file": "img/54.jpg"
+},
+{
+"src": "enwiki",
+"title": "Israel women's national football team",
+"he": "נבחרת ישראל בכדורגל נשים",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Flag_of_Israel.svg/250px-Flag_of_Israel.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Flag_of_Israel.svg",
+"file": "img/55.png"
+},
+{
+"src": "enwiki",
+"title": "Israel",
+"he": "ישראל",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Flag_of_Israel.svg/250px-Flag_of_Israel.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Flag_of_Israel.svg",
+"file": "img/56.png"
+},
+{
+"src": "enwiki",
+"title": "Israeli Beach Soccer League",
+"he": "הליגה הישראלית בכדורגל חופים",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/0/00/IsraelBeachSoccerChampLogo.jpg/250px-IsraelBeachSoccerChampLogo.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "IsraelBeachSoccerChampLogo.jpg",
+"file": "img/57.jpg"
+},
+{
+"src": "enwiki",
+"title": "Israel national beach soccer team",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Flag_of_Israel.svg/250px-Flag_of_Israel.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Flag_of_Israel.svg",
+"file": "img/58.png"
+},
+{
+"src": "enwiki",
+"title": "Israel national under-19 football team",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Flag_of_Israel.svg/250px-Flag_of_Israel.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Flag_of_Israel.svg",
+"file": "img/59.png"
+},
+{
+"src": "enwiki",
+"title": "Ironi Tiberias F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/7/7a/Ironi_Tiberias_F.C._logo.svg/250px-Ironi_Tiberias_F.C._logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Ironi_Tiberias_F.C._logo.svg",
+"file": "img/60.png"
+},
+{
+"src": "enwiki",
+"title": "Israel national under-17 football team",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Flag_of_Israel.svg/250px-Flag_of_Israel.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Flag_of_Israel.svg",
+"file": "img/61.png"
+},
+{
+"src": "enwiki",
+"title": "Israel Super Cup",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/8/8f/Israelsupercup.jpg/250px-Israelsupercup.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Israelsupercup.jpg",
+"file": "img/62.jpg"
+},
+{
+"src": "enwiki",
+"title": "Ironi Modi'in F.C.",
+"he": "",
+"img": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Ironim.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Ironim.jpg",
+"file": "img/63.jpg"
+},
+{
+"src": "enwiki",
+"title": "Israel women's national under-19 football team",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Reuven_Rivlin_hosted%2C_in_the_president%E2%80%99s_residence%2C_Israel_women%27s_national_under-19_football_team._July_13%2C_2015.jpg/250px-Reuven_Rivlin_hosted%2C_in_the_president%E2%80%99s_residence%2C_Israel_women%27s_national_under-19_football_team._July_13%2C_2015.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Reuven_Rivlin_hosted,_in_the_president’s_residence,_Israel_women's_national_under-19_football_team._July_13,_2015.jpg",
+"file": "img/64.jpg"
+},
+{
+"src": "enwiki",
+"title": "Israel at the AFC Asian Cup",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Flickr_-_Government_Press_Office_%28GPO%29_-_The_Asian_Cup.jpg/250px-Flickr_-_Government_Press_Office_%28GPO%29_-_The_Asian_Cup.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Flickr_-_Government_Press_Office_(GPO)_-_The_Asian_Cup.jpg",
+"file": "img/65.jpg"
+},
+{
+"src": "enwiki",
+"title": "Israel Olympic football team",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Flag_of_Israel.svg/250px-Flag_of_Israel.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Flag_of_Israel.svg",
+"file": "img/66.png"
+},
+{
+"src": "enwiki",
+"title": "Jerusalem",
+"he": "ירושלים",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/Dome_of_the_Rock_seen_from_the_Mount_of_Olives_%2812395649153%29_%28cropped%29.jpg/250px-Dome_of_the_Rock_seen_from_the_Mount_of_Olives_%2812395649153%29_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Dome_of_the_Rock_seen_from_the_Mount_of_Olives_(12395649153)_(cropped).jpg",
+"file": "img/67.jpg"
+},
+{
+"src": "enwiki",
+"title": "Kiryat Yam",
+"he": "קריית ים",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/PikiWiki_Israel_13483_Mermaid_statue_Kiryat_Yam_beach.jpg/250px-PikiWiki_Israel_13483_Mermaid_statue_Kiryat_Yam_beach.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "PikiWiki_Israel_13483_Mermaid_statue_Kiryat_Yam_beach.jpg",
+"file": "img/68.jpg"
+},
+{
+"src": "enwiki",
+"title": "Kfar Saba",
+"he": "כפר סבא",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/PikiWiki_Israel_61144_kfar_saba_at_night.jpg/250px-PikiWiki_Israel_61144_kfar_saba_at_night.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "PikiWiki_Israel_61144_kfar_saba_at_night.jpg",
+"file": "img/69.jpg"
+},
+{
+"src": "enwiki",
+"title": "Kiryat Shmona",
+"he": "קריית שמונה",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Qiryat_Shemona_2007.JPG/250px-Qiryat_Shemona_2007.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Qiryat_Shemona_2007.JPG",
+"file": "img/70.jpg"
+},
+{
+"src": "enwiki",
+"title": "Liga Leumit",
+"he": "הליגה הלאומית בכדורגל",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/b/b8/LigaLeumit202223.png/250px-LigaLeumit202223.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "LigaLeumit202223.png",
+"file": "img/71.png"
+},
+{
+"src": "enwiki",
+"title": "Liga Alef",
+"he": "ליגה א' (כדורגל)",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/3/3b/Ligaaleflogo.jpg/250px-Ligaaleflogo.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Ligaaleflogo.jpg",
+"file": "img/72.jpg"
+},
+{
+"src": "enwiki",
+"title": "List of Israeli football champions",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Maccabi_Tel_Aviv_football_team_1939.jpg/250px-Maccabi_Tel_Aviv_football_team_1939.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Tel_Aviv_football_team_1939.jpg",
+"file": "img/73.jpg"
+},
+{
+"src": "enwiki",
+"title": "List of Israel State Cup winners",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Maccabi_Tel-Aviv_against_Dynamo_Kiev2.jpeg/250px-Maccabi_Tel-Aviv_against_Dynamo_Kiev2.jpeg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Tel-Aviv_against_Dynamo_Kiev2.jpeg",
+"file": "img/74.jpg"
+},
+{
+"src": "enwiki",
+"title": "List of Israel international footballers",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/21/Israel_soccer_1956.jpg/250px-Israel_soccer_1956.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Israel_soccer_1956.jpg",
+"file": "img/75.jpg"
+},
+{
+"src": "enwiki",
+"title": "Kafr Qasim",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Kafr_Quasim_Memorial%2C_Israel.jpg/250px-Kafr_Quasim_Memorial%2C_Israel.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Kafr_Quasim_Memorial,_Israel.jpg",
+"file": "img/76.jpg"
+},
+{
+"src": "enwiki",
+"title": "Jerusalem derby",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/%D7%90%D7%95%D7%94%D7%93%D7%99_%D7%91%D7%99%D7%AA%D7%A8_%D7%91%D7%93%D7%A8%D7%91%D7%99.JPG/250px-%D7%90%D7%95%D7%94%D7%93%D7%99_%D7%91%D7%99%D7%AA%D7%A8_%D7%91%D7%93%D7%A8%D7%91%D7%99.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "אוהדי_ביתר_בדרבי.JPG",
+"file": "img/77.jpg"
+},
+{
+"src": "enwiki",
+"title": "List of sovereign states",
+"he": "מדינות לפי שם",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Palais_des_Nations_unies%2C_%C3%A0_Gen%C3%A8ve.jpg/250px-Palais_des_Nations_unies%2C_%C3%A0_Gen%C3%A8ve.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Palais_des_Nations_unies,_à_Genève.jpg",
+"file": "img/78.jpg"
+},
+{
+"src": "enwiki",
+"title": "List of states with limited recognition",
+"he": "מדינות שההכרה בהן מוגבלת",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/37/Limited_Recognition_States.svg/250px-Limited_Recognition_States.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Limited_Recognition_States.svg",
+"file": "img/79.png"
+},
+{
+"src": "enwiki",
+"title": "List of top-division football clubs in UEFA countries",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/UEFA_member_associations_map.svg/250px-UEFA_member_associations_map.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "UEFA_member_associations_map.svg",
+"file": "img/80.png"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Akhi Nazareth F.C.",
+"he": "מכבי אחי נצרת",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/97/Akhi_Nazareth_FC_AnanMaalouf.png/250px-Akhi_Nazareth_FC_AnanMaalouf.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Akhi_Nazareth_FC_AnanMaalouf.png",
+"file": "img/81.png"
+},
+{
+"src": "enwiki",
+"title": "Clericus Cup",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/8/8b/Clericus_Cup_Logo.jpg/250px-Clericus_Cup_Logo.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Clericus_Cup_Logo.jpg",
+"file": "img/82.jpg"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Haifa F.C.",
+"he": "מכבי חיפה (כדורגל)",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/b/b6/Maccabi_Haifa_F.C._logo.svg/250px-Maccabi_Haifa_F.C._logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Haifa_F.C._logo.svg",
+"file": "img/83.png"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Petah Tikva F.C.",
+"he": "מכבי פתח תקווה (כדורגל)",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/92/Maccabi_Petah_Tikva_F.C._logo.svg/250px-Maccabi_Petah_Tikva_F.C._logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Petah_Tikva_F.C._logo.svg",
+"file": "img/84.png"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Netanya F.C.",
+"he": "מכבי נתניה",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/1/12/Maccabi_Netanya_F.C._logo.svg/250px-Maccabi_Netanya_F.C._logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Netanya_F.C._logo.svg",
+"file": "img/85.png"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Kiryat Gat F.C.",
+"he": "מכבי עירוני קריית גת (כדורגל)",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/7/71/Maccabi_Kiryat_Gat_F.C.jpg/250px-Maccabi_Kiryat_Gat_F.C.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Kiryat_Gat_F.C.jpg",
+"file": "img/86.jpg"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Ironi Ashdod F.C.",
+"he": "מכבי עירוני אשדוד",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/4/49/Maccabi_Ironi_Ashdod_F.C.png/250px-Maccabi_Ironi_Ashdod_F.C.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Ironi_Ashdod_F.C.png",
+"file": "img/87.png"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Ironi Kiryat Ata F.C.",
+"he": "מכבי עירוני קריית אתא",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/4/4b/Maccabi_Org_Logo.png/250px-Maccabi_Org_Logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Org_Logo.png",
+"file": "img/88.png"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Jaffa F.C.",
+"he": "מכבי יפו",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/3/3d/Maccabi_Jaffa_FC.png/250px-Maccabi_Jaffa_FC.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Jaffa_FC.png",
+"file": "img/89.png"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Sha'arayim F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/4/47/MaccabiSha%27arayim.png/250px-MaccabiSha%27arayim.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "MaccabiSha'arayim.png",
+"file": "img/90.png"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Ironi Bat Yam F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/9/9d/BatYam.png/250px-BatYam.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "BatYam.png",
+"file": "img/91.png"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Ramat Amidar F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Ramat_Amidar_Stadium.jpg/250px-Ramat_Amidar_Stadium.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Ramat_Amidar_Stadium.jpg",
+"file": "img/92.jpg"
+},
+{
+"src": "enwiki",
+"title": "Maccabi HaSharon Netanya F.C.",
+"he": "",
+"img": "https://upload.wikimedia.org/wikipedia/en/8/8b/HaSharonNetanya.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "HaSharonNetanya.jpg",
+"file": "img/93.jpg"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Nahalat Yitzhak Tel Aviv",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Nytlvlogo.jpg/250px-Nytlvlogo.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Nytlvlogo.jpg",
+"file": "img/94.jpg"
+},
+{
+"src": "enwiki",
+"title": "Tel Aviv",
+"he": "תל אביב-יפו",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Sarona_CBD_01_%28cropped%29.jpg/250px-Sarona_CBD_01_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Sarona_CBD_01_(cropped).jpg",
+"file": "img/95.jpg"
+},
+{
+"src": "enwiki",
+"title": "Ra'anana",
+"he": "רעננה",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Raanana_city.JPG/250px-Raanana_city.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Raanana_city.JPG",
+"file": "img/96.jpg"
+},
+{
+"src": "enwiki",
+"title": "Tiberias",
+"he": "טבריה",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/92250_tiberias_PikiWiki_Israel.jpg/250px-92250_tiberias_PikiWiki_Israel.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "92250_tiberias_PikiWiki_Israel.jpg",
+"file": "img/97.jpg"
+},
+{
+"src": "enwiki",
+"title": "Petah Tikva",
+"he": "פתח תקווה",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/Jabotinsky_Skyline_Petah_Tikva_01.jpg/250px-Jabotinsky_Skyline_Petah_Tikva_01.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Jabotinsky_Skyline_Petah_Tikva_01.jpg",
+"file": "img/98.jpg"
+},
+{
+"src": "enwiki",
+"title": "Sakhnin",
+"he": "סח'נין",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/PikiWiki_Israel_17664_Cities_in_Israel.jpg/250px-PikiWiki_Israel_17664_Cities_in_Israel.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "PikiWiki_Israel_17664_Cities_in_Israel.jpg",
+"file": "img/99.jpg"
+},
+{
+"src": "enwiki",
+"title": "Ramat Gan",
+"he": "רמת גן",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Ramat_Gan_City_Images.png/250px-Ramat_Gan_City_Images.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Ramat_Gan_City_Images.png",
+"file": "img/100.png"
+},
+{
+"src": "enwiki",
+"title": "Rishon LeZion",
+"he": "ראשון לציון",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/Rishon-LeZion-Gan-Moshava-0002.jpg/250px-Rishon-LeZion-Gan-Moshava-0002.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Rishon-LeZion-Gan-Moshava-0002.jpg",
+"file": "img/101.jpg"
+},
+{
+"src": "enwiki",
+"title": "Ramat HaSharon",
+"he": "רמת השרון",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Canada_Stadium_Israel_2008_4.jpg/250px-Canada_Stadium_Israel_2008_4.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Canada_Stadium_Israel_2008_4.jpg",
+"file": "img/102.jpg"
+},
+{
+"src": "enwiki",
+"title": "Nof HaGalil",
+"he": "נוף הגליל",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Bengurion_nil.jpeg/250px-Bengurion_nil.jpeg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Bengurion_nil.jpeg",
+"file": "img/103.jpg"
+},
+{
+"src": "enwiki",
+"title": "Netanya",
+"he": "נתניה",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/20201130_153836_%D7%9E%D7%91%D7%98_%D7%9E%D7%9C%D7%9E%D7%A2%D7%9C%D7%94_%D7%A2%D7%9C_%D7%A9%D7%9C%D7%95%D7%9C%D7%99%D7%AA_%D7%94%D7%97%D7%95%D7%A8%D7%A3_%D7%91%D7%A0%D7%AA%D7%A0%D7%99%D7%94.jpg/250px-20201130_153836_%D7%9E%D7%91%D7%98_%D7%9E%D7%9C%D7%9E%D7%A2%D7%9C%D7%94_%D7%A2%D7%9C_%D7%A9%D7%9C%D7%95%D7%9C%D7%99%D7%AA_%D7%94%D7%97%D7%95%D7%A8%D7%A3_%D7%91%D7%A0%D7%AA%D7%A0%D7%99%D7%94.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "20201130_153836_מבט_מלמעלה_על_שלולית_החורף_בנתניה.jpg",
+"file": "img/104.jpg"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Tel Aviv F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/c/c3/Maccabi_Tel_Aviv_F.C._logo.svg/250px-Maccabi_Tel_Aviv_F.C._logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Tel_Aviv_F.C._logo.svg",
+"file": "img/105.png"
+},
+{
+"src": "enwiki",
+"title": "Reineh",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Reineh.jpg/250px-Reineh.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Reineh.jpg",
+"file": "img/106.jpg"
+},
+{
+"src": "enwiki",
+"title": "Modi'in-Maccabim-Re'ut",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/93658_central_modi%27in_PikiWiki_Israel.jpg/250px-93658_central_modi%27in_PikiWiki_Israel.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "93658_central_modi'in_PikiWiki_Israel.jpg",
+"file": "img/107.jpg"
+},
+{
+"src": "enwiki",
+"title": "Toto Cup",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/b/b2/Gvia_Hatoto.png/250px-Gvia_Hatoto.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Gvia_Hatoto.png",
+"file": "img/108.png"
+},
+{
+"src": "enwiki",
+"title": "Sektzia Ness Ziona F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Ness_Ziona_Stadium_%289%29.jpg/250px-Ness_Ziona_Stadium_%289%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Ness_Ziona_Stadium_(9).jpg",
+"file": "img/109.jpg"
+},
+{
+"src": "enwiki",
+"title": "Shimshon Tel Aviv F.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/d/d2/Shimshon_Tel_Aviv.jpg/250px-Shimshon_Tel_Aviv.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Shimshon_Tel_Aviv.jpg",
+"file": "img/110.jpg"
+},
+{
+"src": "enwiki",
+"title": "Maccabi Umm al-Fahm F.C.",
+"he": "",
+"img": "https://upload.wikimedia.org/wikipedia/en/1/12/MaccabiUmmalFahmLogo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "MaccabiUmmalFahmLogo.png",
+"file": "img/111.png"
+},
+{
+"src": "enwiki",
+"title": "Women's football in Israel",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/20171123_FIFA_Women%27s_World_Cup_2019_Qualifying_Round_AUT-ISR_850_6404.jpg/250px-20171123_FIFA_Women%27s_World_Cup_2019_Qualifying_Round_AUT-ISR_850_6404.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "20171123_FIFA_Women's_World_Cup_2019_Qualifying_Round_AUT-ISR_850_6404.jpg",
+"file": "img/112.jpg"
+},
+{
+"src": "enwiki",
+"title": "Mandatory Palestine national football team",
+"he": "",
+"img": "https://upload.wikimedia.org/wikipedia/en/4/48/Mandatory_Palestine_national_football_team_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+"name": "Mandatory_Palestine_national_football_team_logo.png",
+"file": "img/113.png"
+},
+{
+"src": "enwiki",
+"title": "Tel Aviv derby",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Maccabi_Fans_Derbi_1.jpg/250px-Maccabi_Fans_Derbi_1.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Maccabi_Fans_Derbi_1.jpg",
+"file": "img/114.jpg"
+},
+{
+"src": "enwiki",
+"title": "Ramat Eliyahu S.C.",
+"he": "",
+"img": "https://thumb.wikimedia.org/wikipedia/en/thumb/a/a6/Ramat_Eliyahu_S.C._logo.jpg/250px-Ramat_Eliyahu_S.C._logo.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+"name": "Ramat_Eliyahu_S.C._logo.jpg",
+"file": "img/115.jpg"
+},
+{
+"src": "wikidata",
+"title": "Hapoel Marmorek F.C.",
+"he": "הפועל מרמורק",
+"img": "https://commons.wikimedia.org/wiki/Special:FilePath/Hapoel%20Marmurek%20Haim%20Logo.png?width=240",
+"name": "Hapoel%20Marmurek%20Haim%20Logo.png",
+"file": "img/116.png"
+}
+]
