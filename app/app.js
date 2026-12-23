@@ -261,11 +261,10 @@ async function ensurePlayerCrests() {
   if (any) render();
 }
 function clubCrest(club, size = 36) {
-  const hit = CLUB_CRESTS.find(([re]) => re.test(club || ''));
   const box = `width:${size}px;height:${size}px;flex:none;border-radius:50%`;
-  if (hit) return `<img class="crest" src="${crestUrl(hit[1])}" alt="" style="${box};padding:3px">`;
-  const web = (S.clubCrests || {})[clubKey(club)];
-  if (web) return `<img class="crest" src="${esc(web)}" alt="" referrerpolicy="no-referrer" style="${box};padding:3px">`;
+  // same lookup everywhere (openings, contacts, players): sub-teams, abbreviations, מ.כ/מ.ס prefixes
+  const src = clubCrestUrl(club);
+  if (src) return `<img class="crest" src="${esc(src)}" alt="" referrerpolicy="no-referrer" style="${box};padding:3px">`;
   return `<span style="${box};display:grid;place-items:center;background:var(--line);color:var(--ink);font-weight:800;font-size:${Math.round(size * .42)}px">${esc((club || '?').replace(/^(מ\.ס\.|מ\.כ\.|הפועל|מכבי|בני|בית"ר|בית״ר|עירוני)\s*/, '').trim().charAt(0) || '?')}</span>`;
 }
 
