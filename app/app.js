@@ -990,13 +990,14 @@ const nameAge = (p) => `${esc(p.name)}${p.age_group ? ` <span style="font-weight
 // several players of the same age group: the age group once, after their names ("סלים עדוי, פואד סאלח (נערים ב')")
 /* players of the same team always side by side: one group per team (and age group), names then (age) once.
    With game: the team is the side they play on; when our players are on both sides, the team is named too. */
-const namesAge = (list, game) => { const groups = [];
+const namesAge = (list, game, kinds) => { const groups = [];   // kinds: also mark each group ש (שחקן שלי) / מ (במעקב)
   for (const p of list.filter((x, i) => list.findIndex((y) => y.id === x.id) === i)) {   // a game stored under both teams lists a player twice
     const team = game ? (perspective(p, game).home ? game.home_team : game.away_team) : (p.team_name || ''), age = p.age_group || '';
-    const g = groups.find((x) => x.team === team && x.age === age); if (g) g.ps.push(p); else groups.push({ team, age, ps: [p] });
+    const kind = kinds ? p.kind : '';
+    const g = groups.find((x) => x.team === team && x.age === age && x.kind === kind); if (g) g.ps.push(p); else groups.push({ team, age, kind, ps: [p] });
   }
   const sides = new Set(groups.map((g) => g.team)).size > 1 && !!game;
-  return groups.map((g) => { const tag = [sides && g.team, g.age].filter(Boolean).map(esc).join(', ');
+  return groups.map((g) => { const tag = [sides && g.team, g.age, g.kind && (g.kind === 'tracked' ? 'מ' : 'ש')].filter(Boolean).map(esc).join(', ');
     const up = game && upGame(g.ps[0], game);
     const one = g.ps.length === 1, also = (p) => (!up && game ? alsoUpTag(p) : '');
     return g.ps.map((p) => esc(p.name) + (one ? '' : also(p))).join(', ') + (tag ? ` <span style="font-weight:600;opacity:.75">(${tag})</span>` : '')
@@ -2520,7 +2521,7 @@ const schedHead = (ic, title, sub, n) => `<div class="shead"><span class="shead-
 function todayScheduleView() {
   const t = todayIso();
   const who = S.ui.todayWho || 'mine';
-  const ps = S.players.filter((p) => p.kind === who);
+  const ps = S.players.filter((p) => (who === 'all' ? p.kind === 'mine' || p.kind === 'tracked' : p.kind === who));
   const list = [];
   for (const p of ps) for (const g of teamGames(p)) if (g.game_date === t) { const e = list.find((y) => y.g.id === g.id || sameGame(y.g, g)); if (e) e.ps.push(p); else list.push({ g, ps: [p] }); }
   list.sort((a, b) => (a.g.kickoff_time || '99').localeCompare(b.g.kickoff_time || '99'));
@@ -2539,20 +2540,22 @@ function todayScheduleView() {
       ${dateCol(g)}
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-go="#/game/${g.id}">
         <div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
-        <div class="schpl">${namesAge(gps, g)}</div>
+        <div class="schpl">${namesAge(gps, g, who === 'all')}</div>
         <div class="muted ell" style="font-size:11px">${esc(g.competition_name || (g.competition === 'cup' ? 'גביע' : 'ליגה'))} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
         ${badge[st] || ''}${g.site_note && st !== 'off' ? `<div style="font-size:11px;color:#F5C542">${esc(g.site_note)}</div>` : ''}
       </button>
       ${st === 'final' ? `<span class="pill ${v.res}" style="flex-shrink:0">${v.ours}:${v.theirs}</span>` : `<span class="addbtn ${S.myGames.has(g.id) ? 'on' : ''}" data-act="myToggle" data-g="${g.id}" role="button" aria-label="הוספה ללוח המשחקים שלי">${S.myGames.has(g.id) ? '✓' : '+'}</span>`}
     </div>`;
   };
-  const other = who === 'mine' ? 'tracked' : 'mine';
-  const otherN = (() => { const seen = []; for (const p of S.players.filter((x) => x.kind === other)) for (const g of teamGames(p)) if (g.game_date === t && !seen.some((x) => x.id === g.id || sameGame(x, g))) seen.push(g); return seen.length; })();
+  // games of the day per audience (one game stored under both teams counts once)
+  const dayN = (k) => { const seen = []; for (const p of S.players.filter((x) => (k === 'all' ? x.kind === 'mine' || x.kind === 'tracked' : x.kind === k))) for (const g of teamGames(p)) if (g.game_date === t && !seen.some((x) => x.id === g.id || sameGame(x, g))) seen.push(g); return seen.length; };
+  const wb = (k, label) => { const n = k === who ? list.length : dayN(k); return `<button class="${who === k ? 'on' : ''}" data-act="todayWho" data-w="${k}">${label}${n ? ` · ${n}` : ''}</button>`; };
   shell('לוח משחקים', `<div class="stack">
     ${scheduleSeg('today')}
-    <div class="seg seg-sm"><button class="${who === 'mine' ? 'on' : ''}" data-act="todayWho" data-w="mine">שחקנים שלי${who === 'mine' ? ` · ${list.length}` : otherN ? ` · ${otherN}` : ''}</button><button class="${who === 'tracked' ? 'on' : ''}" data-act="todayWho" data-w="tracked">שחקנים במעקב${who === 'tracked' ? ` · ${list.length}` : otherN ? ` · ${otherN}` : ''}</button></div>
+    <div class="seg seg-sm seg-3">${wb('mine', 'שחקנים שלי')}${wb('tracked', 'במעקב')}${wb('all', 'מאוחד')}</div>
     ${schedHead('📅', 'המשחקים של היום', `יום ${dayName(t)} · ${fmtDate(t)}`, list.length)}
-    ${list.length ? `<div class="card" style="overflow:hidden">${list.map(row).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">אין היום משחקים ל${who === 'mine' ? 'שחקנים שלך' : 'שחקנים במעקב'}.</div>`}
+    ${list.length ? `<div class="card" style="overflow:hidden">${list.map(row).join('')}</div>` : `<div class="card muted" style="padding:14px;font-size:14px">אין היום משחקים ל${who === 'mine' ? 'שחקנים שלך' : who === 'tracked' ? 'שחקנים במעקב' : 'שחקנים שלך ולשחקנים במעקב'}.</div>`}
+    ${who === 'all' && list.length ? '<div style="font-size:13px;font-weight:700;color:#FFD400">ש = שחקן שלי · מ = שחקן במעקב</div>' : ''}
     <div class="muted" style="font-size:12px">לחיצה על משחק: כל פרטי המשחק וקישור לאתר ההתאחדות · + מוסיף ל"הלוח שלי"</div>
   </div>`, { tab: 'schedule', src: true });
 }
