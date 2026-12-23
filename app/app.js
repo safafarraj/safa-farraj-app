@@ -168,7 +168,7 @@ const dayName = (iso) => DAYS[new Date(iso + 'T12:00:00').getDay()];
 const todayIso = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jerusalem' })).toISOString().slice(0, 10);
 const crestUrl = (teamId) => `/crests/${teamId}.png`;
 // crest by club name (free text) - only clubs we already hold a crest for
-const CLUB_CRESTS = [[/סכנין/, 4117], [/הפועל\s*חיפה/, 2169], [/שפרעם/, 3580], [/(קרי?ית|ק["״]|ק'')\s*ש(מונה)?/, 'kiryat-shmona'], [/הפ(ועל|')\s*עכו|^\s*עכו/, 'hapoel-akko'], [/נוו?ה[\s-]*יוסף/, 'neve-yosef'], [/מכבי\s*כפר\s*סבא(?!\s*מזרח)/, 'maccabi-kfar-saba'], [/נהלל/, 'nahalal-yizrael'], [/בית"?ר\s*(עירוני\s*)?נהריה/, 'beitar-nahariya']];
+const CLUB_CRESTS = [[/סכנין/, 4117], [/הפועל\s*חיפה/, 2169], [/שפרעם/, 3580], [/(קרי?ית|ק["״]|ק'')\s*ש(מונה)?/, 'kiryat-shmona'], [/הפ(ועל|')\s*עכו|^\s*עכו/, 'hapoel-akko'], [/נוו?ה[\s-]*יוסף/, 'neve-yosef'], [/מכבי\s*כפר\s*סבא(?!\s*מזרח)/, 'maccabi-kfar-saba'], [/נהלל/, 'nahalal-yizrael'], [/בית"?ר\s*(עירוני\s*)?נהריה/, 'beitar-nahariya'], [/קדימה[\s-]*צורן/, 'kadima-tzoran']];
 // contacts grouped by club (same club = one after the other), clubs by name
 // clubs are ordered by the league of their senior (בוגרים) team: WINNER, לאומית, א', ב', ג', then unknown
 const seniorRank = (club) => { const r = (S.clubSeniors || {})[clubKey(club)]; return r == null ? 9 : r; };
