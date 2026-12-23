@@ -20,6 +20,7 @@ jobs:
       - env:
           URLS: ${{ inputs.urls }}
         run: |
+          if [ "$URLS" = "enwiki" ]; then python scraper/crest_enwiki.py; exit 0; fi
           [[ "$URLS" =~ ^scraper/data/[a-z_0-9]+\.json$ ]] || exit 1
           python scraper/crest_fetch.py
       - env:
