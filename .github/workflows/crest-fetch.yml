@@ -4,8 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       urls:
-        description: "url list file"
+        description: "url list file / enwiki / fb:<queue file>"
         required: true
+      part:
+        description: "k/n part (fb only)"
+        required: false
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -19,15 +23,18 @@ jobs:
       - run: pip install -q requests
       - env:
           URLS: ${{ inputs.urls }}
+          PART: ${{ inputs.part }}
         run: |
           if [ "$URLS" = "enwiki" ]; then python scraper/crest_enwiki.py; exit 0; fi
+          if [[ "$URLS" =~ ^fb:scraper/data/[a-z_0-9]+\.json$ ]]; then QUEUE="${URLS#fb:}" PART="$PART" python scraper/crest_fb.py; exit 0; fi
           [[ "$URLS" =~ ^scraper/data/[a-z_0-9]+\.json$ ]] || exit 1
           python scraper/crest_fetch.py
       - env:
           URLS: ${{ inputs.urls }}
+          PART: ${{ inputs.part }}
         run: |
           # results go to a temporary review branch (deleted after review)
-          b="crest-review-$(basename "$URLS" .json)"
+          b="crest-review-$(basename "${URLS#fb:}" .json)$(echo "$PART" | tr -c '0-9' '-')"
           cd out && git init -q && git checkout -q -b "$b" && git add -A
           git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "$b"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$b"
