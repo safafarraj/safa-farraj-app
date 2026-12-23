@@ -7,10 +7,11 @@ API = "https://en.wikipedia.org/w/api.php"
 
 def q(**p):
     p.update(format="json", formatversion=2)
-    for _ in range(3):
+    for k in range(6):
+        time.sleep(1.0)
         r = S.get(API, params=p, timeout=30)
         if r.ok: return r.json()
-        time.sleep(3)
+        time.sleep(int(r.headers.get("retry-after") or 0) or 10 * (k + 1))
     r.raise_for_status()
 
 titles = set()
@@ -24,7 +25,7 @@ for depth in range(3):
         while True:
             d = q(action="query", list="categorymembers", cmtitle=c, cmlimit=500, **cont)
             for m in d["query"]["categorymembers"]:
-                if m["ns"] == 14: nxt.append(m["title"])
+                if m["ns"] == 14 and re.search(r"football clubs|clubs in", m["title"], re.I): nxt.append(m["title"])
                 elif m["ns"] == 0: titles.add(m["title"])
             if "continue" not in d: break
             cont = {"cmcontinue": d["continue"]["cmcontinue"]}
@@ -67,6 +68,6 @@ for n, r in enumerate(rows):
             (out / "img" / f"{n}.{ext}").write_bytes(x.content); r["file"] = f"img/{n}.{ext}"
     except Exception as e:
         r["err"] = repr(e)[:100]
-    time.sleep(0.3)
+    time.sleep(1.0)
 (out / "index.json").write_text(json.dumps(rows, ensure_ascii=False, indent=0))
 print("rows", len(rows), "files", sum(1 for r in rows if r.get("file")))
