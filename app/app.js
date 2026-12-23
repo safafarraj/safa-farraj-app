@@ -168,7 +168,7 @@ const dayName = (iso) => DAYS[new Date(iso + 'T12:00:00').getDay()];
 const todayIso = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Jerusalem' })).toISOString().slice(0, 10);
 const crestUrl = (teamId) => `/crests/${teamId}.png`;
 // crest by club name (free text) - only clubs we already hold a crest for
-const CLUB_CRESTS = [[/סכנין/, 4117], [/הפועל\s*חיפה/, 2169], [/שפרעם/, 3580], [/(קרי?ית|ק["״]|ק'')\s*ש(מונה)?/, 'kiryat-shmona'], [/הפ(ועל|')\s*עכו|^\s*עכו/, 'hapoel-akko'], [/נוו?ה[\s-]*יוסף/, 'neve-yosef'], [/מכבי\s*כפר\s*סבא(?!\s*מזרח)/, 'maccabi-kfar-saba'], [/נהלל/, 'nahalal-yizrael'], [/בית"?ר\s*(עירוני\s*)?נהריה/, 'beitar-nahariya'], [/קדימה[\s-]*צורן/, 'kadima-tzoran']];
+const CLUB_CRESTS = [[/(^|בני\s*)סכנין/, 4117], [/הפועל\s*חיפה/, 2169], [/קרי?ית\s*שמונה|ק("|״|'')\s*ש(?![א-ת])/, 'kiryat-shmona'], [/הפ(ועל|')\s*עכו|^\s*עכו/, 'hapoel-akko'], [/נוו?ה[\s-]*יוסף/, 'neve-yosef'], [/מכבי\s*כפר\s*סבא(?!\s*מזרח)/, 'maccabi-kfar-saba'], [/נהלל/, 'nahalal-yizrael'], [/בית"?ר\s*(עירוני\s*)?נהריה/, 'beitar-nahariya'], [/קדימה[\s-]*צורן/, 'kadima-tzoran']];
 // contacts grouped by club (same club = one after the other), clubs by name
 // clubs are ordered by the league of their senior (בוגרים) team: WINNER, לאומית, א', ב', ג', then unknown
 const seniorRank = (club) => { const r = (S.clubSeniors || {})[clubKey(club)]; return r == null ? 9 : r; };
@@ -218,13 +218,15 @@ async function ensureAllCrests() {
 }
 // a team's crest: the saved crest of that team, otherwise its club's crest by name (static or found on Wikipedia).
 // IFA team names carry extras ("מכבי הרצליה ליאור אסולין", "הפועל חיפה 1 ניר") – the club is the start of the name.
+// words that never name a club on their own (a crest key made only of these must not match by prefix)
+const CREST_GENERIC = new Set(['הפועל', 'מכבי', 'בית"ר', 'ביתר', 'עירוני', 'בני', 'איחוד', 'אחווה', 'צעירי', 'מכ', 'מס', 'אס', 'הכח', 'שמשון', 'ע', 'מ', 'ס', 'ה']);
 function clubCrestUrl(name) {
   const hit = CLUB_CRESTS.find(([re]) => re.test(name || '') || re.test(clubKey(name)));
   if (hit) return crestUrl(hit[1]);
   const web = S.clubCrests || {};
   const find = (k) => {
     if (web[k]) return web[k];
-    const pre = Object.keys(web).filter((x) => web[x] && x.split(' ').length >= 2 && (k === x || k.startsWith(x + ' '))).sort((a, b) => b.length - a.length)[0];
+    const pre = Object.keys(web).filter((x) => web[x] && x.split(' ').length >= 2 && !x.split(' ').every((t) => CREST_GENERIC.has(t)) && (k === x || k.startsWith(x + ' '))).sort((a, b) => b.length - a.length)[0];
     return pre ? web[pre] : null;
   };
   const k = clubKey(name);
@@ -234,7 +236,7 @@ function clubCrestUrl(name) {
   if (m) return find(k.slice(m[0].length));
   // "מ.ס דימונה כחול" / "מ.ס.קרית ים 2": a מועדון ספורט of a city is that city's sport club ("מ.ס. דימונה")
   const c = k.match(/^(מס|מכ) ?(.+)$/);
-  if (c) { const w = c[2].split(' '); for (let n = w.length; n >= 1; n--) { const x = web[w.slice(0, n).join(' ')] || web['מס ' + w.slice(0, n).join(' ')]; if (x) return x; } }
+  if (c) { const w = c[2].split(' '); for (let n = w.length; n >= 1; n--) { const t = w.slice(0, n).join(' '); const x = web[c[1] + ' ' + t] || web[c[1] + t]; if (x) return x; } }
   return null;
 }
 const KNOWN_CREST_IDS = new Set([2169, 2765, 3580, 4117]);   // files in /crests/<team id>.png
