@@ -185,7 +185,10 @@ const CLUB_ABBR = { 'ק"ש': 'קרית שמונה', 'ב"ש': 'באר שבע', '�
 function clubKey(s) {
   s = (s || '').replace(/[״“”]/g, '"').replace(/[׳’]/g, "'").replace(/\s+/g, ' ').trim();
   s = s.replace(/"?צו פיוס"?/g, ' ');
-  for (const [k, v] of Object.entries(CLUB_ABBR)) s = s.replace(new RegExp(`(^|\\s)${k}(?=\\s|$)`, 'g'), `$1${v}`);
+  s = s.replace(/''/g, '"');   // ב''ש = ב"ש
+  // the abbreviations also written with an apostrophe: ת'א, ראשל'צ
+  for (const [k, v] of Object.entries(CLUB_ABBR)) s = s.replace(new RegExp(`(^|\\s)${k.replace(/"/g, `["']`)}(?=\\s|$)`, 'g'), `$1${v}`);
+  s = s.replace(/(^|\s)הפ(?=\s)/g, '$1הפועל').replace(/תקוה/g, 'תקווה').replace(/(^|\s)ס\.\s*(?=נס ציונה)/g, '$1סקציה ');
   s = s.replace(/(^|\s)הפ'\s*/g, '$1הפועל ').replace(/(^|\s)מכ'\s*/g, '$1מכבי ');
   s = s.replace(/(^|\s)מ\.(?!ס[.\s]|כ[.\s]|ס$|כ$|כדורגל)\s*/g, '$1מכבי ');
   s = s.replace(/(^|\s)ע\.\s*/g, '$1עירוני ');
@@ -227,7 +230,12 @@ function clubCrestUrl(name) {
   const k = clubKey(name);
   // "מ.כ הפ' אשדוד" / "מ.ס הפועל לוד": the מועדון כדורגל/ספורט prefix (written without its last dot) hides the club's own name
   const m = k.match(/^(מכע|מכ|מס|אס) (?=(הפועל|מכבי|ביתר|בית"ר|עירוני|הכח|בני|איחוד|אחווה|צעירי|שמשון) )/);
-  return find(k) || (m ? find(k.slice(m[0].length)) : null);
+  if (find(k)) return find(k);
+  if (m) return find(k.slice(m[0].length));
+  // "מ.ס דימונה כחול" / "מ.ס.קרית ים 2": a מועדון ספורט of a city is that city's sport club ("מ.ס. דימונה")
+  const c = k.match(/^(מס|מכ) ?(.+)$/);
+  if (c) { const w = c[2].split(' '); for (let n = w.length; n >= 1; n--) { const x = web[w.slice(0, n).join(' ')] || web['מס ' + w.slice(0, n).join(' ')]; if (x) return x; } }
+  return null;
 }
 const KNOWN_CREST_IDS = new Set([2169, 2765, 3580, 4117]);   // files in /crests/<team id>.png
 function teamCrest(p, size, pad) {

@@ -22,7 +22,9 @@ const ABBR: Record<string, string> = {
 export function cleanClub(s: string): string {
   s = (s || "").replace(/[״“”]/g, '"').replace(/[׳’]/g, "'").replace(/\s+/g, " ").trim();
   s = s.replace(/"?צו פיוס"?/g, " ");
-  for (const [k, v] of Object.entries(ABBR)) s = s.replace(new RegExp(`(^|\\s)${k.replace(/"/g, '"')}(?=\\s|$)`, "g"), `$1${v}`);
+  s = s.replace(/''/g, '"');
+  for (const [k, v] of Object.entries(ABBR)) s = s.replace(new RegExp(`(^|\\s)${k.replace(/"/g, `["']`)}(?=\\s|$)`, "g"), `$1${v}`);
+  s = s.replace(/(^|\s)הפ(?=\s)/g, "$1הפועל").replace(/תקוה/g, "תקווה").replace(/(^|\s)ס\.\s*(?=נס ציונה)/g, "$1סקציה ");
   s = s.replace(/(^|\s)הפ'\s*/g, "$1הפועל ").replace(/(^|\s)מכ'\s*/g, "$1מכבי ");
   s = s.replace(/(^|\s)מ\.(?!ס[.\s]|כ[.\s]|ס$|כ$|כדורגל)\s*/g, "$1מכבי ");
   s = s.replace(/(^|\s)ע\.\s*/g, "$1עירוני ");
