@@ -1,0 +1,10 @@
+0	403	application/json	48	0	https://api.sofascore.com/api/v1/sport/football/categories
+1	403	application/json	48	1	https://api.sofascore.com/api/v1/unique-tournament/23265/seasons
+2	403	application/json	48	2	https://api.sofascore.com/api/v1/unique-tournament/2286/seasons
+3	403	application/json	48	3	https://api.sofascore.com/api/v1/unique-tournament/16459/seasons
+4	403	application/json	48	4	https://api.sofascore.app/api/v1/team/361944/image
+5	404		0	5	https://www.fotmob.com/api/search/suggest?term=Kadima
+6	200	image/png	13402	6	https://images.fotmob.com/image_resources/logo/teamlogo/1691614.png
+7	202	text/html	0	7	https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query=Kadima+Tzoran
+8	400	application/json	370	8	https://graph.facebook.com/MSKadimaTzoran/picture?type=large
+9	403	text/html	4550	9	https://www.football.org.il/clubs/club/?club_id=1
