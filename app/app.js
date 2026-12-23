@@ -239,11 +239,14 @@ function clubCrestUrl(name) {
   if (c) { const w = c[2].split(' '); for (let n = w.length; n >= 1; n--) { const t = w.slice(0, n).join(' '); const x = web[c[1] + ' ' + t] || web[c[1] + t]; if (x) return x; } }
   return null;
 }
+// one neutral crest for every club without its own (players, openings, contacts, and when a crest image fails to load)
+const NO_CREST = "data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Cpath d=%27M32 3 8 11v19c0 15 10 26 24 31 14-5 24-16 24-31V11z%27 fill=%27%23eef1f5%27 stroke=%27%239aa4b1%27 stroke-width=%273%27 stroke-linejoin=%27round%27/%3E%3Ccircle cx=%2732%27 cy=%2731%27 r=%2713%27 fill=%27%23fff%27 stroke=%27%239aa4b1%27 stroke-width=%272.5%27/%3E%3Cpath d=%27m32 24 6.5 4.7-2.5 7.6h-8l-2.5-7.6z%27 fill=%27%239aa4b1%27/%3E%3Cpath d=%27M32 24v-6M38.5 28.7l5.6-2M36 36.3l3.6 4.6M28 36.3l-3.6 4.6M25.5 28.7l-5.6-2%27 stroke=%27%239aa4b1%27 stroke-width=%272%27/%3E%3C/svg%3E";
+const NO_CREST_ERR = `onerror="this.onerror=null;this.src='${NO_CREST}'"`;
 const KNOWN_CREST_IDS = new Set([2169, 2765, 3580, 4117]);   // files in /crests/<team id>.png
 function teamCrest(p, size, pad) {
   const style = `width:${size}px;height:${size}px;padding:${pad}px`;
   const src = KNOWN_CREST_IDS.has(p.ifa_team_id) ? crestUrl(p.ifa_team_id) : clubCrestUrl(p.team_name);
-  return src ? `<img class="crest" src="${esc(src)}" alt="סמל הקבוצה" referrerpolicy="no-referrer" style="${style}" onerror="this.remove()">` : '';
+  return `<img class="crest" src="${esc(src || NO_CREST)}" alt="סמל הקבוצה" referrerpolicy="no-referrer" style="${style}" ${NO_CREST_ERR}>`;
 }
 // players' clubs without a crest yet: look them up once (full name, then shorter: "מכבי הרצליה ליאור אסולין" → "מכבי הרצליה")
 async function ensurePlayerCrests() {
@@ -266,8 +269,7 @@ function clubCrest(club, size = 36) {
   const box = `width:${size}px;height:${size}px;flex:none;border-radius:50%`;
   // same lookup everywhere (openings, contacts, players): sub-teams, abbreviations, מ.כ/מ.ס prefixes
   const src = clubCrestUrl(club);
-  if (src) return `<img class="crest" src="${esc(src)}" alt="" referrerpolicy="no-referrer" style="${box};padding:3px">`;
-  return `<span style="${box};display:grid;place-items:center;background:var(--line);color:var(--ink);font-weight:800;font-size:${Math.round(size * .42)}px">${esc((club || '?').replace(/^(מ\.ס\.|מ\.כ\.|הפועל|מכבי|בני|בית"ר|בית״ר|עירוני)\s*/, '').trim().charAt(0) || '?')}</span>`;
+  return `<img class="crest" src="${esc(src || NO_CREST)}" alt="" referrerpolicy="no-referrer" style="${box};padding:3px" ${NO_CREST_ERR}>`;
 }
 
 const ICON = {
@@ -2842,7 +2844,7 @@ const CONTACT_LEVELS = ['על', 'לאומית', 'ארצית', 'אזורית'];
 const OPEN_ORDER = ['בוגרים', 'נוער', "נערים א'", "נערים ב'", "נערים ג'", "ילדים א'", "ילדים ב'", "ילדים ג'"];
 const OPEN_LVL_ORDER = ['על', 'לאומית', "א'", "ב'", 'ארצית', 'אזורית', 'אחר'];
 const lvlIdx = (l) => { const i = OPEN_LVL_ORDER.indexOf(l || 'אחר'); return i < 0 ? 9 : i; };
-const openCrest = (club) => { const src = clubCrestUrl(club); return src ? `<img class="crest" src="${esc(src)}" alt="" referrerpolicy="no-referrer" style="width:22px;height:22px;padding:1px;vertical-align:middle;margin-inline-end:6px" onerror="this.remove()">` : ''; };
+const openCrest = (club) => `<img class="crest" src="${esc(clubCrestUrl(club) || NO_CREST)}" alt="" referrerpolicy="no-referrer" style="width:22px;height:22px;padding:1px;vertical-align:middle;margin-inline-end:6px" ${NO_CREST_ERR}>`;
 const OPEN_POS = ['שוער', 'בלם', 'מגן ימני', 'מגן שמאלי', 'קשר 6', 'קשר 8', 'קשר 10', 'כנף ימני', 'כנף שמאלי', 'חלוץ'];
 const OPEN_STATUS = { open: '🟢 פתוח', sent: '📤 נשלח פרופיל', talks: '💬 בשיחות', signed: '✅ נחתם', closed: '⛔ לא רלוונטי' };
 const OPEN_ACTIVE = ['open', 'sent', 'talks'];
