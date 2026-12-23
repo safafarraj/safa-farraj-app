@@ -26,6 +26,7 @@ export function cleanClub(s: string): string {
   s = s.replace(/(^|\s)הפ'\s*/g, "$1הפועל ").replace(/(^|\s)מכ'\s*/g, "$1מכבי ");
   s = s.replace(/(^|\s)מ\.(?!ס[.\s]|כ[.\s]|ס$|כ$|כדורגל)\s*/g, "$1מכבי ");
   s = s.replace(/(^|\s)ע\.\s*/g, "$1עירוני ");
+  s = s.replace(/(^|\s)ה\.\s*(?=[א-ת])/g, "$1הפועל ");
   s = s.replace(/(^|\s)(מ\.ס\.|מ\.כ\.|מ\.כדורגל|מועדון ספורט|מועדון כדורגל|F\.?C\.?)(?=\s|$)/g, " ");
   return s.replace(/קריית/g, "קרית").replace(/\s+/g, " ").trim();
 }
