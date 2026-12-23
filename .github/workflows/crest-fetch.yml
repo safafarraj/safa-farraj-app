@@ -7,7 +7,7 @@ on:
         description: "url list file"
         required: true
 permissions:
-  contents: read
+  contents: write
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -22,5 +22,11 @@ jobs:
         run: |
           [[ "$URLS" =~ ^scraper/data/[a-z_0-9]+\.json$ ]] || exit 1
           python scraper/crest_fetch.py
-      - uses: actions/upload-artifact@v4
-        with: { name: crests, path: out, retention-days: 3 }
+      - env:
+          URLS: ${{ inputs.urls }}
+        run: |
+          # results go to a temporary review branch (deleted after review)
+          b="crest-review-$(basename "$URLS" .json)"
+          cd out && git init -q && git checkout -q -b "$b" && git add -A
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "$b"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$b"
