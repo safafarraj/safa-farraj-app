@@ -217,10 +217,16 @@ async function ensureAllCrests() {
 function clubCrestUrl(name) {
   const hit = CLUB_CRESTS.find(([re]) => re.test(name || '') || re.test(clubKey(name)));
   if (hit) return crestUrl(hit[1]);
-  const k = clubKey(name), web = S.clubCrests || {};
-  if (web[k]) return web[k];
-  const pre = Object.keys(web).filter((x) => web[x] && x.split(' ').length >= 2 && (k === x || k.startsWith(x + ' '))).sort((a, b) => b.length - a.length)[0];
-  return pre ? web[pre] : null;
+  const web = S.clubCrests || {};
+  const find = (k) => {
+    if (web[k]) return web[k];
+    const pre = Object.keys(web).filter((x) => web[x] && x.split(' ').length >= 2 && (k === x || k.startsWith(x + ' '))).sort((a, b) => b.length - a.length)[0];
+    return pre ? web[pre] : null;
+  };
+  const k = clubKey(name);
+  // "מ.כ הפ' אשדוד" / "מ.ס הפועל לוד": the מועדון כדורגל/ספורט prefix (written without its last dot) hides the club's own name
+  const m = k.match(/^(מכע|מכ|מס|אס) (?=(הפועל|מכבי|ביתר|בית"ר|עירוני|הכח|בני|איחוד|אחווה|צעירי|שמשון) )/);
+  return find(k) || (m ? find(k.slice(m[0].length)) : null);
 }
 const KNOWN_CREST_IDS = new Set([2169, 2765, 3580, 4117]);   // files in /crests/<team id>.png
 function teamCrest(p, size, pad) {
