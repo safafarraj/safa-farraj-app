@@ -539,8 +539,9 @@ class Sync:
         self.notify("event", f"{self.EVENT_TITLES.get(t, t)} · {p['name']}", f"{minute} · {vs}".strip(" ·"),
                     f"event:{gid}:{p['id']}:{t}:{e.get('minute')}", p, f"/player/{p['id']}/games")
 
-    LINEUP_TXT = {"starter": "בהרכב הפותח ✅", "sub_in": "על הספסל", "bench": "על הספסל",
-                  "not_in_squad": "לא בסגל ❌", "played": "בסגל ✅"}
+    # status -> (emoji, words); the same emoji for one player and for a team's line
+    LINEUP_ST = {"starter": ("✅", "בהרכב הפותח"), "played": ("✅", "בסגל"), "sub_in": ("🪑", "על הספסל"),
+                 "bench": ("🪑", "על הספסל"), "not_in_squad": ("❌", "לא בסגל")}
 
     def lineup_alerts(self, lineups: list, g: ifa.GameDetails, gid: int, game_row_id: int) -> None:
         """One alert per player; players of the same agent and list (mine / tracked) in the SAME team get one alert
@@ -559,29 +560,33 @@ class Sync:
             elif items:
                 self.lineup_group_notification(items, team, g, gid, game_row_id)
 
+    # The game ("X נגד Y", the players' team first) is in the alert's title: phones show the title in bold.
     def lineup_group_notification(self, items: list, team, g: ifa.GameDetails, gid: int, game_row_id: int) -> None:
-        """Players of one team: the game first, then one line per status with the players in it."""
+        """Players of one team: one line per status with the players in it."""
         p0, _, vs = items[0]
-        rows = [vs]
-        for label, sts in (("✅ בהרכב הפותח", ("starter",)), ("✅ בסגל", ("played",)), ("🪑 על הספסל", ("sub_in", "bench")),
-                           ("❌ לא בסגל", ("not_in_squad",))):
-            names = [p["name"] for p, st, _ in items if st in sts]
+        rows = []
+        for st in ("starter", "played", "sub_in", "not_in_squad"):
+            names = [p["name"] for p, s2, _ in items if (s2 if s2 != "bench" else "sub_in") == st]
             if names:
-                rows.append(f"{label}: {', '.join(names)}")
+                emo, words = self.LINEUP_ST[st]
+                rows.append(f"{emo} {words}: {', '.join(names)}")
         rows.append(self.lineup_when(g))
-        trk = " · במעקב" if p0.get("kind") == "tracked" else ""
-        self.notify("lineup", f"📋 הרכב פורסם{trk}", "\n".join(r for r in rows if r),
+        self.notify("lineup", self.lineup_title(p0, vs), "\n".join(r for r in rows if r),
                     f"lineup:{gid}:team{team}:{p0.get('kind')}", p0, f"/game/{game_row_id}")
+
+    @staticmethod
+    def lineup_title(p: dict, vs: str) -> str:
+        return f"📋 הרכב פורסם · {vs}" + (" · במעקב" if p.get("kind") == "tracked" else "")
 
     @staticmethod
     def lineup_when(g: ifa.GameDetails) -> str:
         return " · ".join(x for x in (g.kickoff, g.venue) if x)
 
     def lineup_notification(self, p: dict, status_p: str, vs: str, g: ifa.GameDetails, gid: int) -> None:
-        """One player: the game first, then the player's name and his status."""
-        trk = " · במעקב" if p.get("kind") == "tracked" else ""
-        body = "\n".join(r for r in (vs, f"{p['name']} – {self.LINEUP_TXT[status_p]}", self.lineup_when(g)) if r)
-        self.notify("lineup", f"📋 הרכב פורסם{trk}", body, f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
+        """One player: his name first, then his status."""
+        emo, words = self.LINEUP_ST[status_p]
+        body = "\n".join(r for r in (f"{emo} {p['name']} – {words}", self.lineup_when(g)) if r)
+        self.notify("lineup", self.lineup_title(p, vs), body, f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
 
     def report_notification(self, p, g: ifa.GameDetails, team_id, status_p, mins, goals, gprow, gid, pending=False) -> None:
         home = g.home_team_id == team_id

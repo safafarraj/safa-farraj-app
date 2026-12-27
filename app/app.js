@@ -3968,6 +3968,17 @@ function digestBody(n) {
     return html + (g ? link(g) : '');
   }).join('\n');
 }
+// lineup alerts: the players' names in yellow ("✅ name – status" for one player, "✅ בהרכב הפותח: a, b" for a team)
+function lineupBody(n) {
+  if (n.kind !== 'lineup' || !n.body) return '';
+  return n.body.split('\n').map((line) => {
+    let m = line.match(/^(\S+) (.+?) – (.+)$/);
+    if (m) return `${esc(m[1])} <span class="wsname">${esc(m[2])}</span> – ${esc(m[3])}`;
+    m = line.match(/^(\S+ [^:]+): (.+)$/);
+    if (m) return `${esc(m[1])}: ${m[2].split(', ').map((x) => `<span class="wsname">${esc(x)}</span>`).join(', ')}`;
+    return esc(line);
+  }).join('\n');
+}
 function alertCard(n) {
   const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)', day_eve: 'var(--lime)', day_morning: 'var(--lime)', window: '#F5C542' }[n.kind] || 'var(--lime)';
   const when = new Date(n.scheduled_for || n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -3975,7 +3986,7 @@ function alertCard(n) {
   const inner = `<span class="dot" style="background:${color}"></span>
     <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="display:flex;justify-content:space-between;font-size:12px" class="muted">${/שער/.test(n.title) && n.kind === 'event' && !/עצמי/.test(n.title)
       ? `<b style="font-size:15px;font-weight:900;color:var(--lime)">${esc(n.title)}</b>` : `<b>${esc(n.title)}</b>`}<span>${when}</span></span>
-    <span style="font-size:14px;line-height:1.45;white-space:pre-line">${digestBody(n) || esc(n.body || '')}</span>
+    <span style="font-size:14px;line-height:1.45;white-space:pre-line">${digestBody(n) || lineupBody(n) || esc(n.body || '')}</span>
     ${ext ? `<span class="ext-link">🔗 לפרסום המלא באתר ←</span>` : ''}</span>`;
   const st = `width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;color:inherit;text-decoration:none;${n.read_at ? 'opacity:.75' : ''}`;
   // publications from another site open the publication itself
