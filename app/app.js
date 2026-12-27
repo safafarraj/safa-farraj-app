@@ -3980,14 +3980,68 @@ function lineupBody(n) {
     return esc(line);
   }).join('\n');
 }
+// alerts: a player's name and a game ("X נגד Y" / "X – Y") in an alert open a small window: the page in the app or on
+// the IFA site. Only text between tags is touched (never inside a tag or a link already there).
+function alertGames(n) {
+  const t = new Date(n.scheduled_for || n.created_at).getTime(), day = 864e5;
+  const ids = new Set([n.payload?.game, ...(n.payload?.game_ids || []), +((n.url || '').match(/^\/game\/(\d+)/) || [])[1]].filter(Boolean));
+  return S.games.filter((g) => ids.has(g.id) || (g.game_date && Math.abs(new Date(g.game_date + 'T12:00:00+02:00').getTime() - t) < 3 * day))
+    .sort((a, b) => (ids.has(b.id) ? 1 : 0) - (ids.has(a.id) ? 1 : 0));
+}
+function alertLinks(html, n) {
+  const tr = (x) => String(x || '').trim();
+  const games = alertGames(n);
+  const pats = [];
+  for (const g of games) {
+    const h = esc(tr(g.home_team)), a = esc(tr(g.away_team));
+    if (h && a) for (const x of [`${h} נגד ${a}`, `${a} נגד ${h}`, `${h} – ${a}`]) pats.push([x, `<span class="alink" data-act="alertGame" data-g="${g.id}">${x}</span>`]);
+  }
+  for (const p of S.players) if (p.name) pats.push([esc(p.name), `<span class="alink" data-act="alertPlayer" data-p="${p.id}">${esc(p.name)}</span>`]);
+  pats.sort((x, y) => y[0].length - x[0].length);   // the longest first ("חנא חנא" before "חנא", a game before a team)
+  const stack = [];   // open tags: true = a link / button (its text is left as it is)
+  return html.split(/(<[^>]+>)/).map((part) => {
+    if (part.startsWith('<')) {
+      if (part.startsWith('</')) stack.pop();
+      else if (!/^<(br|img|hr|input)\b|\/>$/.test(part)) stack.push(/^<a[\s>]|data-act=|data-go=/.test(part));
+      return part;
+    }
+    if (stack.includes(true) || !part) return part;
+    const keep = [];
+    for (const [x, rep] of pats) {
+      let i = 0;
+      while ((i = part.indexOf(x, i)) >= 0) {
+        const before = part[i - 1], after = part[i + x.length];
+        const word = (c) => c && /[\u0590-\u05FFA-Za-z0-9]/.test(c);
+        if (word(before) || word(after)) { i += x.length; continue; }   // not part of a longer word or name
+        part = part.slice(0, i) + `\u0001${keep.length}\u0002` + part.slice(i + x.length);
+        keep.push(rep); i += 3;
+      }
+    }
+    return part.replace(/\u0001(\d+)\u0002/g, (_, k) => keep[+k]);
+  }).join('');
+}
+actions.alertPlayer = (el) => {
+  const p = S.players.find((x) => x.id === +el.dataset.p); if (!p) return;
+  modal(`<div class="stack" style="gap:10px"><b style="font-size:17px">${esc(p.name)}</b>
+    <button class="btn" data-go="#/player/${p.id}" data-close>דף השחקן באפליקציה</button>
+    ${p.ifa_player_id ? `<a class="btn2" href="${IFA_PLAYER(p.ifa_player_id)}" target="_blank" rel="noopener" data-close style="display:flex;align-items:center;justify-content:center;text-decoration:none">דף השחקן באתר ההתאחדות ↗</a>` : ''}</div>`);
+};
+actions.alertGame = (el) => {
+  const g = S.games.find((x) => x.id === +el.dataset.g); if (!g) return;
+  modal(`<div class="stack" style="gap:10px"><b style="font-size:16px;line-height:1.4">${esc(g.home_team)} – ${esc(g.away_team)}</b>
+    <button class="btn" data-go="#/game/${g.id}" data-close>דף המשחק באפליקציה</button>
+    ${g.ifa_game_id ? `<a class="btn2" href="${IFA_GAME(g)}" target="_blank" rel="noopener" data-close style="display:flex;align-items:center;justify-content:center;text-decoration:none">דף המשחק באתר ההתאחדות ↗</a>`
+      : g.ifa_team_id ? `<a class="btn2" href="https://www.football.org.il/team-details/?team_id=${g.ifa_team_id}&season_id=${g.season_id || 28}" target="_blank" rel="noopener" data-close style="display:flex;align-items:center;justify-content:center;text-decoration:none">דף הקבוצה באתר ההתאחדות ↗</a>
+        <span class="muted" style="font-size:12.5px;text-align:center">למשחק עוד אין דף באתר ההתאחדות (הוא נפתח כשהמשחק מקבל מספר)</span>` : ''}</div>`);
+};
 function alertCard(n) {
   const color = { report: n.payload?.result === 'ניצחון' ? 'var(--green)' : n.payload?.result === 'הפסד' ? 'var(--red)' : 'var(--muted)', event: 'var(--lime)', coach_change: 'var(--amber)', team_change: 'var(--amber)', minutes_color: 'var(--red)', contract: 'var(--amber)', loan: 'var(--amber)', day_eve: 'var(--lime)', day_morning: 'var(--lime)', window: '#F5C542' }[n.kind] || 'var(--lime)';
   const when = new Date(n.scheduled_for || n.created_at).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const ext = n.payload?.link || (/^https?:\/\//.test(n.url || '') ? n.url : '');
   const inner = `<span class="dot" style="background:${color}"></span>
     <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span style="display:flex;justify-content:space-between;font-size:12px" class="muted">${/שער/.test(n.title) && n.kind === 'event' && !/עצמי/.test(n.title)
-      ? `<b style="font-size:15px;font-weight:900;color:var(--lime)">${esc(n.title)}</b>` : `<b>${esc(n.title)}</b>`}<span>${when}</span></span>
-    <span style="font-size:14px;line-height:1.45;white-space:pre-line">${digestBody(n) || lineupBody(n) || esc(n.body || '')}</span>
+      ? `<b style="font-size:15px;font-weight:900;color:var(--lime)">${alertLinks(esc(n.title), n)}</b>` : `<b>${alertLinks(esc(n.title), n)}</b>`}<span>${when}</span></span>
+    <span style="font-size:14px;line-height:1.45;white-space:pre-line">${alertLinks(digestBody(n) || lineupBody(n) || esc(n.body || ''), n)}</span>
     ${ext ? `<span class="ext-link">🔗 לפרסום המלא באתר ←</span>` : ''}</span>`;
   const st = `width:100%;text-align:right;padding:12px 14px;display:flex;gap:10px;color:inherit;text-decoration:none;${n.read_at ? 'opacity:.75' : ''}`;
   // publications from another site open the publication itself
