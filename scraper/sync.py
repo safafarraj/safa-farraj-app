@@ -450,6 +450,7 @@ class Sync:
             nm = (team_players[0].get("team_name") or "").strip()
             if nm and nm in (g.home_team.strip(), g.away_team.strip()):
                 sides.add(team_id)
+        lineups = []   # (player, status, "X נגד Y", team) - sent after the loop, one alert per team (see lineup_alerts)
         for p in self.players:
             gp = by_ifa.get(p["ifa_player_id"])
             if p.get("ifa_team_id") not in sides and gp is None:
@@ -493,11 +494,12 @@ class Sync:
                 for e in inserted:
                     self.event_notification(p, e, vs, gid)
                 if status != "final":
-                    self.lineup_notification(p, status_p, vs, g, gid)
+                    lineups.append((p, status_p, vs, p_team))
             # the report goes out with the result; until our team's substitutions are on the site it says so
             # (and is corrected, marked 'עודכן', once they are)
             if fresh and (complete or (status == "final" and g.has_lineups and g.home_score is not None)):
                 self.report_notification(p, g, p_team, status_p, mins, goals, gprow, gid, pending=not complete)
+        self.lineup_alerts(lineups, g, gid, game_row_id)
 
     def save_events(self, game_row_id: int, player_id: int, events: list) -> list[dict]:
         """Store the player's events and return only the truly new ones.
@@ -537,9 +539,42 @@ class Sync:
         self.notify("event", f"{self.EVENT_TITLES.get(t, t)} · {p['name']}", f"{minute} · {vs}".strip(" ·"),
                     f"event:{gid}:{p['id']}:{t}:{e.get('minute')}", p, f"/player/{p['id']}/games")
 
+    LINEUP_TXT = {"starter": "בהרכב הפותח ✅", "sub_in": "על הספסל", "bench": "על הספסל",
+                  "not_in_squad": "לא בסגל ❌", "played": "בסגל ✅"}
+
+    def lineup_alerts(self, lineups: list, g: ifa.GameDetails, gid: int, game_row_id: int) -> None:
+        """One alert per player; players of the same agent and list (mine / tracked) in the SAME team get one alert
+        together, so none of them hides under another on the phone (alerts that arrive together are stacked)."""
+        groups: dict = {}
+        for p, st, vs, team in lineups:
+            groups.setdefault((p.get("agent_id"), p.get("kind"), team), []).append((p, st, vs))
+        for (agent, kind, team), items in groups.items():
+            if len(items) > 1:  # a player already alerted alone (an earlier run) is not alerted again
+                keys = ",".join(f'"lineup:{gid}:{p["id"]}"' for p, _, _ in items)
+                done = {r["dedupe_key"] for r in self.db.select(
+                    "notifications", f"dedupe_key=in.({keys})&select=dedupe_key" + (f"&agent_id=eq.{agent}" if agent else ""))}
+                items = [x for x in items if f'lineup:{gid}:{x[0]["id"]}' not in done]
+            if len(items) == 1:
+                self.lineup_notification(*items[0], g, gid)
+            elif items:
+                self.lineup_group_notification(items, team, g, gid, game_row_id)
+
+    def lineup_group_notification(self, items: list, team, g: ifa.GameDetails, gid: int, game_row_id: int) -> None:
+        p0, _, vs = items[0]
+        team_name, opp = (x.strip() for x in vs.split(" נגד ", 1))
+        rows = []
+        for label, sts in (("✅ בהרכב הפותח", ("starter",)), ("✅ בסגל", ("played",)), ("🪑 על הספסל", ("sub_in", "bench")),
+                           ("❌ לא בסגל", ("not_in_squad",))):
+            names = [p["name"] for p, st, _ in items if st in sts]
+            if names:
+                rows.append(f"{label}: {', '.join(names)}")
+        when = f"{g.kickoff} · " if g.kickoff else ""
+        rows.append(f"נגד {opp} · {when}{g.venue}".strip(" ·"))
+        self.notify("lineup", f"📋 הרכב פורסם · {team_name}", "\n".join(rows),
+                    f"lineup:{gid}:team{team}:{p0.get('kind')}", p0, f"/game/{game_row_id}")
+
     def lineup_notification(self, p: dict, status_p: str, vs: str, g: ifa.GameDetails, gid: int) -> None:
-        txt = {"starter": "בהרכב הפותח ✅", "sub_in": "על הספסל", "bench": "על הספסל",
-               "not_in_squad": "לא בסגל ❌", "played": "בסגל ✅"}[status_p]
+        txt = self.LINEUP_TXT[status_p]
         when = f"{g.kickoff} · " if g.kickoff else ""
         self.notify("lineup", f"📋 הרכב פורסם · {p['name']}", f"{txt} · {vs} · {when}{g.venue}".strip(" ·"),
                     f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
