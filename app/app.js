@@ -3971,7 +3971,8 @@ function digestBody(n) {
 // lineup alerts: the players' names in yellow ("✅ name – status" for one player, "✅ בהרכב הפותח: a, b" for a team)
 function lineupBody(n) {
   if (n.kind !== 'lineup' || !n.body) return '';
-  return n.body.split('\n').map((line) => {
+  return n.body.split('\n').map((line, i) => {
+    if (i === 0 && line.includes(' נגד ')) return `<b>${esc(line)}</b>`;   // the game
     let m = line.match(/^(\S+) (.+?) – (.+)$/);
     if (m) return `${esc(m[1])} <span class="wsname">${esc(m[2])}</span> – ${esc(m[3])}`;
     m = line.match(/^(\S+ [^:]+): (.+)$/);

@@ -560,11 +560,12 @@ class Sync:
             elif items:
                 self.lineup_group_notification(items, team, g, gid, game_row_id)
 
-    # The game ("X נגד Y", the players' team first) is in the alert's title: phones show the title in bold.
+    # Title: only "הרכב פורסם" (short, so the phone never cuts it); the game ("X נגד Y", the players' team first) is the
+    # first line of the text, whole, so it is seen without opening the alert.
     def lineup_group_notification(self, items: list, team, g: ifa.GameDetails, gid: int, game_row_id: int) -> None:
         """Players of one team: one line per status with the players in it."""
         p0, _, vs = items[0]
-        rows = []
+        rows = [vs]
         for st in ("starter", "played", "sub_in", "not_in_squad"):
             names = [p["name"] for p, s2, _ in items if (s2 if s2 != "bench" else "sub_in") == st]
             if names:
@@ -576,7 +577,7 @@ class Sync:
 
     @staticmethod
     def lineup_title(p: dict, vs: str) -> str:
-        return f"📋 הרכב פורסם · {vs}" + (" · במעקב" if p.get("kind") == "tracked" else "")
+        return "📋 הרכב פורסם" + (" · במעקב" if p.get("kind") == "tracked" else "")
 
     @staticmethod
     def lineup_when(g: ifa.GameDetails) -> str:
@@ -585,7 +586,7 @@ class Sync:
     def lineup_notification(self, p: dict, status_p: str, vs: str, g: ifa.GameDetails, gid: int) -> None:
         """One player: his name first, then his status."""
         emo, words = self.LINEUP_ST[status_p]
-        body = "\n".join(r for r in (f"{emo} {p['name']} – {words}", self.lineup_when(g)) if r)
+        body = "\n".join(r for r in (vs, f"{emo} {p['name']} – {words}", self.lineup_when(g)) if r)
         self.notify("lineup", self.lineup_title(p, vs), body, f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
 
     def report_notification(self, p, g: ifa.GameDetails, team_id, status_p, mins, goals, gprow, gid, pending=False) -> None:
