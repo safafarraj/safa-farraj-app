@@ -507,3 +507,6 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 
 /* a player / game inside an alert: tap → app page or IFA page */
 .alink{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer}
+
+/* game page: the line-up group headings (הרכב פותח / מחליפים שנכנסו / ספסל – לא נכנסו) */
+.gsub.ghead{color:#FFD84D;font-weight:800;font-size:13px;opacity:1}

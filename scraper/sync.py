@@ -581,7 +581,7 @@ class Sync:
 
     @staticmethod
     def lineup_when(g: ifa.GameDetails) -> str:
-        return " · ".join(x for x in (g.kickoff, g.venue) if x)
+        return " · ".join(x for x in (g.kickoff, g.venue and f"🏟️ {g.venue}") if x)
 
     def lineup_notification(self, p: dict, status_p: str, vs: str, g: ifa.GameDetails, gid: int) -> None:
         """One player: his name first, then his status."""

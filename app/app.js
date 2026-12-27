@@ -1513,10 +1513,11 @@ async function gameScreen(q) {
   };
   const side = (s, team) => {
     const ps = (d.players || []).filter((x) => x.side === s);
-    const grp = (st, label) => { const a = ps.filter((x) => x.st === st); return a.length ? `<div class="gsub muted">${label}</div>${a.map(pl).join('')}` : ''; };
+    // the group headings in yellow, so the agent sees at once who started, who came on and who stayed on the bench
+    const grp = (st, label) => { const a = ps.filter((x) => x.st === st); return a.length ? `<div class="gsub ghead">${label}</div>${a.map(pl).join('')}` : ''; };
     const coach = d[s]?.coach || (s === 'home' ? g.home_coach : g.away_coach);
     return `<div class="card gside"><div class="gteam">${esc(team)}<span class="muted">${s === 'home' ? 'בית' : 'חוץ'}</span></div>
-      ${ps.length ? grp('starter', 'הרכב פותח') + grp('sub_in', 'מחליפים שנכנסו') + grp('bench', 'ספסל') : '<div class="muted" style="font-size:13px;padding:6px 0">ההרכב עוד לא פורסם באתר ההתאחדות</div>'}
+      ${ps.length ? grp('starter', 'הרכב פותח') + grp('sub_in', 'מחליפים שנכנסו') + grp('bench', 'ספסל – לא נכנסו') : '<div class="muted" style="font-size:13px;padding:6px 0">ההרכב עוד לא פורסם באתר ההתאחדות</div>'}
       ${coach ? `<div class="gsub muted">מאמן</div><div class="gpl gcoach"><span class="gname">${esc(coach)}</span></div>` : ''}</div>`;
   };
   const goals = (d.players || []).flatMap((x) => (x.ev || []).filter(([k]) => /goal/.test(k)).map(([k, m]) => ({ x, k, m }))).sort((a, b) => (a.m ?? 999) - (b.m ?? 999));
