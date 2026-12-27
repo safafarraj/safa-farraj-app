@@ -570,13 +570,15 @@ class Sync:
                 rows.append(f"{label}: {', '.join(names)}")
         when = f"{g.kickoff} · " if g.kickoff else ""
         rows.append(f"נגד {opp} · {when}{g.venue}".strip(" ·"))
-        self.notify("lineup", f"📋 הרכב פורסם · {team_name}", "\n".join(rows),
+        trk = " · במעקב" if p0.get("kind") == "tracked" else ""
+        self.notify("lineup", f"📋 הרכב פורסם · {team_name}{trk}", "\n".join(rows),
                     f"lineup:{gid}:team{team}:{p0.get('kind')}", p0, f"/game/{game_row_id}")
 
     def lineup_notification(self, p: dict, status_p: str, vs: str, g: ifa.GameDetails, gid: int) -> None:
         txt = self.LINEUP_TXT[status_p]
         when = f"{g.kickoff} · " if g.kickoff else ""
-        self.notify("lineup", f"📋 הרכב פורסם · {p['name']}", f"{txt} · {vs} · {when}{g.venue}".strip(" ·"),
+        trk = " · במעקב" if p.get("kind") == "tracked" else ""
+        self.notify("lineup", f"📋 הרכב פורסם · {p['name']}{trk}", f"{txt} · {vs} · {when}{g.venue}".strip(" ·"),
                     f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
 
     def report_notification(self, p, g: ifa.GameDetails, team_id, status_p, mins, goals, gprow, gid, pending=False) -> None:
