@@ -1520,7 +1520,30 @@ async function gameScreen(q) {
       ${ps.length ? grp('starter', 'הרכב פותח') + grp('sub_in', 'מחליפים שנכנסו') + grp('bench', 'ספסל – לא נכנסו') : '<div class="muted" style="font-size:13px;padding:6px 0">ההרכב עוד לא פורסם באתר ההתאחדות</div>'}
       ${coach ? `<div class="gsub muted">מאמן</div><div class="gpl gcoach"><span class="gname">${esc(coach)}</span></div>` : ''}</div>`;
   };
-  const goals = (d.players || []).flatMap((x) => (x.ev || []).filter(([k]) => /goal/.test(k)).map(([k, m]) => ({ x, k, m }))).sort((a, b) => (a.m ?? 999) - (b.m ?? 999));
+  // every event of the game, in time order; an own goal counts for (and is shown on the side of) the other team
+  const evs = (d.players || []).flatMap((x) => (x.ev || []).map(([k, m]) => ({ x, k, m,
+    side: k === 'own_goal' ? (x.side === 'home' ? 'guest' : 'home') : x.side }))).sort((a, b) => (a.m ?? 999) - (b.m ?? 999));
+  const goals = evs.filter((e) => /goal/.test(e.k));
+  const evTxt = (e) => `${EV_ICON[e.k] || e.k} ${myName(e.x)}${e.m != null ? ` <span class="muted">${e.m}'</span>` : ''}`;
+  function myName(x) { return ours.has(x.id) ? `<b style="color:var(--lime)">${esc(x.name)}</b>` : esc(x.name); }
+  // scorers: the home team's on the right, the away team's on the left (as the teams in the score above)
+  const scorers = goals.length ? `<div class="gscorers">${['home', 'guest'].map((sd) => `<div>${goals.filter((e) => e.side === sd).map((e) => `<span>${evTxt(e)}</span>`).join('') || '<span class="muted">–</span>'}</div>`).join('')}</div>` : '';
+  // game flow ("מהלך המשחק", as on the IFA game page): goals, substitutions and cards by minute, each on its team's side.
+  // A substitution (who came on and who went off at the same minute, same team) is one line.
+  const flowRows = [];
+  for (const e of evs) {
+    if (e.k === 'sub_out') continue;
+    if (e.k === 'sub_in') {
+      const out = evs.find((o) => o.k === 'sub_out' && o.side === e.side && o.m === e.m && !o.used);
+      if (out) out.used = true;
+      flowRows.push({ m: e.m, side: e.side, html: `🔄 ${myName(e.x)} <span class="muted">נכנס</span>${out ? `<br><span class="muted">במקום</span> ${myName(out.x)}` : ''}` });
+    } else flowRows.push({ m: e.m, side: e.side, html: `${EV_ICON[e.k] || e.k} ${myName(e.x)}` });
+  }
+  for (const o of evs) if (o.k === 'sub_out' && !o.used) flowRows.push({ m: o.m, side: o.side, html: `${EV_ICON.sub_out} ${myName(o.x)} <span class="muted">יצא</span>` });
+  flowRows.sort((a, b) => (a.m ?? 999) - (b.m ?? 999));
+  const flow = flowRows.length ? `<details class="gflow"><summary class="btn2">מהלך המשחק</summary>
+    <div class="card gflow-list"><div class="gflow-row gflow-head"><b>${esc(g.home_team)}</b><span></span><b>${esc(g.away_team)}</b></div>
+    ${flowRows.map((r) => `<div class="gflow-row"><div>${r.side === 'home' ? r.html : ''}</div><span class="gflow-m" dir="ltr">${r.m != null ? r.m + "'" : ''}</span><div>${r.side === 'guest' ? r.html : ''}</div></div>`).join('')}</div></details>` : '';
   shell('פרטי המשחק', `<div class="stack">
     <div class="card" style="padding:16px;text-align:center;display:flex;flex-direction:column;gap:8px">
       <div class="muted" style="font-size:12.5px">${esc(g.competition_name || d.title || '')}</div>
@@ -1528,8 +1551,9 @@ async function gameScreen(q) {
         <b style="font-size:15px;line-height:1.3">${esc(g.home_team)}</b>${score}<b style="font-size:15px;line-height:1.3">${esc(g.away_team)}</b></div>
       <div class="muted" style="font-size:12.5px">יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}${g.kickoff_time ? ' · ' + g.kickoff_time.slice(0, 5) : ''}${g.venue ? ' · ' + esc(g.venue) : ''}</div>
       ${g.site_note ? `<div style="color:var(--red);font-size:13px;font-weight:700">${esc(g.site_note)}</div>` : ''}
-      ${goals.length ? `<div class="gscorers">${goals.map(({ x, k, m }) => `<span>${EV_ICON[k]} ${esc(x.name)}${m != null ? ` ${m}'` : ''} <span class="muted">(${x.side === 'home' ? esc(g.home_team) : esc(g.away_team)})</span></span>`).join('')}</div>` : ''}
+      ${scorers}
     </div>
+    ${flow}
     ${g.ifa_game_id ? `<a class="btn" href="${IFA_GAME(g)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">לדף המשחק באתר ההתאחדות ↗</a>` : ''}
     ${!g.details && g.status !== 'scheduled' ? '<div class="muted" style="font-size:12.5px">ההרכבים המלאים של המשחק הזה ייטענו מאתר ההתאחדות בסנכרון הקרוב. עד אז אפשר לראות אותם בקישור.</div>' : ''}
     ${g.details ? '<div class="gsides">' + side('home', g.home_team) + side('guest', g.away_team) + '</div><div class="muted" style="font-size:11.5px">השחקנים שלך מסומנים בירוק · ⚽ שער · 🟨 צהוב · 🟥 אדום · 🔼 נכנס · 🔽 יצא · מקור: football.org.il</div>' : ''}

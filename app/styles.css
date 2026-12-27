@@ -325,7 +325,20 @@ nav.bottom button.on{color:var(--lime)}
 .gpl.mine{background:rgba(200,240,60,.14);color:var(--lime);font-weight:700;border-radius:8px;cursor:pointer}
 .gno{color:var(--muted);font-size:12px;text-align:center}
 .gevs{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;font-size:12px}
-.gscorers{display:flex;flex-direction:column;gap:3px;font-size:12.5px;margin-top:4px}
+.gscorers{display:grid;grid-template-columns:1fr 1fr;gap:0;font-size:12.5px;margin-top:4px}
+.gscorers>div{display:flex;flex-direction:column;gap:3px;padding:0 8px}
+.gscorers>div:first-child{border-inline-end:1px solid var(--line)}
+/* game flow: home events on the right, the minute in the middle, away events on the left */
+.gflow>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.gflow>summary::-webkit-details-marker{display:none}
+.gflow>summary::after{content:'▾';font-size:12px}
+.gflow[open]>summary::after{content:'▴'}
+.gflow-list{margin-top:8px;padding:6px 10px}
+.gflow-row{display:grid;grid-template-columns:1fr 44px 1fr;align-items:center;gap:6px;padding:7px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.35}
+.gflow-row:first-child{border-top:0}
+.gflow-row>div:last-child{text-align:left}
+.gflow-head{font-size:12.5px;padding-bottom:8px}.gflow-head b:last-child{text-align:left}
+.gflow-m{text-align:center;font-weight:800;color:#FFD84D}
 .gpl.gcoach{grid-template-columns:1fr}
 
 .tstate{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--muted)}
