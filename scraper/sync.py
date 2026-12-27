@@ -560,26 +560,28 @@ class Sync:
                 self.lineup_group_notification(items, team, g, gid, game_row_id)
 
     def lineup_group_notification(self, items: list, team, g: ifa.GameDetails, gid: int, game_row_id: int) -> None:
+        """Players of one team: the game first, then one line per status with the players in it."""
         p0, _, vs = items[0]
-        team_name, opp = (x.strip() for x in vs.split(" נגד ", 1))
-        rows = []
+        rows = [vs]
         for label, sts in (("✅ בהרכב הפותח", ("starter",)), ("✅ בסגל", ("played",)), ("🪑 על הספסל", ("sub_in", "bench")),
                            ("❌ לא בסגל", ("not_in_squad",))):
             names = [p["name"] for p, st, _ in items if st in sts]
             if names:
                 rows.append(f"{label}: {', '.join(names)}")
-        when = f"{g.kickoff} · " if g.kickoff else ""
-        rows.append(f"נגד {opp} · {when}{g.venue}".strip(" ·"))
+        rows.append(self.lineup_when(g))
         trk = " · במעקב" if p0.get("kind") == "tracked" else ""
-        self.notify("lineup", f"📋 הרכב פורסם · {team_name}{trk}", "\n".join(rows),
+        self.notify("lineup", f"📋 הרכב פורסם{trk}", "\n".join(r for r in rows if r),
                     f"lineup:{gid}:team{team}:{p0.get('kind')}", p0, f"/game/{game_row_id}")
 
+    @staticmethod
+    def lineup_when(g: ifa.GameDetails) -> str:
+        return " · ".join(x for x in (g.kickoff, g.venue) if x)
+
     def lineup_notification(self, p: dict, status_p: str, vs: str, g: ifa.GameDetails, gid: int) -> None:
-        txt = self.LINEUP_TXT[status_p]
-        when = f"{g.kickoff} · " if g.kickoff else ""
+        """One player: the game first, then the player's name and his status."""
         trk = " · במעקב" if p.get("kind") == "tracked" else ""
-        self.notify("lineup", f"📋 הרכב פורסם · {p['name']}{trk}", f"{txt} · {vs} · {when}{g.venue}".strip(" ·"),
-                    f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
+        body = "\n".join(r for r in (vs, f"{p['name']} – {self.LINEUP_TXT[status_p]}", self.lineup_when(g)) if r)
+        self.notify("lineup", f"📋 הרכב פורסם{trk}", body, f"lineup:{gid}:{p['id']}", p, f"/player/{p['id']}/games")
 
     def report_notification(self, p, g: ifa.GameDetails, team_id, status_p, mins, goals, gprow, gid, pending=False) -> None:
         home = g.home_team_id == team_id
