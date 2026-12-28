@@ -2785,20 +2785,44 @@ actions.editContact = async (el) => {
   const ageS = $('[name=age_group]'), lvlS = $('#ct-lvl'), areaS = $('#ct-area'), clubS = $('#ct-club'), clubT = $('#ct-club-t');
   /* club search: every club in the IFA lists (all ages), one name per club; matches appear while typing */
   const sugg = document.createElement('div'); sugg.className = 'csugg'; sugg.style.display = 'none'; clubT.after(sugg);
-  const allClubs = (() => { const by = new Map(); LT.forEach((r) => { const k = clubKey(r.team); const c0 = by.get(k); if (!c0 || r.team.length < c0.length) by.set(k, r.team); }); return [...by.values()]; })();
+  /* each club once, with its highest league (seniors before youth at the same level) - the clubs of the top leagues come first */
+  const allClubs = (() => {
+    const by = new Map();
+    LT.forEach((r) => {
+      const k = clubKey(r.team), rank = lvlIdx(r.level) * 2 + (r.age === 'בוגרים' ? 0 : 1), nm = String(r.team).replace(/\s+/g, ' ').trim();
+      const c0 = by.get(k) || { name: nm, rank, row: r };
+      if (nm.length < c0.name.length) c0.name = nm;
+      if (rank < c0.rank) { c0.rank = rank; c0.row = r; }
+      by.set(k, c0);
+    });
+    /* a youth team named after a sponsor ("מכבי ת"א שחר") is its club ("מכבי ת"א"): the club once, at its best league */
+    const keys = [...by.keys()].sort((x, y) => x.length - y.length);
+    for (const k of keys) {
+      if (!by.has(k)) continue;
+      const root = keys.find((r) => r !== k && r.split(' ').length >= 2 && by.has(r) && k.startsWith(r + ' '));
+      if (root) { const a = by.get(root), b = by.get(k); if (b.rank < a.rank) { a.rank = b.rank; a.row = b.row; } by.delete(k); }
+    }
+    /* clubs on the IFA lists that are not in a league above (e.g. ליגה ג', clubs of the official club list) - after them */
+    (S.clubNames || []).forEach((n) => { const k = clubKey(n); if (n && !by.has(k)) by.set(k, { name: n, rank: 98, row: { level: 'אחר', age: '' } }); });
+    return [...by.values()];
+  })();
+  const lvlLabel = (r) => `${r.level === 'על' ? 'ליגת העל' : r.level === 'אחר' ? '' : 'ליגה ' + r.level}${r.age ? ' · ' + r.age : ''}`.replace(/^ · /, '');
+  const searchMode = () => !ageS.value || ageS.value === YOUTH_DEPT;   /* no age group (or the whole youth department): search every club */
   const normQ = (t) => String(t || '').replace(/["'׳״`.\-]/g, '').replace(/\s+/g, ' ').trim();
   const showSugg = () => {
-    if (ageS.value !== YOUTH_DEPT) return;
+    if (!searchMode()) return;
     const q = normQ(clubT.value); if (q.length < 2) { sugg.innerHTML = ''; return; }
-    const hits = allClubs.filter((c0) => normQ(c0).includes(q)).sort((a, b) => normQ(a).indexOf(q) - normQ(b).indexOf(q) || a.length - b.length).slice(0, 25);
-    sugg.innerHTML = hits.length ? hits.map((c0) => `<button type="button" data-pick="${esc(c0)}">${esc(c0)}</button>`).join('') : '<div class="muted" style="padding:8px 10px;font-size:13px">לא נמצא מועדון בשם הזה. אפשר להשאיר את מה שהקלדת.</div>';
+    /* every club whose name has what was typed, the top leagues first; at the same level the name that starts with it first */
+    const hits = allClubs.filter((c0) => normQ(c0.name).includes(q))
+      .sort((a, b) => a.rank - b.rank || normQ(a.name).indexOf(q) - normQ(b.name).indexOf(q) || a.name.length - b.name.length).slice(0, 30);
+    sugg.innerHTML = hits.length ? hits.map((c0) => `<button type="button" data-pick="${esc(c0.name)}">${esc(c0.name)}<span class="muted" style="font-size:11.5px;margin-inline-start:6px">${esc(lvlLabel(c0.row))}</span></button>`).join('') : '<div class="muted" style="padding:8px 10px;font-size:13px">לא נמצא מועדון בשם הזה. אפשר להשאיר את מה שהקלדת.</div>';
   };
   clubT.addEventListener('input', showSugg);
   sugg.addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (!b) return; clubT.value = b.dataset.pick; cur.club = b.dataset.pick; sugg.innerHTML = `<div class="csugg-ok">✓ נבחר: ${esc(b.dataset.pick)}</div>`; });
   const cur = { level: c.league_auto === false ? c.league_level : AUTO, area: c.league_area || '', club: c.club || '' };
   /* same as in "דרושים": age group → league → area (צפון / דרום…) → the clubs of that league */
   const fillLeague = () => {
-    if (ageS.value === YOUTH_DEPT) {  /* no league: a search box over every club on the IFA site */
+    if (searchMode()) {  /* no age group / the youth department: no league, a search box over every club on the IFA site */
       lvlS.closest('label').style.display = 'none'; $('#ct-area-l').style.display = 'none';
       clubS.style.display = 'none'; clubT.style.display = ''; clubT.placeholder = '🔍 מקלידים שם, למשל: דבוריה';
       sugg.style.display = '';
