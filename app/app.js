@@ -2799,7 +2799,8 @@ actions.editContact = async (el) => {
       /* (מ.כפר סבא is מכבי כפר סבא: מ.כ / מ.ס only before a dot, a space or the end) */
       const t = base.match(/^(מ\.\s?ס(?=[.\s]|$)\.?|מועדון ספורט|מ\.\s?כ(?=[.\s]|$)\.?|מ\.כדורגל|מועדון כדורגל|א\.\s?ס(?=[.\s]|$)\.?|אגודת ספורט)\s*/);
       const kind = !t ? '' : /^א|אגודת/.test(t[1]) ? 'אס ' : /ס/.test(t[1]) ? 'מס ' : 'מכ ';
-      const rest = (t ? base.slice(t[0].length) : base).replace(/^ע(\.\s*|\s+)/, 'עירוני ');   /* מ.כ.ע אריאל = מ.כ.ע. אריאל */
+      const rest = (t ? base.slice(t[0].length) : base).replace(/^ע(\.\s*|\s+)/, 'עירוני ')   /* מ.כ.ע אריאל = מ.כ.ע. אריאל */
+        .replace(/(^|\s)ע\.\s*ק\.\s*/g, '$1עירוני קרית ').replace(/(^|\s)ק\.\s*(?=[א-ת])/g, '$1קרית ');   /* ע.ק. אתא / ק. גת = עירוני קרית אתא / קרית גת */
       const k = kind + clubKey(rest).replace(/\s\d+(?=\s|$)/g, ''), shown = nm.replace(/\s*\((נוער|ילדים)\)\s*$/, '').replace(/(\s["'״][^"'״]+["'״])+$/, '').replace(/\s*["'״]?צו פיוס["'״]?/g, '').replace(/\s\d+$/, '').replace(/\s+/g, ' ').trim() || nm;   /* shown without a slogan ("צו פיוס") */
       const c0 = by.get(k) || { name: shown, rank, row, alias: new Set() };
       if (shown.length < c0.name.length) c0.name = shown;
