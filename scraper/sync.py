@@ -423,6 +423,14 @@ class Sync:
                "updated_at": datetime.utcnow().isoformat()}
         if unplayed_note:
             row["site_note"] = unplayed_note
+        if g.venue:   # the venue list (מגרשים): its IFA page / what the game page shows; addresses are added and verified apart
+            try:
+                v = {"name": g.venue.strip(), "ifa_html": g.venue_html or None, "seen_at": datetime.utcnow().isoformat()}
+                if g.venue_url:
+                    v["ifa_url"] = g.venue_url
+                self.db.upsert("venues", v, "name", returning=False)
+            except Exception as e:  # never stop the sync for this
+                log(f"venue save failed: {e}")
         if g.players or g.home_coach or g.away_coach:
             # everything the IFA game page shows (both line-ups, benches, goals, cards, subs, coaches) for the game screen in the app
             row["details"] = {

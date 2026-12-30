@@ -369,6 +369,8 @@ class GameDetails:
     game_date: Optional[date] = None
     kickoff: Optional[str] = None
     venue: str = ""
+    venue_url: str = ""    # the venue's own page on the IFA site, when the game page links one
+    venue_html: str = ""   # the venue element as read (kept to see what the site gives for a venue)
     home_team: str = ""
     away_team: str = ""
     home_team_id: Optional[int] = None
@@ -436,7 +438,14 @@ def parse_game_page(html: str, game_id: int) -> GameDetails:
     m = re.search(r"(\d+)\s*:\s*(\d+)", total)
     if m:
         g.home_score, g.away_score = int(m.group(1)), int(m.group(2))
-    g.venue = _text(soup.select_one(".game-time .place"))
+    place = soup.select_one(".game-time .place")
+    g.venue = _text(place)
+    if place is not None:
+        a = place if place.name == "a" else (place.select_one("a[href]") or place.find_parent("a"))
+        href = a.get("href", "") if a is not None else ""
+        if href and not href.startswith("javascript"):
+            g.venue_url = href if href.startswith("http") else "https://www.football.org.il" + ("" if href.startswith("/") else "/") + href
+        g.venue_html = str(place.parent if place.parent is not None else place)[:1500]
 
     for grp in soup.select("div[role=group]"):
         classes = grp.get("class") or []
