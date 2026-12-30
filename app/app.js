@@ -2787,7 +2787,9 @@ actions.editContact = async (el) => {
   const sugg = document.createElement('div'); sugg.className = 'csugg'; sugg.style.display = 'none'; clubT.after(sugg);
   /* each club once, with its highest league (seniors before youth at the same level) - the clubs of the top leagues come first.
      A club keeps every spelling it appears under (הפ' / הפועל, קריית / קרית, ע. / עירוני…), so any of them finds it. */
-  const sNorm = (t) => String(t || '').replace(/(^|\s)ק\.\s*(?=[א-ת])/g, '$1קרית ')   /* ק. גת = קרית גת */
+  /* ע.ק. אתא = עירוני קרית אתא, ק. גת = קרית גת (before anything drops the dots) */
+  const kExp = (t) => String(t || '').replace(/(^|\s)ע\.\s*ק\.\s*/g, '$1עירוני קרית ').replace(/(^|\s)ק\.\s*(?=[א-ת])/g, '$1קרית ');
+  const sNorm = (t) => kExp(t)
     .replace(/["'׳״`.\-]/g, '').replace(/קריית/g, 'קרית').replace(/\s+/g, ' ').trim();
   const allClubs = (() => {
     const by = new Map();
@@ -2799,8 +2801,8 @@ actions.editContact = async (el) => {
       /* (מ.כפר סבא is מכבי כפר סבא: מ.כ / מ.ס only before a dot, a space or the end) */
       const t = base.match(/^(מ\.\s?ס(?=[.\s]|$)\.?|מועדון ספורט|מ\.\s?כ(?=[.\s]|$)\.?|מ\.כדורגל|מועדון כדורגל|א\.\s?ס(?=[.\s]|$)\.?|אגודת ספורט)\s*/);
       const kind = !t ? '' : /^א|אגודת/.test(t[1]) ? 'אס ' : /ס/.test(t[1]) ? 'מס ' : 'מכ ';
-      const rest = (t ? base.slice(t[0].length) : base).replace(/^ע(\.\s*|\s+)/, 'עירוני ')   /* מ.כ.ע אריאל = מ.כ.ע. אריאל */
-        .replace(/(^|\s)ע\.\s*ק\.\s*/g, '$1עירוני קרית ').replace(/(^|\s)ק\.\s*(?=[א-ת])/g, '$1קרית ');   /* ע.ק. אתא / ק. גת = עירוני קרית אתא / קרית גת */
+      const rest = kExp(t ? base.slice(t[0].length) : base).replace(/^ע(\.\s*|\s+)/, 'עירוני ')   /* מ.כ.ע אריאל = מ.כ.ע. אריאל */
+        ;   /* (ע.ק. / ק. → kExp) */
       const k = kind + clubKey(rest).replace(/\s\d+(?=\s|$)/g, ''), shown = nm.replace(/\s*\((נוער|ילדים)\)\s*$/, '').replace(/(\s["'״][^"'״]+["'״])+$/, '').replace(/\s*["'״]?צו פיוס["'״]?/g, '').replace(/\s\d+$/, '').replace(/\s+/g, ' ').trim() || nm;   /* shown without a slogan ("צו פיוס") */
       const c0 = by.get(k) || { name: shown, rank, row, alias: new Set() };
       if (shown.length < c0.name.length) c0.name = shown;
@@ -2826,7 +2828,7 @@ actions.editContact = async (el) => {
   const showSugg = () => {
     if (!searchMode()) return;
     const q = sNorm(clubT.value); if (q.length < 2) { sugg.innerHTML = ''; return; }
-    const qk = sNorm(clubKey(clubT.value));   /* also as the club key: "הפ' חיפה" = "הפועל חיפה", "ע. מודיעין" = "עירוני מודיעין" */
+    const qk = sNorm(clubKey(kExp(clubT.value)));   /* also as the club key: "הפ' חיפה" = "הפועל חיפה", "ע. מודיעין" = "עירוני מודיעין" */
     const pos = (c0) => Math.min(...[...c0.alias].map((x) => { const i = x.indexOf(q), j = x.indexOf(qk); return Math.min(i < 0 ? 99 : i, j < 0 ? 99 : j); }));
     /* every club with what was typed in one of its spellings, the top leagues first; at the same level the name that starts with it first */
     const hits = allClubs.filter((c0) => pos(c0) < 99)
