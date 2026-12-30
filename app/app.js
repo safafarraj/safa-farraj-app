@@ -328,6 +328,12 @@ async function loadCore() {
     sb.from('contracts').select('id,player_id,contract_type,start_date,end_date,minutes_commitment_pct,salary,agent_fee,release_clause,extension_option,loan_from_club,loan_to_club').order('end_date'),
     sb.from('agent_events').select('id,title,event_date,start_time,end_time,location,notes,player_id').gte('event_date', todayIso()).order('event_date'),
   ]).then(([c, e]) => { S.contractsAll = c.data || S.contractsAll || []; S.eventsAll = e.data || S.eventsAll || []; }).catch(() => {});
+  /* stadiums: name as on the IFA site → address and point on the map (shared by all agents) */
+  sb.from('venues').select('name,address,city,lat,lng,status,ifa_address,surface').then(({ data }) => {
+    if (!data) return; const had = S.venues && Object.keys(S.venues).length;
+    S.venues = Object.fromEntries(data.map((v) => [v.name.trim(), v]));
+    if (!had && Object.keys(S.venues).length) render();
+  }, () => {});
   if (!NET.offline) try { localStorage.setItem('sf-fresh', String(Date.now())); } catch { /* storage unavailable */ }
   for (const r of [p, l, g, gp, ps]) if (r.error) throw r.error;
   S.contacts = nc.data || []; S.openings = op.data || []; S.clubCrests = Object.fromEntries((cc.data || []).map((x) => [x.key, x.image_url])); setTimeout(() => ensurePlayerCrests(), 1500); /* players' club crests, quietly */ S.clubSeniors = Object.fromEntries((cs.data || []).map((x) => [x.key, x.rank])); S.myPicks = mg.data || [];
@@ -1126,7 +1132,7 @@ actions.quick = (el) => {
     <div class="grid2"><div class="card" style="padding:12px;text-align:center"><div class="num" style="font-size:40px;color:var(--lime)">${s.goals}</div><div class="muted" style="font-size:12px">שערים</div></div>
     <div class="card" style="padding:12px;text-align:center"><div class="num" style="font-size:40px;color:var(--lime)">${s.assists}</div><div class="muted" style="font-size:12px">בישולים</div></div></div>
     <p class="sec">3 המשחקים הבאים</p>
-    <div class="card">${next.map((g) => { const v = perspective(p, g); return `<div class="row"><span>יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}</span><span class="muted">נגד ${esc(v.opp)} · ${v.home ? 'בית' : 'חוץ'}${g.venue ? ' · ' + esc(g.venue) : ''}</span></div>`; }).join('') || '<div class="row muted">אין משחקים בלוח</div>'}</div>
+    <div class="card">${next.map((g) => { const v = perspective(p, g); return `<div class="row"><span>יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}</span><span class="muted">נגד ${esc(v.opp)} · ${v.home ? 'בית' : 'חוץ'}${g.venue ? ' · ' + venueLine(g.venue) : ''}</span></div>`; }).join('') || '<div class="row muted">אין משחקים בלוח</div>'}</div>
     <button class="btn2" data-close>סגירה</button>`);
 };
 
@@ -1467,7 +1473,7 @@ actions.game = (el) => {
     <div class="card">
       <div class="row"><span class="muted">מסגרת</span><span>${esc(g.competition_name || (g.competition === 'cup' ? 'גביע' : 'ליגה'))}</span></div>
       <div class="row"><span class="muted">מועד</span><span>יום ${dayName(g.game_date)} ${fmtDate(g.game_date)} · ${g.kickoff_time ? g.kickoff_time.slice(0, 5) : 'שעה טרם נקבעה'}</span></div>
-      <div class="row"><span class="muted">מגרש</span><span>${esc(g.venue || 'טרם נקבע')}</span></div>
+      <div class="row"><span class="muted">מגרש</span><span style="text-align:left">${venueLine(g.venue, { full: true, empty: 'טרם נקבע' })}</span></div>
       ${g.status === 'final' ? `<div class="row"><span class="muted">תוצאה</span>${g.home_score == null ? '<span class="muted">לא פורסמה תוצאה (ליגת ילדים)</span>' : `<span class="pill ${v.res}">${v.ours}:${v.theirs}</span>`}</div>` : ''}
       ${gp ? `<div class="row"><span class="muted">הרכב</span><b>${gp.status === 'starter' ? 'פתח בהרכב' : gp.status === 'sub_in' ? 'נכנס כמחליף' : gp.status === 'bench' ? (subsPending(gp) ? 'ספסל' : 'בסגל, לא שותף') : 'לא בסגל'}</b></div>
         ${subsPending(gp) ? `<div class="row"><span class="muted">דקות משחק</span><b>${SUBS_PENDING}</b></div>` : ''}
@@ -1549,7 +1555,8 @@ async function gameScreen(q) {
       <div class="muted" style="font-size:12.5px">${esc(g.competition_name || d.title || '')}</div>
       <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px">
         <b style="font-size:15px;line-height:1.3">${esc(g.home_team)}</b>${score}<b style="font-size:15px;line-height:1.3">${esc(g.away_team)}</b></div>
-      <div class="muted" style="font-size:12.5px">יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}${g.kickoff_time ? ' · ' + g.kickoff_time.slice(0, 5) : ''}${g.venue ? ' · ' + esc(g.venue) : ''}</div>
+      <div class="muted" style="font-size:12.5px">יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}${g.kickoff_time ? ' · ' + g.kickoff_time.slice(0, 5) : ''}</div>
+      ${g.venue ? `<div style="font-size:13px">${venueLine(g.venue, { full: true })}</div>` : ''}
       ${g.site_note ? `<div style="color:var(--red);font-size:13px;font-weight:700">${esc(g.site_note)}</div>` : ''}
       ${scorers}
     </div>
@@ -1569,7 +1576,7 @@ function icsHref(p, g) {
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SF//HE', 'BEGIN:VEVENT', `UID:${g.id}-${p.id}@safafarraj`,
     t ? `DTSTART;TZID=Asia/Jerusalem:${d}T${t}` : `DTSTART;VALUE=DATE:${d}`,
     t ? `DURATION:PT2H` : `DTEND;VALUE=DATE:${d}`,
-    `SUMMARY:${p.name} – ${p.team_name} נגד ${v.opp}`, `LOCATION:${g.venue || ''}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    `SUMMARY:${p.name} – ${p.team_name} נגד ${v.opp}`, `LOCATION:${venueText(g.venue).replace(/[,;]/g, (c) => '\\' + c)}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   return 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics);
 }
 
@@ -2566,7 +2573,8 @@ function todayScheduleView() {
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-go="#/game/${g.id}">
         <div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
         <div class="schpl">${namesAge(gps, g, who === 'all')}</div>
-        <div class="muted ell" style="font-size:11px">${esc(g.competition_name || (g.competition === 'cup' ? 'גביע' : 'ליגה'))} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
+        <div class="muted ell" style="font-size:11px">${esc(g.competition_name || (g.competition === 'cup' ? 'גביע' : 'ליגה'))}</div>
+        <div class="vrow">${venueLine(g.venue)}</div>
         ${badge[st] || ''}${g.site_note && st !== 'off' ? `<div style="font-size:11px;color:#F5C542">${esc(g.site_note)}</div>` : ''}
       </button>
       ${st === 'final' ? `<span class="pill ${v.res}" style="flex-shrink:0">${v.ours}:${v.theirs}</span>` : `<span class="addbtn ${S.myGames.has(g.id) ? 'on' : ''}" data-act="myToggle" data-g="${g.id}" role="button" aria-label="הוספה ללוח המשחקים שלי">${S.myGames.has(g.id) ? '✓' : '+'}</span>`}
@@ -2610,7 +2618,8 @@ function myScheduleView() {
       <button style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:0;color:inherit" data-act="game" data-p="${p0 ? p0.id : ''}" data-g="${g.id}">
         <div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
         <div class="schpl">${lines.map(label).join('<br>')}</div>
-        <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(g.venue || 'מגרש טרם נקבע')}</div>
+        <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'}</div>
+        <div class="vrow">${venueLine(g.venue)}</div>
       </button>
       <span class="addbtn on" data-act="myToggle" data-g="${ids.filter((i) => S.myGames.has(i)).join(',')}" role="button" aria-label="הסרה מהלוח שלי">✕</span>
       ${cl.length ? `<div style="flex-basis:100%;font-size:12.5px;color:#FFD84D;font-weight:700;padding-inline-start:62px">⚠️ חופף ל: ${cl.map((c) => `${esc(c.g.home_team)} – ${esc(c.g.away_team)} ב־${c.g.kickoff_time.slice(0, 5)} (${gapText(c.d)})`).join(' · ')}</div>` : ''}
@@ -3281,7 +3290,8 @@ route(/^\/schedule(?:\?aud=(\w+))?$/, (m) => {
       ${dateCol(g)}
       <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere">${esc(g.home_team)} – ${esc(g.away_team)}</div>
       <div class="schpl">${names}</div>
-      <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(g.venue || 'מגרש טרם נקבע')}</div></div>
+      <div class="muted ell" style="font-size:11px">${g.competition === 'cup' ? 'גביע' : 'ליגה'}</div>
+      <div class="vrow">${venueLine(g.venue)}</div></div>
       ${fin ? `<span class="pill ${v.res}" style="flex-shrink:0">${v.ours}:${v.theirs}</span>` : `<span class="addbtn ${S.myGames.has(g.id) ? 'on' : ''}" data-act="myToggle" data-g="${g.id}" role="button" aria-label="הוספה ללוח המשחקים שלי">${S.myGames.has(g.id) ? '✓' : '+'}</span>`}</button>`; };
   shell('לוח משחקים', `<div class="stack">
     ${scheduleSeg(aud)}
@@ -3665,7 +3675,7 @@ function findPlayers(text) {
 const gLine = (p, g) => {
   const v = perspective(p, g);
   const when = `יום ${dayName(g.game_date)} ${fmtDate(g.game_date)}${g.kickoff_time && g.kickoff_time.slice(0, 5) !== '00:00' ? ' בשעה ' + g.kickoff_time.slice(0, 5) : ' (שעה טרם נקבעה)'}`;
-  return `${when} · ${v.home ? 'בבית' : 'בחוץ'} נגד ${v.opp}${g.venue ? ' · ' + g.venue : ''}${g.competition === 'cup' ? ' · גביע' : ''}`;
+  return `${when} · ${v.home ? 'בבית' : 'בחוץ'} נגד ${v.opp}${g.venue ? ' · ' + venueText(g.venue) : ''}${g.competition === 'cup' ? ' · גביע' : ''}`;
 };
 const resLine = (p, g) => {
   const v = perspective(p, g); const gp = S.gp.find((x) => x.game_id === g.id && x.player_id === p.id);
@@ -4047,6 +4057,33 @@ function lineupBody(n) {
     return esc(line);
   }).join('\n');
 }
+
+// ---- stadiums (מגרשים): the venue of a game, its address, and navigation (Waze / Google Maps / Apple Maps) ----
+const venueOf = (name) => (name && S.venues ? S.venues[String(name).trim()] : null);
+const venueAddr = (v) => (v ? (v.address || v.ifa_address || '') : '');
+/* one line: 🏟️ name · address - tapping it opens the navigation choice */
+function venueLine(name, { full = false, empty = 'מגרש טרם נקבע' } = {}) {
+  if (!name) return `<span class="muted">${esc(empty)}</span>`;
+  const v = venueOf(name), a = venueAddr(v), same = a && a.replace(/\s+/g, ' ').trim() === String(name).trim();
+  return `<span class="vlink${full ? ' full' : ''}" data-act="venueNav" data-v="${esc(String(name).trim())}" role="button">🏟️ <u>${esc(name)}</u>${a && !same ? ` · ${esc(a)}` : ''}</span>`;
+}
+const venueText = (name) => { const a = venueAddr(venueOf(name)); return name ? `${name}${a && a !== name ? ', ' + a : ''}` : ''; };
+actions.venueNav = (el) => {
+  const name = el.dataset.v, v = venueOf(name) || {}, a = venueAddr(v);
+  const has = v.lat != null && v.lng != null, q = encodeURIComponent(a || `${name} מגרש כדורגל`);
+  const waze = has ? `https://waze.com/ul?ll=${v.lat},${v.lng}&navigate=yes` : `https://waze.com/ul?q=${q}&navigate=yes`;
+  const gmaps = has ? `https://www.google.com/maps/search/?api=1&query=${v.lat},${v.lng}` : `https://www.google.com/maps/search/?api=1&query=${q}`;
+  const apple = has ? `https://maps.apple.com/?ll=${v.lat},${v.lng}&q=${encodeURIComponent(name)}` : `https://maps.apple.com/?q=${q}`;
+  const b = (href, label) => `<a class="btn2" href="${href}" target="_blank" rel="noopener" data-close style="display:flex;align-items:center;justify-content:center;text-decoration:none">${label}</a>`;
+  const m = modal(`<div class="stack" style="gap:10px"><b style="font-size:17px;margin-inline-end:40px;line-height:1.35">🏟️ ${esc(name)}</b>
+    ${a ? `<div style="font-size:14px">${esc(a)}</div>` : '<div class="muted" style="font-size:13px">אין עדיין כתובת למגרש הזה. הניווט יחפש לפי שם המגרש.</div>'}
+    ${v.surface ? `<div class="muted" style="font-size:12.5px">משטח: ${esc(v.surface)}</div>` : ''}
+    ${v.status && v.status !== 'verified' && a ? '<div class="muted" style="font-size:12px">הכתובת לפי אתר ההתאחדות (עוד לא אומתה במפות).</div>' : ''}
+    ${b(waze, 'ניווט ב-Waze')}${b(gmaps, 'Google Maps')}${b(apple, 'מפות של אפל')}
+    ${a ? '<button class="btn2" data-copy>העתקת הכתובת</button>' : ''}</div>`);
+  const c = m.querySelector('[data-copy]');
+  if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(`${name}, ${a}`); toast('הכתובת הועתקה'); } catch { prompt('העתקת הכתובת', `${name}, ${a}`); } };
+};
 // alerts: a player's name and a game ("X נגד Y" / "X – Y") in an alert open a small window: the page in the app or on
 // the IFA site. Only text between tags is touched (never inside a tag or a link already there).
 function alertGames(n) {
@@ -4064,6 +4101,7 @@ function alertLinks(html, n) {
     if (h && a) for (const x of [`${h} נגד ${a}`, `${a} נגד ${h}`, `${h} – ${a}`]) pats.push([x, `<span class="alink" data-act="alertGame" data-g="${g.id}">${x}</span>`]);
   }
   for (const p of S.players) if (p.name) pats.push([esc(p.name), `<span class="alink" data-act="alertPlayer" data-p="${p.id}">${esc(p.name)}</span>`]);
+  for (const vn of Object.keys(S.venues || {})) if (vn.length > 3 && html.includes(esc(vn))) pats.push([esc(vn), `<span class="alink" data-act="venueNav" data-v="${esc(vn)}">${esc(vn)}</span>`]);
   pats.sort((x, y) => y[0].length - x[0].length);   // the longest first ("חנא חנא" before "חנא", a game before a team)
   const stack = [];   // open tags: true = a link / button (its text is left as it is)
   return html.split(/(<[^>]+>)/).map((part) => {
@@ -4548,7 +4586,8 @@ route(/^\/calendar(?:\?d=([\d-]+))?$/, async (m) => {
         <div class="ctime">${x.g.kickoff_time && x.g.kickoff_time.slice(0, 5) !== '00:00' ? hhmm(x.g.kickoff_time) : '<span class="muted" style="font-size:10px">שעה טרם נקבעה</span>'}</div>
         <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800">⚽ ${esc(x.g.home_team)} – ${esc(x.g.away_team)}</div>
         <div style="font-size:12px;margin-top:2px">${namesAge(x.ps, x.g)}</div>
-        <div class="muted ell" style="font-size:11px">${x.g.competition === 'cup' ? 'גביע' : 'ליגה'} · ${esc(x.g.venue || 'מגרש טרם נקבע')}</div></div></button>` })),
+        <div class="muted ell" style="font-size:11px">${x.g.competition === 'cup' ? 'גביע' : 'ליגה'}</div>
+        <div class="vrow">${venueLine(x.g.venue)}</div></div></button>` })),
     ...evs.filter((x) => x.event_date === sel).map((x) => { const p = x.player_id && playerById(x.player_id); return { t: hhmm(x.start_time), html: `
       <button class="row" style="width:100%;text-align:right;background:none;border-left:0;border-right:0;border-top:0;align-items:flex-start" data-act="calEdit" data-id="${x.id}">
         <div class="ctime">${x.start_time ? hhmm(x.start_time) + (x.end_time ? `<div class="muted" style="font-size:11px;font-weight:600">עד ${hhmm(x.end_time)}</div>` : '') : '<span class="muted" style="font-size:11px">כל היום</span>'}</div>

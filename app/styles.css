@@ -523,3 +523,8 @@ body.has-offbar .top{padding-top:calc(var(--safe-top) + 30px)}
 
 /* game page: the line-up group headings (הרכב פותח / מחליפים שנכנסו / ספסל – לא נכנסו) */
 .gsub.ghead{color:#FFD84D;font-weight:800;font-size:13px;opacity:1}
+
+/* stadium line under a game: 🏟️ name · address (tap → Waze / Google Maps / Apple Maps) */
+.vrow{font-size:11.5px;line-height:1.35;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vlink{cursor:pointer;color:inherit}.vlink u{text-decoration-style:dotted;text-underline-offset:3px}
+.vlink.full{white-space:normal}
