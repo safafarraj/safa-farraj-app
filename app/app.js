@@ -2787,7 +2787,8 @@ actions.editContact = async (el) => {
   const sugg = document.createElement('div'); sugg.className = 'csugg'; sugg.style.display = 'none'; clubT.after(sugg);
   /* each club once, with its highest league (seniors before youth at the same level) - the clubs of the top leagues come first.
      A club keeps every spelling it appears under (הפ' / הפועל, קריית / קרית, ע. / עירוני…), so any of them finds it. */
-  const sNorm = (t) => String(t || '').replace(/["'׳״`.\-]/g, '').replace(/קריית/g, 'קרית').replace(/\s+/g, ' ').trim();
+  const sNorm = (t) => String(t || '').replace(/(^|\s)ק\.\s*(?=[א-ת])/g, '$1קרית ')   /* ק. גת = קרית גת */
+    .replace(/["'׳״`.\-]/g, '').replace(/קריית/g, 'קרית').replace(/\s+/g, ' ').trim();
   const allClubs = (() => {
     const by = new Map();
     const add = (raw, rank, row) => {
@@ -2803,7 +2804,7 @@ actions.editContact = async (el) => {
       const c0 = by.get(k) || { name: shown, rank, row, alias: new Set() };
       if (shown.length < c0.name.length) c0.name = shown;
       if (rank < c0.rank) { c0.rank = rank; c0.row = row; }
-      c0.alias.add(sNorm(nm)); c0.alias.add(sNorm(k));
+      c0.alias.add(sNorm(nm)); c0.alias.add(sNorm(k)); c0.alias.add(sNorm(kind + clubKey(rest)));   /* also with the team number: "הפועל הוד השרון 2" */
       c0.alias.add(sNorm(nm.replace(/\s["'״][^"'״]+["'״]/g, ' ')));   /* without a nickname in quotes: מ.ס. בני "ממבע" הגולן = מ.ס. בני הגולן */
       by.set(k, c0);
     };
