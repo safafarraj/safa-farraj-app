@@ -2785,36 +2785,50 @@ actions.editContact = async (el) => {
   const ageS = $('[name=age_group]'), lvlS = $('#ct-lvl'), areaS = $('#ct-area'), clubS = $('#ct-club'), clubT = $('#ct-club-t');
   /* club search: every club in the IFA lists (all ages), one name per club; matches appear while typing */
   const sugg = document.createElement('div'); sugg.className = 'csugg'; sugg.style.display = 'none'; clubT.after(sugg);
-  /* each club once, with its highest league (seniors before youth at the same level) - the clubs of the top leagues come first */
+  /* each club once, with its highest league (seniors before youth at the same level) - the clubs of the top leagues come first.
+     A club keeps every spelling it appears under (הפ' / הפועל, קריית / קרית, ע. / עירוני…), so any of them finds it. */
+  const sNorm = (t) => String(t || '').replace(/["'׳״`.\-]/g, '').replace(/קריית/g, 'קרית').replace(/\s+/g, ' ').trim();
   const allClubs = (() => {
     const by = new Map();
-    LT.forEach((r) => {
-      const k = clubKey(r.team), rank = lvlIdx(r.level) * 2 + (r.age === 'בוגרים' ? 0 : 1), nm = String(r.team).replace(/\s+/g, ' ').trim();
-      const c0 = by.get(k) || { name: nm, rank, row: r };
-      if (nm.length < c0.name.length) c0.name = nm;
-      if (rank < c0.rank) { c0.rank = rank; c0.row = r; }
+    const add = (raw, rank, row) => {
+      const nm = String(raw || '').replace(/\s+/g, ' ').trim(); if (!nm) return;
+      /* one club for its numbered teams ("X 2", "X 3"); the kind of club stays in the key - מ.ס. (מועדון ספורט),
+         מ.כ. (מועדון כדורגל) and א.ס. (אגודת ספורט) of the same town are different clubs */
+      const base = nm.replace(/\s*\((נוער|ילדים)\)\s*$/, '');
+      /* (מ.כפר סבא is מכבי כפר סבא: מ.כ / מ.ס only before a dot, a space or the end) */
+      const t = base.match(/^(מ\.\s?ס(?=[.\s]|$)\.?|מועדון ספורט|מ\.\s?כ(?=[.\s]|$)\.?|מ\.כדורגל|מועדון כדורגל|א\.\s?ס(?=[.\s]|$)\.?|אגודת ספורט)\s*/);
+      const kind = !t ? '' : /^א|אגודת/.test(t[1]) ? 'אס ' : /ס/.test(t[1]) ? 'מס ' : 'מכ ';
+      const rest = (t ? base.slice(t[0].length) : base).replace(/^ע(\.\s*|\s+)/, 'עירוני ');   /* מ.כ.ע אריאל = מ.כ.ע. אריאל */
+      const k = kind + clubKey(rest).replace(/\s\d+(?=\s|$)/g, ''), shown = nm.replace(/\s*\((נוער|ילדים)\)\s*$/, '').replace(/(\s["'״][^"'״]+["'״])+$/, '').replace(/\s*["'״]?צו פיוס["'״]?/g, '').replace(/\s\d+$/, '').replace(/\s+/g, ' ').trim() || nm;   /* shown without a slogan ("צו פיוס") */
+      const c0 = by.get(k) || { name: shown, rank, row, alias: new Set() };
+      if (shown.length < c0.name.length) c0.name = shown;
+      if (rank < c0.rank) { c0.rank = rank; c0.row = row; }
+      c0.alias.add(sNorm(nm)); c0.alias.add(sNorm(k));
+      c0.alias.add(sNorm(nm.replace(/\s["'״][^"'״]+["'״]/g, ' ')));   /* without a nickname in quotes: מ.ס. בני "ממבע" הגולן = מ.ס. בני הגולן */
       by.set(k, c0);
-    });
+    };
+    LT.forEach((r) => add(r.team, lvlIdx(r.level) * 2 + (r.age === 'בוגרים' ? 0 : 1), r));
+    /* clubs on the IFA lists that are not in a league above (e.g. ליגה ג', clubs of the official club list) - after them */
+    (S.offCats || []).filter((r) => r.season === offSeasonAt() && !OFF_SPECIAL.test(r.club)).forEach((r) => add(r.club, 98, { level: 'אחר', age: '' }));
     /* a youth team named after a sponsor ("מכבי ת"א שחר") is its club ("מכבי ת"א"): the club once, at its best league */
     const keys = [...by.keys()].sort((x, y) => x.length - y.length);
     for (const k of keys) {
       if (!by.has(k)) continue;
       const root = keys.find((r) => r !== k && r.split(' ').length >= 2 && by.has(r) && k.startsWith(r + ' '));
-      if (root) { const a = by.get(root), b = by.get(k); if (b.rank < a.rank) { a.rank = b.rank; a.row = b.row; } by.delete(k); }
+      if (root) { const a = by.get(root), b = by.get(k); if (b.rank < a.rank) { a.rank = b.rank; a.row = b.row; } b.alias.forEach((x) => a.alias.add(x)); by.delete(k); }
     }
-    /* clubs on the IFA lists that are not in a league above (e.g. ליגה ג', clubs of the official club list) - after them */
-    (S.clubNames || []).forEach((n) => { const k = clubKey(n); if (n && !by.has(k)) by.set(k, { name: n, rank: 98, row: { level: 'אחר', age: '' } }); });
     return [...by.values()];
   })();
   const lvlLabel = (r) => `${r.level === 'על' ? 'ליגת העל' : r.level === 'אחר' ? '' : 'ליגה ' + r.level}${r.age ? ' · ' + r.age : ''}`.replace(/^ · /, '');
   const searchMode = () => !ageS.value || ageS.value === YOUTH_DEPT;   /* no age group (or the whole youth department): search every club */
-  const normQ = (t) => String(t || '').replace(/["'׳״`.\-]/g, '').replace(/\s+/g, ' ').trim();
   const showSugg = () => {
     if (!searchMode()) return;
-    const q = normQ(clubT.value); if (q.length < 2) { sugg.innerHTML = ''; return; }
-    /* every club whose name has what was typed, the top leagues first; at the same level the name that starts with it first */
-    const hits = allClubs.filter((c0) => normQ(c0.name).includes(q))
-      .sort((a, b) => a.rank - b.rank || normQ(a.name).indexOf(q) - normQ(b.name).indexOf(q) || a.name.length - b.name.length).slice(0, 30);
+    const q = sNorm(clubT.value); if (q.length < 2) { sugg.innerHTML = ''; return; }
+    const qk = sNorm(clubKey(clubT.value));   /* also as the club key: "הפ' חיפה" = "הפועל חיפה", "ע. מודיעין" = "עירוני מודיעין" */
+    const pos = (c0) => Math.min(...[...c0.alias].map((x) => { const i = x.indexOf(q), j = x.indexOf(qk); return Math.min(i < 0 ? 99 : i, j < 0 ? 99 : j); }));
+    /* every club with what was typed in one of its spellings, the top leagues first; at the same level the name that starts with it first */
+    const hits = allClubs.filter((c0) => pos(c0) < 99)
+      .sort((a, b) => a.rank - b.rank || pos(a) - pos(b) || a.name.length - b.name.length).slice(0, 30);
     sugg.innerHTML = hits.length ? hits.map((c0) => `<button type="button" data-pick="${esc(c0.name)}">${esc(c0.name)}<span class="muted" style="font-size:11.5px;margin-inline-start:6px">${esc(lvlLabel(c0.row))}</span></button>`).join('') : '<div class="muted" style="padding:8px 10px;font-size:13px">לא נמצא מועדון בשם הזה. אפשר להשאיר את מה שהקלדת.</div>';
   };
   clubT.addEventListener('input', showSugg);
